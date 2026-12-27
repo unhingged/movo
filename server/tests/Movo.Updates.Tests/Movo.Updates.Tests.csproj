@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../Movo.Fakes/Movo.Fakes.csproj" />
+    <ProjectReference Include="../../Movo.Updates/Movo.Updates.csproj" />
+    <!-- GateTests start it as a program of its own, from its own folder -->
+    <ProjectReference Include="../../Movo.Server/Movo.Server.csproj" ReferenceOutputAssembly="false" OutputItemType="Program" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <Target Name="SayWhereMovoIs" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>Movo.Server</_Parameter1>
+        <_Parameter2>@(Program->'%(FullPath)')</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <ProjectReference Include="../Movo.Base/Movo.Base.csproj" />
+  </ItemGroup>
+</Project>

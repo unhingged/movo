@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- Slices=People+Catalogue builds only those, and puts stand-ins in the place of the others -->
+    <Slices Condition="'$(Slices)' == ''">all</Slices>
+    <!-- A small computer at home, not a data center -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <Slice Include="People;Notify;Catalogue;Indexers;Downloads;Requests;Updates" Condition="'$(Slices)' == 'all'" />
+    <Slice Include="$(Slices.Split('+'))" Condition="'$(Slices)' != 'all'" />
+    <ProjectReference Include="../Movo.Base/Movo.Base.csproj" />
+    <ProjectReference Include="../Movo.Keeper/Movo.Keeper.csproj" />
+    <ProjectReference Include="@(Slice->'../Movo.%(Identity)/Movo.%(Identity).csproj')" />
+    <ProjectReference Include="../Movo.Fakes/Movo.Fakes.csproj" Condition="'$(Slices)' != 'all'" />
+    <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,23 @@
+<Solution>
+  <Project Path="server/Movo.Base/Movo.Base.csproj" />
+  <Project Path="server/Movo.People/Movo.People.csproj" />
+  <Project Path="server/Movo.Notify/Movo.Notify.csproj" />
+  <Project Path="server/Movo.Catalogue/Movo.Catalogue.csproj" />
+  <Project Path="server/Movo.Indexers/Movo.Indexers.csproj" />
+  <Project Path="server/Movo.Downloads/Movo.Downloads.csproj" />
+  <Project Path="server/Movo.Requests/Movo.Requests.csproj" />
+  <Project Path="server/Movo.Updates/Movo.Updates.csproj" />
+  <Project Path="server/Movo.Keeper/Movo.Keeper.csproj" />
+  <Project Path="server/Movo.Server/Movo.Server.csproj" />
+  <Project Path="server/Movo.Fakes/Movo.Fakes.csproj" />
+  <Project Path="server/Movo.Types/Movo.Types.csproj" />
+  <Project Path="server/tests/Movo.Base.Tests/Movo.Base.Tests.csproj" />
+  <Project Path="server/tests/Movo.People.Tests/Movo.People.Tests.csproj" />
+  <Project Path="server/tests/Movo.Notify.Tests/Movo.Notify.Tests.csproj" />
+  <Project Path="server/tests/Movo.Catalogue.Tests/Movo.Catalogue.Tests.csproj" />
+  <Project Path="server/tests/Movo.Indexers.Tests/Movo.Indexers.Tests.csproj" />
+  <Project Path="server/tests/Movo.Downloads.Tests/Movo.Downloads.Tests.csproj" />
+  <Project Path="server/tests/Movo.Requests.Tests/Movo.Requests.Tests.csproj" />
+  <Project Path="server/tests/Movo.Updates.Tests/Movo.Updates.Tests.csproj" />
+  <Project Path="server/tests/Movo.Whole.Tests/Movo.Whole.Tests.csproj" />
+</Solution>

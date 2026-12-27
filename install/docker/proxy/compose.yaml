@@ -1,0 +1,36 @@
+# movo behind Caddy, with a domain of your own and https. Caddy gets and renews the certificate by itself.
+# Finish movo's setup at home first, with ../compose.yaml. Then use this file in its place, and open only port 443 on the router.
+services:
+  movo:
+    image: ghcr.io/unhingged/movo:latest
+    container_name: movo
+    # Caddy, and nobody else, may tell movo where somebody comes from and that they used https
+    command: ["--proxy", "172.30.66.100"]
+    # Only this computer reaches movo without Caddy
+    ports:
+      - "127.0.0.1:6686:6686"
+    volumes:
+      - ./movo:/config
+      - /mnt/storage:/media
+    user: "1000:1000"
+    restart: unless-stopped
+    networks:
+      home:
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/data
+    restart: unless-stopped
+    networks:
+      home:
+        ipv4_address: 172.30.66.100
+
+networks:
+  home:
+    ipam:
+      config:
+        - subnet: 172.30.66.0/24

@@ -1,0 +1,10 @@
+.mv .kit-two { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px 24px; } .mv .kit-two p { display: flex; align-items: center; gap: 14px; } .mv .kit-big { display: grid; gap: 22px; margin-top: 28px; max-width: 560px; }
+.mv .kit-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .mv .kit-icons span { display: flex; align-items: center; gap: 10px; }
+.mv .kit-title { width: 280px; }
+
+/* From prototype/demo/motion.css: the movement screen */
+.mv .mo-card { padding: 20px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); } .mv .mo-card p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; font-weight: 570; font-variant-numeric: tabular-nums; } .mv .mo-list { display: grid; grid-template-columns: repeat(5, minmax(0, 104px)); gap: 14px; } .mv .mo-list + .acts, .mv .mo-wall + .acts { margin-top: 14px; }
+.mv .mo-wrong { display: flex; gap: 10px; align-items: flex-start; margin: 26px 0 32px; } .mv .mo-wrong .field { flex: 1; min-width: 0; margin: 0; } .mv .mo-wrong > .b { margin-top: 29px; } .mv .mo-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 86px)); gap: 10px; } .mv .mo-wall > span { aspect-ratio: 2 / 3; border-radius: 9px; box-shadow: inset 0 0 0 1.5px var(--fill2); } .mv .mo-wall .poster { width: 100%; }
+.mv .no-lead { margin-bottom: 18px !important; }
+/* From prototype/demo/member.css, which the catalogue brings along on its own pages */
+.mv .me-tick { width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid var(--label3); display: grid; place-items: center; flex: none; } .mv .me-tick .i { width: 15px; height: 15px; stroke-width: 3; }

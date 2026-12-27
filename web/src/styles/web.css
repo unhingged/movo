@@ -1,0 +1,15 @@
+/* What a real page needs on top of the prototype's look */
+:root { color-scheme: light dark; } :root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: Canvas; }
+.mv.web { position: fixed; inset: 0; }
+.mv a { color: inherit; text-underline-offset: 3px; } .mv button { touch-action: manipulation; }
+
+/* Requests still draws a marker of its own (Choices.tsx). The one from the kit slides by itself, so this one is hidden until that is gone */
+.mv .seg .thumb { display: none; }
+
+/* What the prototype's parts say about shared pieces, so it holds on every page */
+.mv a.b:where([target]) { color: var(--label); } .mv .field .err b { font-weight: 650; } .mv .field .help b, .mv .guide p b { color: var(--label); font-weight: 600; } .mv code { border-radius: 5px; } .mv .row:has(> .poster.s) + .row::before { left: 66px; }
+@container (max-width: 720px) { .mv .frames.big em { font-size: 11px; } }
+
+/* Waiting: nothing for the first moment, so a fast answer never flickers */
+.mv .loading { display: grid; justify-items: center; gap: 12px; padding: 72px 24px; color: var(--label2); animation: mo-late .2s .35s both; } .mv .loading .spin { width: 24px; height: 24px; }

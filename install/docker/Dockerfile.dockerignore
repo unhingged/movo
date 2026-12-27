@@ -1,0 +1,15 @@
+*
+!Directory.Build.props
+!Directory.Packages.props
+!global.json
+!install/release
+!server
+!web
+server/**/bin
+server/**/obj
+server/tests
+server/Movo.Server/wwwroot
+web/node_modules
+**/.DS_Store
+**/*.key
+**/*.pem

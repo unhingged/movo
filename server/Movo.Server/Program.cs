@@ -1,0 +1,55 @@
+using Movo;
+
+if (args is ["new-password", "owner", .. var rest]) return await NewPassword.ForOwner(rest);
+if (args is ["keep", .. var how]) return await Movo.Keeper.Keep.Run(how, MovoHost.Version);
+
+// Before anything is touched. On a Mac two programs can share a port, and then the wrong one answers
+var said = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(args).Build().GetValue("port", 6686);
+if (await Listens(said)) return Taken(said);
+
+WebApplication app;
+for (var listening = false;;)
+{
+    app = await MovoHost.Build(args, MovoHost.Find());
+    var ending = app.Services.GetRequiredService<Ending>();
+    try { await app.StartAsync(); }
+    catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException) { return Taken(said); }
+
+    // In a container the port outside is whatever the compose file says, and Control C would only close the log
+    Console.WriteLine(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"
+        ? $"movo is running. Open it at the port from your compose file, usually http://localhost:{said}."
+        : $"movo is running at http://localhost:{said}. Press Control C to stop it.");
+    if (app.Configuration["kept"] is not null && !listening)
+    {
+        new Thread(Listen) { IsBackground = true }.Start();
+        listening = true;
+    }
+
+    await app.WaitForShutdownAsync();
+    await app.DisposeAsync();
+    if (!ending.Again) return ending.Code;
+    args = [.. args.Where(a => !a.StartsWith("--trial", StringComparison.Ordinal) && !a.StartsWith("--after", StringComparison.Ordinal)), "--after=asked"];
+}
+
+static async Task<bool> Listens(int port)
+{
+    if (!OperatingSystem.IsMacOS()) return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port);
+    // A Mac only lists what belongs to the same user, so ask the port itself
+    using var ask = new System.Net.Sockets.TcpClient();
+    try { await ask.ConnectAsync("localhost", port); return true; }
+    catch (System.Net.Sockets.SocketException) { return false; }
+}
+
+static int Taken(int port)
+{
+    Console.WriteLine($"Port {port} is taken. Another program on this computer already uses it. Choose a free one, such as --port {(port == 6687 ? 6688 : 6687)}.");
+    return Ending.PortTaken;
+}
+
+// The keeper says "go" once a new version has proven itself. When it lets go of this end, or is gone itself, movo finishes
+void Listen()
+{
+    while (Console.ReadLine() is { } word)
+        if (word == "go") app.Services.GetRequiredService<Gate>().Proven().GetAwaiter().GetResult();
+    app.Lifetime.StopApplication();
+}

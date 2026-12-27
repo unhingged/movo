@@ -1,0 +1,31 @@
+/* The administrator's screens. Everything else comes from kit.css */
+.mv .ad-line .body, .mv .ad-dl .body, .mv .ad-rel .body { flex: 1 1 220px; }
+.mv .ad-line, .mv .ad-dl, .mv .ad-rel { flex-wrap: nowrap; } .mv .ad-acts { display: flex; gap: 8px; flex: none; align-items: center; }
+.mv .rows:has(> .ad-line > .poster) > .ad-line > .glyph { margin: 0 4px; } .mv .rows:has(> .ad-line > .poster) > .ad-line + .ad-line::before { left: 66px; }
+.mv .ad-open { display: block; min-height: 28px; padding: 4px 0; margin: -4px 0; font-weight: 550; border-radius: 4px; max-width: 100%; overflow-wrap: anywhere; } .mv .ad-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mv .ad-move .trail { gap: 12px; } .mv .ad-move .tag { min-width: 0; }
+.mv .ad-lead { margin-bottom: 14px; max-width: 64ch; } .mv .ad-gap { height: 14px; } .mv .ad-gap:not(:empty) { height: auto; margin-top: 18px; } .mv .ad-small { font-size: 13px; line-height: 18px; margin-top: 12px; } .mv.phone .ad-small { font-size: 15px; line-height: 20px; }
+.mv .ad-calm { display: flex; gap: 14px; padding: 6px 4px 30px; } .mv .ad-calm > .i { width: 26px; height: 26px; color: var(--ready); } .mv .ad-calm b { font-size: 17px; line-height: 24px; } .mv .ad-calm p { color: var(--label2); max-width: 56ch; }
+.mv .ad-filter { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; } .mv .ad-pick { position: relative; display: inline-flex; align-items: center; } .mv .ad-pick select { appearance: none; font: inherit; font-weight: 550; color: inherit; background: var(--fill); border: 0; border-radius: 999px; min-height: var(--hit); padding: 0 34px 0 15px; } .mv .ad-pick select option { color: #111; } .mv .ad-pick .i { position: absolute; right: 12px; width: 15px; height: 15px; pointer-events: none; color: var(--label2); }
+
+/* One choice from a short list, with a check mark on it */
+.mv .ad-radio > .i:last-child { width: 20px; height: 20px; color: var(--label); stroke-width: 2.6; opacity: 0; } .mv .ad-radio[aria-checked="true"] > .i:last-child { opacity: 1; } .mv .ad-radio[role="checkbox"] > .i:last-child { opacity: 1; color: transparent; border-radius: 50%; border: 1.5px solid var(--label3); padding: 2px; width: 24px; height: 24px; } .mv .ad-radio[role="checkbox"][aria-checked="true"] > .i:last-child { color: var(--onkey); background: var(--key); border-color: var(--key); }
+
+.mv .ad-top { display: flex; gap: 20px; margin-bottom: 24px; } .mv .ad-top .poster { width: 120px; } .mv .ad-top > div { min-width: 0; display: grid; gap: 8px; align-content: start; } .mv .ad-top p { max-width: 58ch; }
+.mv .ad-journey { margin-bottom: 24px; } .mv .ad-q { max-width: 460px; } .mv .ad-main { margin: 0 0 28px; }
+.mv .ad-log { list-style: none; padding: 0; } .mv .ad-log li { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 7px 4px; } .mv .ad-log li + li { border-top: 1px solid var(--sep); } .mv .ad-log time { color: var(--label2); font-variant-numeric: tabular-nums; } .mv .ad-log span { overflow-wrap: anywhere; }
+.mv .ad-yes, .mv .ad-no { display: flex; gap: 6px; font-size: 13px; line-height: 18px; margin-top: 3px; } .mv .ad-yes .i, .mv .ad-no .i { width: 14px; height: 14px; margin-top: 2px; stroke-width: 2.6; } .mv .ad-yes, .mv .ad-no { color: var(--label2); } .mv .ad-yes .i { color: var(--ready); } .mv.phone :is(.ad-yes, .ad-no) { font-size: 15px; line-height: 20px; }
+.mv .ad-rel { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; } .mv .ad-rel .ad-name { margin-top: 3px; } .mv .ad-rel .mono, .mv .ad-req .mono { color: var(--label2); }
+.mv .ad-dl { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; } .mv .ad-meter { display: block; height: 6px; border-radius: 99px; background: var(--fill2); overflow: hidden; margin: 8px 0 6px; } .mv .ad-meter i { display: block; height: 100%; border-radius: inherit; background: var(--run); transition: width .4s; } .mv .ad-meter.need i { background: var(--need); } .mv .ad-meter.off i { background: var(--label3); }
+.mv .ad-who { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; } .mv .ad-who .face { width: 52px; height: 52px; font-size: 21px; } .mv .ad-seen { font-size: 13px; }
+.mv .ad-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 16px 0; } .mv .ad-step span { display: flex; gap: 8px; }
+.mv .ad-invite { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; padding-bottom: 12px; } .mv .ad-qr { width: 168px; height: 168px; border-radius: 12px; box-shadow: 0 0 0 1px var(--sep); } .mv .ad-link { background: var(--card); border-radius: 10px; padding: 9px 12px; margin: 12px 0; }
+.mv.phone .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.mv .ad-seg { margin-bottom: 14px; } .mv .ad-best { background: color-mix(in srgb, var(--ready) 7%, var(--card)); } .mv .ad-try .field { max-width: 320px; } .mv .ad-sum { margin-bottom: 12px; } .mv .ad-file { overflow-wrap: anywhere; }
+@container (max-width: 860px) { .mv .ad-move .frames { display: none; } .mv .ad-invite { gap: 16px; } }
+@container (max-width: 720px) { .mv :is(.ad-line, .ad-rel, .ad-dl) { flex-wrap: wrap; } .mv :is(.ad-line, .ad-rel, .ad-dl) .body { flex: 1 1 60%; } .mv :is(.ad-line, .ad-rel) .ad-acts:not(:empty) { flex: 1 0 100%; padding-left: 52px; } .mv .ad-rel .ad-acts:not(:empty) { padding-left: 0; } .mv .ad-log li { grid-template-columns: minmax(0, 1fr); gap: 0; } .mv .ad-top .poster { width: 92px; } .mv .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; } .mv .ad-filter .seg { width: 100%; } .mv .ad-filter .seg button { padding: 0 8px; } .mv .frames.big em { font-size: 11px; } }
+
+.mv.phone .ad-open, .mv.web .ad-line .ad-open { position: relative; }
+@container (max-width: 720px) { .mv .ad-open { min-height: 44px; padding: 11px 0; margin: -11px 0; } }
+
+.mv .ad-mail { display: flex; gap: 10px; align-items: flex-end; margin-top: 18px; } .mv .ad-mail .field { flex: 1; margin: 0; } .mv .ad-mail:has(.err) { align-items: center; }

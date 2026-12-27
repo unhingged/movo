@@ -1,0 +1,44 @@
+# The server
+
+C# on .NET 10, one SQLite file, one program. It is made of parts that know each other only through the base.
+
+| Project | What it does | Its screens in `web/src/slices/` |
+|---|---|---|
+| `Movo.Base` | Host, accounts and sessions, database, settings, secrets, live updates, contracts, ports, events | |
+| `Movo.People` | Setup, invites, signing in, new passwords, people | `people` |
+| `Movo.Notify` | Notes, email through Resend, ntfy, health, backup, the settings page | `notify` |
+| `Movo.Catalogue` | TMDB, discover, title pages, library folders and scanning | `catalogue` |
+| `Movo.Indexers` | Sites, search, reading release names, quality | `indexers` |
+| `Movo.Downloads` | qBittorrent, SABnzbd, Jellyfin, temporary folder, tags, checks, import | `downloads` |
+| `Movo.Requests` | Asking, approving, the request page, and the engine that takes a request from yes to ready | `requests` |
+| `Movo.Updates` | Finds, checks and brings new versions, and the menu next to the clock ([how](../install/README.md)) | |
+| `Movo.Keeper` | Starts movo on Windows and on a Mac, and goes back when a new version doesn't work. A mode of the server: `keep` | |
+| `Movo.Fakes` | Tests: `TestApp`, `Fake`, stand-ins for the parts, and made-up outside services | |
+| `Movo.Types` | Writes `web/src/api/types.ts` from the contracts | |
+
+## A part
+
+One class implements `IModule`: `Services`, `Tables` (its own tables only), `Endpoints` (under `/api`). The server finds it by itself.
+
+- **Contracts** (`Movo.Base/Contracts/`): what the web sees. Records with enums, strings, numbers, booleans, `DateTimeOffset`, `DateOnly`, `IReadOnlyList`, `IReadOnlyDictionary<string, …>`. An endpoint returns a record or a list, never a bare string. After a change run the type generator.
+- **Ports** (`Ports.cs`): what a part may ask of another. **Events** (`Events.cs`): what it hears from it, through `Bus` and `IHandle<T>`.
+- **Problem**: every error a person can act on, `throw new Problem("code", "What is wrong and what to do.", "field")`. It becomes 422 with `{ code, message, field }`.
+- **Who may**: signed in by default. `.RunsMovo()` for the owner and admins, `.OwnerOnly()`, `.AllowAnonymous()`. A `Caller` parameter says who asks. Check what belongs to whom in the endpoint: a member never sees another member's things.
+- **Live**: `live.Changed("downloads")` after a change; the web asks again for every query whose key starts with it.
+- **Loop**: work that repeats. Put the work in `Once`, so a test can call it.
+- **Settings**: `await settings.Get<Naming>()`. **Secrets**: `secrets.Lock(key)` before anything secret is stored. A secret never goes back to a screen (`Secrets.Mask`), into a log, an error or a URL that is logged.
+- **Outside services**: through `IHttpClientFactory`. Their address comes from the settings as `Outside:Name` with the real one as default, so a fake can take its place. As soon as one of them lies on this computer or in the home network, movo takes it for a trial and reaches nothing on the internet (`Alone.cs`). Every outside answer is untrusted: limit its size, expect nonsense, never follow it to another host with a secret.
+- **Clock**: `TimeProvider`, never `DateTimeOffset.Now`.
+- **Tables** are made with `EnsureCreated`. After a change delete the database file. Migrations start with the first release.
+
+## Trying things
+
+```sh
+dotnet run --project server/Movo.Server                       # everything, on http://localhost:6686
+dotnet run --project server/Movo.Server -p:Slices=People+Catalogue   # some parts, stand-ins for the rest
+dotnet run --project server/Movo.Fakes -- --port 7700         # the services outside, made up
+dotnet test movo.slnx                                         # all tests
+dotnet run --project server/Movo.Types                        # web/src/api/types.ts, from the root folder
+```
+
+`--data /some/folder` keeps a database of its own. `--listen any` opens movo to the home network. `--proxy 172.18.0.0/16` names a proxy that isn't on the same computer; without it movo doesn't believe what that proxy says about https and visitors. `--Outside:Tmdb http://localhost:7700/tmdb/` points at a fake. `new-password owner` prints a link and a code for an owner who can't get in, also while movo runs.

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only for comparing the real app with the prototype. Not in movo.slnx, so it is never part of a release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../server/Movo.Base/Movo.Base.csproj" />
+    <ProjectReference Include="../../server/Movo.Fakes/Movo.Fakes.csproj" />
+    <Part Include="People;Notify;Catalogue;Indexers;Downloads;Requests" />
+    <!-- Without=Indexers leaves out a part that doesn't compile right now. Its stand-in takes its place -->
+    <Part Remove="$(Without.Split('+'))" Condition="'$(Without)' != ''" />
+    <ProjectReference Include="@(Part->'../../server/Movo.%(Identity)/Movo.%(Identity).csproj')" />
+  </ItemGroup>
+</Project>

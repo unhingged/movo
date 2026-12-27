@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../Movo.Fakes/Movo.Fakes.csproj" />
+    <ProjectReference Include="../../Movo.Downloads/Movo.Downloads.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

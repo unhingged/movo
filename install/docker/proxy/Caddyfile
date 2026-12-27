@@ -1,0 +1,4 @@
+# Write your own name here. Caddy sends the headers movo needs (X-Forwarded-For and X-Forwarded-Proto) without being told
+movo.example.com {
+	reverse_proxy movo:6686
+}

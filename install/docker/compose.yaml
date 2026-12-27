@@ -1,0 +1,13 @@
+services:
+  movo:
+    image: ghcr.io/unhingged/movo:latest
+    container_name: movo
+    ports:
+      - "6686:6686"
+    volumes:
+      - ./movo:/config
+      - /mnt/storage:/media
+    user: "1000:1000"
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

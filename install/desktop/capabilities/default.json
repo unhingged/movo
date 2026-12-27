@@ -1,0 +1,1 @@
+{ "identifier": "default", "description": "The pages only hear what the program tells them and ask it for what it offers.", "windows": ["movo"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"] }

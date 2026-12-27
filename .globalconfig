@@ -1,0 +1,5 @@
+is_global = true
+
+# StartsWith, EndsWith and IndexOf compare by the rules of a language unless they are told not to. Those rules skip some signs and take different ones for the same,
+# which is wrong for paths, addresses and codes. So every one says StringComparison.Ordinal, or OrdinalIgnoreCase
+dotnet_diagnostic.CA1310.severity = warning

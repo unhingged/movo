@@ -1,0 +1,170 @@
+{
+ "install-windows/where": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "install-windows/refused": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "install-windows/running": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "install-mac/where": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "install-mac/running": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "port-taken/taken": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "port-taken/running": [
+  "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
+ ],
+ "install-docker/docker": [
+  "control: Run docker compose up: a page on the web can't start a program on somebody's computer, so it shows the command to copy",
+  "control: Copy the command: stands in for the button above",
+  "text: mkdir movo: comes before docker compose up -d, because a folder that Docker makes itself on Linux belongs to root, and the first start would end in \"movo can't save anything yet\""
+ ],
+  "admin-nothing/ready": [
+    "control: 4K with HDR, an exact copy of the disc: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found",
+    "control: 4K with HDR, from a streaming service: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found",
+    "control: Full HD, from disc: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found"
+  ],
+  "admin-nothing/taken": [
+    "control: 4K with HDR, an exact copy of the disc: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found",
+    "control: 4K with HDR, from a streaming service: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found",
+    "control: Full HD, from disc: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found"
+  ],
+  "fi-review/none": [
+    "control: Dune: the newest comes first. In the prototype no time passes between two presses, so all three are from the same moment and stay in the order they were asked for",
+    "control: Shōgun: the newest comes first. In the prototype no time passes between two presses, so all three are from the same moment and stay in the order they were asked for"
+  ],
+  "first-setup/folders": [
+    "text: /media/Movies: the prototype already shows a folder under Library. Here nobody has added one yet, so there is no path to show"
+  ],
+  "si-list/file": [
+    "control: tidepool.txt: the prototype has two made-up files to press, a browser opens its own window for choosing one",
+    "control: wanderer.txt: the prototype has two made-up files to press, a browser opens its own window for choosing one",
+    "control: A file on this device: the prototype has two made-up files to press, a browser opens its own window for choosing one"
+  ],
+  "si-file/choose": [
+    "control: tidepool.txt: the prototype has two made-up files to press, a browser opens its own window for choosing one",
+    "control: wanderer.txt: the prototype has two made-up files to press, a browser opens its own window for choosing one",
+    "control: A file on this device: the prototype has two made-up files to press, a browser opens its own window for choosing one"
+  ],
+  "no-push/off": [
+    "heading: Open movo on your phone and sign in: the phone app comes later, until then pushes go through ntfy",
+    "heading: Allow notifications on the phone: the phone app comes later, until then pushes go through ntfy",
+    "heading: Install the ntfy app on your phone: the phone app comes later, until then pushes go through ntfy",
+    "heading: Subscribe to your topic: the phone app comes later, until then pushes go through ntfy"
+  ],
+  "no-push/on": [
+    "heading: Open movo on your phone and sign in, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Allow notifications on the phone: the phone app comes later, until then pushes go through ntfy",
+    "heading: Install the ntfy app on your phone: the phone app comes later, until then pushes go through ntfy",
+    "heading: Subscribe to your topic: the phone app comes later, until then pushes go through ntfy",
+    "control: App Store: the phone app comes later, until then pushes go through ntfy",
+    "control: Google Play: the phone app comes later, until then pushes go through ntfy",
+    "control: It's installed: the phone app comes later, until then pushes go through ntfy"
+  ],
+  "no-push/test": [
+    "heading: Open movo on your phone and sign in, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Allow notifications on the phone, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Install the ntfy app on your phone, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Subscribe to your topic, done: the phone app comes later, until then pushes go through ntfy",
+    "control: Change: the phone app comes later, until then pushes go through ntfy"
+  ],
+  "no-push/sent": [
+    "heading: Open movo on your phone and sign in, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Allow notifications on the phone, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Install the ntfy app on your phone, done: the phone app comes later, until then pushes go through ntfy",
+    "heading: Subscribe to your topic, done: the phone app comes later, until then pushes go through ntfy",
+    "control: Change: the phone app comes later, until then pushes go through ntfy"
+  ],
+  "no-mine/mine": [
+    "control: My topic: the phone app comes later, until then pushes go through ntfy",
+    "control: Notifications on my phone: the phone app comes later, until then pushes go through ntfy"
+  ],
+  "no-mine/no address": [
+    "control: My topic: the phone app comes later, until then pushes go through ntfy",
+    "control: Notifications on my phone: the phone app comes later, until then pushes go through ntfy"
+  ],
+  "server-update/ready": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "server-update/updating": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "server-update/updated": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "server-update/backups": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "server-update/sure": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "update-fails/failed": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "update-fails/problems": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "update-fails/second try": [
+    "control: Overview 1: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there",
+    "control: Overview: the prototype's Windows household keeps a folder from Docker for unfinished files, so it counts a disk that isn't there"
+  ],
+  "no-inbox/the emails": [
+    "heading: Choose a new password: movo shows the letter in a frame of its own, so nothing in it can touch the page. The words are the same",
+    "control: Choose a new password: movo shows the letter in a frame of its own, so nothing in it can touch the page. The words are the same"
+  ],
+ "me-limit/mine": [
+  "control: Palm Springs: the prototype puts it on top and then sets its date back by four days, the real list goes by the date",
+  "control: Withdraw: moves with the row of Palm Springs"
+ ],
+ "admin-nothing/taken": [
+  "control: 4K with HDR, an exact copy of the disc: the prototype forgets that only small copies are out there as soon as one is taken",
+  "control: 4K with HDR, from a streaming service: the prototype forgets that only small copies are out there as soon as one is taken",
+  "control: Full HD, from disc: the prototype forgets that only small copies are out there as soon as one is taken"
+ ],
+ "rq-nothing/taken": [
+  "control: 4K with HDR, an exact copy of the disc: the prototype forgets that only small copies are out there as soon as one is taken",
+  "control: 4K with HDR, from a streaming service: the prototype forgets that only small copies are out there as soon as one is taken",
+  "control: Full HD, from disc: the prototype forgets that only small copies are out there as soon as one is taken"
+ ],
+ "rq-series/link": [
+  "control: Paste a sample: it only stands there so that somebody trying the prototype has a link to paste"
+ ],
+ "no-owner/menu": [
+  "control: movo: the prototype draws the desktop around the menu, and Windows and macOS draw the real one themselves",
+  "control: movo menu: the prototype draws the desktop around the menu, and Windows and macOS draw the real one themselves"
+ ],
+  "si-login/code": [
+    "control: Use a cookie: nCore may ask for a code when the password is wrong, so the way without both is right there"
+  ],
+  "si-login/late": [
+    "control: Use a cookie: nCore may ask for a code when the password is wrong, so the way without both is right there"
+  ],
+  "si-code/late": [
+    "control: Use a cookie: nCore may ask for a code when the password is wrong, so the way without both is right there"
+  ],
+  "pages": {
+    "co-usenet": "The prototype says for SABnzbd too that a file is linked and keeps being shared. Nothing is shared with Usenet and movo moves the file, so its window says that. No entry of pages.json shows it, the case co-localhost does",
+    "title-bluey": "Bluey has ended, so movo writes its years from and to. The prototype has a third state for it and writes \"Since 2018\". No entry of pages.json shows it",
+    "title-past-lives": "The sound is English. The prototype's title page calls it Korean, and its request page and its check of the same release don't",
+    "discover": "The select for the genre is wider, because it offers all of TMDB's genres and the prototype only those of its own titles",
+    "no-push": "movo names the ntfy app until it has a phone app of its own",
+    "request-r4": "movo knows which release it got and shows it. The prototype's sample request has none, and where it has one (rq-done) both show the same card",
+    "person-aron": "movo puts the newest request first. The prototype only shows the order of its sample list there",
+    "no-setup": "a setup that was left says \"Welcome back\"",
+    "ph-pair": "a real link is longer than the sample",
+    "settings-about": "\"Support movo\" appears when there is an address for donations. TheTVDB isn't used"
+  }
+}

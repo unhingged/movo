@@ -1,0 +1,74 @@
+# movo on Windows, together with the programs it works with. Save this as compose.yaml.
+# They stay separate programs: each has its own page, its own settings and its own version.
+# You don't need one of them? Delete its block. Nothing else has to change.
+#
+# What the programs remember is in Docker's own storage, not in a Windows folder: their databases can break there.
+# "docker compose down" keeps it. "docker compose down -v" deletes it, but never your movies.
+
+# The folder with your movies, series and downloads, with / in place of \. The part after the last colon stays.
+x-media: &media "D:/Films:/media"
+
+services:
+  # http://localhost:6686
+  movo:
+    image: ghcr.io/unhingged/movo:latest
+    container_name: movo
+    ports:
+      - "6686:6686"
+    volumes:
+      - movo:/config
+      - *media
+    restart: unless-stopped
+    # Finds programs that run on this computer outside Docker, such as a qBittorrent you have already
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Downloads torrents. http://localhost:8080, in movo http://qbittorrent:8080
+  # The name is admin. "docker logs qbittorrent" shows its legal notice and a password that is good until the next start.
+  # Set your own there, under Tools, Options, WebUI, before you connect it to movo.
+  qbittorrent:
+    image: qbittorrentofficial/qbittorrent-nox:5.3.2-1
+    container_name: qbittorrent
+    ports:
+      - "8080:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    volumes:
+      - qbittorrent:/config
+      - *media
+    restart: unless-stopped
+
+  # Downloads from Usenet. http://localhost:8085, in movo http://sabnzbd:8080
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd:5.2.0
+    container_name: sabnzbd
+    # SABnzbd only answers to names it knows, and this is the one movo uses
+    hostname: sabnzbd
+    ports:
+      - "8085:8080"
+    volumes:
+      - sabnzbd:/config
+      - *media
+    restart: unless-stopped
+
+  # Plays what is there. http://localhost:8096, in movo http://jellyfin:8096
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    container_name: jellyfin
+    hostname: jellyfin
+    ports:
+      - "8096:8096"
+    volumes:
+      - jellyfin:/config
+      - *media
+    environment:
+      # Its cache goes to the same place, so nothing is left without a name
+      JELLYFIN_CACHE_DIR: /config/cache
+      XDG_CACHE_HOME: /config/cache
+    restart: unless-stopped
+
+volumes:
+  movo:
+  qbittorrent:
+  sabnzbd:
+  jellyfin:

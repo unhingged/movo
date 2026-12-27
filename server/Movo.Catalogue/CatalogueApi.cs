@@ -1,0 +1,81 @@
+using Microsoft.Net.Http.Headers;
+using Movo.Contracts;
+
+namespace Movo.Catalogue;
+
+static class CatalogueApi
+{
+    public static void Map(IEndpointRouteBuilder api)
+    {
+        var catalogue = api.MapGroup("/catalogue").RunsMovo();
+        catalogue.MapGet("", View);
+        catalogue.MapPut("/key", async (CatalogueKey body, Tmdb tmdb, Scan scan, DoorWall wall, Live live, CancellationToken cancel) =>
+        {
+            await tmdb.UseKey(body.Key ?? "", body.Region, cancel);
+            await live.Changed("settings", "titles", "health");
+            scan.Ask();
+            wall.Soon();
+            return await View(tmdb, cancel);
+        }).OwnerOnly();
+        catalogue.MapPut("/region", async (CatalogueRegion body, Tmdb tmdb, Settings settings, Live live, CancellationToken cancel) =>
+        {
+            if (!Tmdb.IsRegion(body.Region)) throw new Problem("region", "Choose a country from the list.", "region");
+            var saved = await settings.Get<CatalogueSettings>(cancel);
+            saved.Region = body.Region;
+            await settings.Save(saved, cancel);
+            await live.Changed("settings", "titles");
+            return await View(tmdb, cancel);
+        });
+
+        var discover = api.MapGroup("/discover");
+        discover.MapGet("", (Pages pages, Caller who, CancellationToken cancel) => pages.Discover(who, cancel));
+        discover.MapGet("/filters", (Pages pages, CancellationToken cancel) => pages.Filters(cancel));
+        discover.MapGet("/find", (string? kind, string? genre, int? year, double? rating, string? language, string? service, string? sort, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Find(Kind(kind), genre, year, rating, language, service, sort == "rating", page ?? 1, who, cancel));
+        discover.MapGet("/search", (string? q, string? kind, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Search(q ?? "", Kind(kind), page ?? 1, who, cancel));
+        discover.MapGet("/people/{id:int}", (int id, Pages pages, Caller who, CancellationToken cancel) => pages.Maker(id, who, cancel));
+
+        var titles = api.MapGroup("/titles/{id}");
+        titles.MapGet("", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Title(id, who, cancel));
+        titles.MapGet("/seasons/{season:int}", (string id, int season, Pages pages, CancellationToken cancel) => pages.Episodes(id, season, cancel));
+        titles.MapGet("/like", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Like(id, who, cancel));
+        titles.MapGet("/play", (string id, Pages pages, CancellationToken cancel) => pages.Play(id, cancel));
+
+        api.MapGet("/art/door", (DoorWall wall, CancellationToken cancel) => wall.Look(cancel)).AllowAnonymous();
+        // A stranger only gets the pictures beside the sign-in, and the same answer for every other address
+        api.MapGet("/art/{id}/poster", async (string id, Art art, DoorWall wall, HttpContext c) => Caller.Of(c.User) is null
+            ? Show(await wall.Of(id, c.RequestAborted) ?? throw new Problem("signed-out", "Sign in first.", status: 401), c)
+            : Show(await Try(() => art.Of(id, false, c.RequestAborted)), c)).AllowAnonymous();
+        api.MapGet("/art/{id}/backdrop", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, c.RequestAborted)), c));
+        api.MapGet("/art/{id}/{season:int}/{number:int}", async (string id, int season, int number, Art art, HttpContext c) => Show(await Try(() => art.Of(id, season, number, c.RequestAborted)), c));
+    }
+
+    /// <summary>An address says "series", as the contracts do. The framework would only take "Series".</summary>
+    public static TitleKind? Kind(string? text) => text switch { null or "" => null, "movie" => TitleKind.Movie, "series" => TitleKind.Series, _ => throw new Problem("filter", "movo only knows movies and series.") };
+
+    static async Task<CatalogueView> View(Tmdb tmdb, CancellationToken cancel)
+    {
+        var key = await tmdb.Key(cancel);
+        if (!tmdb.Heard) await tmdb.Try(cancel);
+        var state = key is null ? CatalogueState.Missing : tmdb.State is CatalogueState.Missing ? CatalogueState.Fine : tmdb.State;
+        return new(state, key is null ? null : Secrets.Mask(key), tmdb.Fixed, await tmdb.Region(cancel), state switch
+        {
+            CatalogueState.Refused => "TMDB doesn't accept this key any more. Copy it again, or make a new one.",
+            CatalogueState.Away => "TMDB doesn't answer right now. movo shows what it already knows and keeps trying.",
+            _ => null,
+        });
+    }
+
+    /// <summary>A missing picture is no reason for an error on the screen: the kit draws a cover of its own.</summary>
+    static async Task<Picture?> Try(Func<Task<Picture?>> get)
+    {
+        try { return await get(); }
+        catch (Problem) { return null; }
+    }
+
+    static IResult Show(Picture? picture, HttpContext c)
+    {
+        if (picture is null) throw Problem.Missing("There is no picture.");
+        c.Response.Headers.CacheControl = "private, max-age=86400, stale-while-revalidate=604800";
+        return Results.File(picture.Path, picture.Type, entityTag: new EntityTagHeaderValue($"\"{picture.Mark}\""));
+    }
+}

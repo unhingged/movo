@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Movo.Base/Movo.Base.csproj" />
+    <!-- For the journal and the folders -->
+    <ProjectReference Include="../Movo.Keeper/Movo.Keeper.csproj" />
+    <!-- The public half of the key that signs releases. install/release says how it is made -->
+    <EmbeddedResource Include="../../install/release/movo.pub" LogicalName="movo.pub" Condition="Exists('../../install/release/movo.pub')" />
+  </ItemGroup>
+</Project>

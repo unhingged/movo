@@ -1,0 +1,10 @@
+/* What a page on the web needs besides the prototype's own look */
+body { margin: 0; } .mv { min-height: 100vh; } .mv [hidden] { display: none !important; }
+.mv .su-get { position: relative; } .mv .seg + section:not([hidden]) { display: block; }
+.mv #run { margin: 12px 0; } .mv .then { margin-top: 20px; }
+.mv details summary { cursor: pointer; margin: 18px 0 12px; color: var(--label2); } .mv .su-nf { margin-top: 12px; } .mv .su-get > .get-last { font-size: 14px; line-height: 20px; margin: 22px 0 0; max-width: 62ch; color: var(--label2); }
+.toast-here { position: fixed; left: 0; right: 0; bottom: 24px; display: grid; place-items: center; pointer-events: none; }
+@media (max-width: 640px) { .mv .su-yaml > div { grid-template-columns: 1fr; gap: 4px; } }
+@media (prefers-reduced-motion: reduce) { .mv *, .mv *::before { animation: none !important; transition: none !important; } }
+.mv details:not([open]) > .note { display: none; }
+.mv .note b.mono { white-space: nowrap; }

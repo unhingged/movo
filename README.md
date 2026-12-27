@@ -1,0 +1,252 @@
+# movo
+
+People at home ask for a movie or a series. movo finds it, downloads it, puts it in the right folder and tells everybody when it can be watched. It is one program, it runs at home, and it is free and open source.
+
+**This is an early version, for trying out.** Its web app and server are finished and tested. There is no phone app yet, nobody has run it on Windows or for a long time, and a newer version may still need an empty start.
+
+## Try it on Windows
+
+This starts movo with qBittorrent, SABnzbd and Jellyfin, each as a program of its own. You need a free key from the movie database TMDB too. The setup shows you where to get it.
+
+**1. Get Docker.** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), open it and wait until it says that it runs.
+
+**2. Make a folder for your films**, such as `D:\Films`, with two folders in it: `Movies` and `Series`.
+
+**3. Make a folder for movo**, such as `movo-server`. Open it, type `cmd` in the address bar at the top and press Enter. In the window that opens, type this. It saves [this file](install/docker/windows.yaml) as `compose.yaml`.
+
+```sh
+curl -L -o compose.yaml https://raw.githubusercontent.com/unhingged/movo/main/install/docker/windows.yaml
+```
+
+**4. Put in your own folder.** Type `notepad compose.yaml`. Near the top is `"D:/Films:/media"`. Write your folder in place of `D:/Films`, with `/` and not `\`. `:/media` stays. Save it.
+
+**5. Start it.** The first time takes a few minutes.
+
+```sh
+docker compose up -d
+```
+
+**6. Set up the other programs**, as in steps 3 to 5 of [Everything in one go](#everything-in-one-go). You can leave this out at first and only look around.
+
+**7. Open movo** at `http://localhost:6686` and press **Get started**. It asks for a code from its window. This shows it, in the last line:
+
+```sh
+docker logs movo
+```
+
+To stop everything, type `docker compose down`. Your settings stay. `docker compose down -v` deletes them too, but never your films.
+
+## Put movo on a computer that stays on
+
+One computer at home runs movo. Everyone else opens it in a browser or on the phone. It needs an Intel, AMD or ARM processor and Docker, a free program that runs other programs, each in its own box.
+
+You also need a free key from the movie database TMDB. The setup shows you where to get it.
+
+**1. Get Docker.** On a Mac or on Windows, install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it. In its settings, under General, turn on **Start Docker Desktop when you sign in to your computer**. Otherwise movo is gone after a restart. On Linux, follow [Docker's own page](https://docs.docker.com/engine/install/) for your system.
+
+**2. See that it is there.** Open a terminal: on a Mac the program Terminal, on Windows the Command Prompt. Type this. The answer starts with `Docker Compose version`.
+
+```sh
+docker compose version
+```
+
+**3. Make a folder** for movo, such as `movo-server`. Save this in it as `compose.yaml`.
+
+```yaml
+services:
+  movo:
+    image: ghcr.io/unhingged/movo:latest
+    container_name: movo
+    ports:
+      - "6686:6686"
+    volumes:
+      - ./movo:/config
+      - /mnt/storage:/media
+    user: "1000:1000"
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+**4. Write your own folder in place of `/mnt/storage`**: the one with your movies, series and downloads. `:/media` stays. Nothing else has to change on a Mac or on Windows.
+
+| Your computer | The line looks like this |
+| --- | --- |
+| Mac | `- /Volumes/Films:/media` |
+| Windows | `- D:/Films:/media`, and better `- movo:/config` as in [the file for Windows](install/docker/windows.yaml) |
+| Linux | `- /mnt/films:/media` |
+
+On Linux, type `id -u` and `id -g` too. When they don't both say 1000, write your two numbers into the line `user`.
+
+**5. Go to your new folder in the terminal.** Type `cd` and a space, drag the folder into the window and press Enter. On Windows it's easier: open the folder, type `cmd` in the address bar at the top and press Enter.
+
+**6. Start it.** Type these two lines.
+
+```sh
+mkdir movo
+docker compose up -d
+```
+
+**7. Open it.** On that computer go to `http://localhost:6686` and press **Get started**. On another one, use the computer's address in place of localhost.
+
+**8. Type the code.** movo asks for the code from its window, so nobody else can take your new movo. This shows it, in the last line.
+
+```sh
+docker logs movo
+```
+
+**9. Follow the setup.** **Add a folder** opens your own folder. movo calls it `media`. It is empty, although you have films in it? Then the path in the compose file has a typing mistake: Docker makes a folder it doesn't find, and says nothing. Put it right and type `docker compose up -d` again.
+
+**Finish the setup before you open movo to the internet.** A new movo belongs to whoever makes the first account.
+
+### What each line does
+
+| Line | What it does |
+| --- | --- |
+| `image` | The program itself, always the newest version. Write a number in place of latest to stay on one. |
+| `container_name` | The name Docker shows, and the one that commands use. |
+| `ports` | Where people reach it: port 6686 on this computer. |
+| `./movo:/config` | movo's own data: accounts, requests and settings. This is the folder to back up. |
+| `/mnt/storage:/media` | Your movies, series and downloads, in one line. Two separate lines look like two disks to movo, and then every new movie has to be copied. |
+| `user` | Who owns the files movo writes. Use your own user's numbers, so you can still open them. |
+| `restart` | Starts again after a restart or a power cut. |
+| `extra_hosts` | Lets movo find programs that run on this computer outside Docker. Only Linux needs this line. |
+
+## Everything in one go
+
+movo decides what to get. Other programs download and play it. You don't have them yet? [install/docker/bundle.yaml](install/docker/bundle.yaml), or on Windows [install/docker/windows.yaml](install/docker/windows.yaml), starts movo with qBittorrent for torrents, SABnzbd for Usenet and Jellyfin to watch. They stay separate programs, each with its own page. Delete the ones you don't want from the file.
+
+**1. Save it as `compose.yaml`** in your folder, in place of the short one. Your own folder and your numbers stand at the top, once for all of them. In your own folder, make two folders: `Movies` and `Series`.
+
+**2. Start it**, in the same folder as above.
+
+```sh
+mkdir movo qbittorrent sabnzbd jellyfin
+docker compose up -d
+```
+
+If `movo` is there already, `mkdir` says so and makes the others.
+
+**3. Open qBittorrent**, at `http://localhost:8080`. The name is `admin`. The password is in this answer, and it is only good until the next start.
+
+```sh
+docker logs qbittorrent
+```
+
+Open Tools, Options.
+
+- Downloads: far down on the page is **Default Save Path**. Write `/media/downloads` there.
+- WebUI: write a password of your own under **Authentication**.
+- Press Save, at the very bottom.
+
+**4. Open SABnzbd**, at `http://localhost:8085`. Its first pages ask for the data from your Usenet provider. Go through them to the end, because its settings only open after that. Then open `http://localhost:8085/config/folders/`.
+
+- **Temporary Download Folder**: `/media/downloads/unfinished`
+- **Completed Download Folder**: `/media/downloads`
+- Press Save Changes.
+
+**5. Open Jellyfin**, at `http://localhost:8096`. Its first pages ask for a name, a password and your libraries. Press **Add Media Library** twice.
+
+- Content type Movies, with the folder `/media/Movies`
+- Content type Shows, with the folder `/media/Series`
+
+**6. Open movo**, at `http://localhost:6686`, and go through the setup as above, with the same two folders. When it asks for a program, press **Look on this network**. Then it asks for this.
+
+- qBittorrent: the name `admin` and your password
+- SABnzbd: the **API Key** from `http://localhost:8085/config/general/`
+- Jellyfin: the name and password you chose there
+
+movo doesn't find one of them? Then type its address. Inside Docker the programs reach each other by their names.
+
+| Program | Its address in movo |
+| --- | --- |
+| qBittorrent | `http://qbittorrent:8080` |
+| SABnzbd | `http://sabnzbd:8080` |
+| Jellyfin | `http://jellyfin:8096` |
+
+SABnzbd makes no image of its own. Its website names the one from linuxserver.io, and this is that one.
+
+## When something is wrong
+
+| What you see | What to do |
+| --- | --- |
+| `docker: command not found`, or `Cannot connect to the Docker daemon` | Docker isn't there, or it isn't running. On a Mac or on Windows, open Docker Desktop and wait until it says that it runs. |
+| `unknown command: docker compose`, or `'compose' is not a docker command` | This Docker is old or has a part missing. Take the one from Docker's own page in step 1. |
+| `permission denied while trying to connect to the Docker daemon` | Linux only: put `sudo` in front of the command. Or type `sudo usermod -aG docker $USER` once, sign out and in again, and do without. |
+| `Mounts denied` and `is not shared from the host` | Docker may not see this folder. Either `/mnt/storage` is still in the file, or your folder is missing in Docker Desktop's settings, under File sharing. |
+| A program of the bundle doesn't start, or says that it may not write | On Linux: its folder was left out in `mkdir`, or your two numbers at the top aren't yours. Type `sudo chown -R 1000:1000` and the folder's name, with your own numbers. |
+| `error while creating mount source path` | Your own folder isn't there. Look for a typing mistake in its path. |
+| `port is already allocated`, or `address already in use` | Something else uses 6686. Choose a free number and change the first one in the line, such as `"6687:6686"`. Then type `docker compose up -d` again. |
+| `movo can't save anything yet` | `mkdir movo` was left out, and on Linux the folder belongs to root now. The page shows the command that puts it right. |
+| movo doesn't find a program that runs on the same Linux computer | The program only listens to itself. Set its address to 0.0.0.0 in its own settings. A firewall may also be in between. |
+
+## Your own time zone
+
+Docker's clock runs on UTC. If movo should mean your hours when it says "tonight", add these two lines under `restart`, with your own time zone.
+
+```yaml
+    environment:
+      TZ: Europe/London
+```
+
+## Update
+
+The Server page says when there is a newer movo, and has this command to copy. Type it in the folder with your compose file:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+To go back, write the older number in place of `latest`, such as `movo:0.1.0`, and run `docker compose up -d`. movo then takes its data from before the update again. What was new since then is kept in the folder `movo/after`.
+
+## A new password for the owner
+
+Type this on the computer that runs movo.
+
+```sh
+docker exec movo movo new-password owner
+```
+
+It shows a link and a code. Both work once, for 30 minutes.
+
+## From outside
+
+movo itself doesn't open anything to the internet. Two ways are safe, and the Server page explains both, under From outside: Tailscale, or a domain of your own with a proxy in front.
+
+[install/docker/proxy](install/docker/proxy) is a compose file with movo and Caddy, ready to use.
+
+With a proxy of your own, movo has to know its address, because it believes nobody else about who is calling. Add this line under `restart`, with the address that movo sees the proxy come from:
+
+```yaml
+    command: ["--proxy", "192.168.1.5"]
+```
+
+The proxy has to say who is calling and that they used https. Caddy does that by itself. nginx needs to be told:
+
+```nginx
+location / {
+	proxy_pass http://localhost:6686;
+	proxy_http_version 1.1;
+	proxy_set_header Host $host;
+	proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	proxy_set_header X-Forwarded-Proto $scheme;
+	proxy_set_header Upgrade $http_upgrade;
+	proxy_set_header Connection "upgrade";
+}
+```
+
+## Work on it
+
+[install/README.md](install/README.md) how it is installed, started, updated and released. [server/README.md](server/README.md) and [web/README.md](web/README.md) the two halves. [prototype](prototype) what movo has to look like and do: open `prototype/try.html` in a browser.
+
+To build the image yourself, in this folder:
+
+```sh
+docker build -f install/docker/Dockerfile -t ghcr.io/unhingged/movo:latest .
+```
+
+## Licence
+
+movo is free software under the [GNU Affero General Public License 3.0](LICENSE): use it, change it and share it. Whoever passes on a changed movo, or lets others use one over a network, gives them its source code too.
+
+Not ours, with licences of their own: the typeface Mona Sans (SIL Open Font License), the icons from Lucide (ISC), and the episode lists in the prototype from TVmaze (CC BY-SA 4.0). movo uses the TMDB API but is not endorsed or certified by TMDB.

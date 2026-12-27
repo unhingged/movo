@@ -1,0 +1,7 @@
+/* The system draws the frame, so the prototype's own window and desktop fall away */
+html, body { margin: 0; height: 100%; background: transparent; user-select: none; -webkit-user-select: none; cursor: default; }
+.mv { min-height: 100%; container-type: normal; } /* no container: 500 wide is this window's full size, not a phone */ .mv input { user-select: text; -webkit-user-select: text; }
+.mv .su-win { width: auto; min-height: 340px; box-shadow: none; } .mv .su-win.w, .mv .su-win.m { border-radius: 0; } .mv .su-win > footer { gap: 8px; }
+:root[data-face="menu"] .mv { background: none; overflow: visible; display: flow-root; } .mv .su-menu { position: static; width: auto; margin: 24px; } .mv .alert { position: static; transform: none; width: auto; margin: 24px; }
+.mv .su-tick { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; } .mv .su-tick input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--key); } .mv .su-tick small { display: block; font-size: 13px; line-height: 18px; color: var(--label2); }
+@media (prefers-reduced-motion: reduce) { .mv *, .mv *::before { animation: none !important; transition: none !important; } }

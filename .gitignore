@@ -1,0 +1,24 @@
+# Posters and stills belong to their films. They are only for the prototype on one's own computer
+prototype/demo/posters/
+.DS_Store
+prototype/demo/stills/
+bin/
+obj/
+web/node_modules/
+server/Movo.Server/wwwroot/
+target/
+dist/
+TestResults/
+*.db
+*.db-*
+*.key
+*.pem
+.env*
+
+# Planning notes, not part of movo
+/DECISIONS.md
+/docs/brief.md
+/docs/building.md
+/prototype/*.html
+!/prototype/try.html
+/prototype/assets/open.js

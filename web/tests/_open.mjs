@@ -1,0 +1,43 @@
+// What the frame's checks share: a browser (BROWSER=webkit for Safari's), the web app from its own dev server, and an answer for everything it asks movo.
+import { createRequire } from 'node:module';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+export const web = fileURLToPath(new URL('..', import.meta.url)), root = fileURLToPath(new URL('../..', import.meta.url));
+const from = process.env.MOVO_PLAYWRIGHT || `${web}node_modules/playwright-core`, pw = createRequire(`${from}/package.json`)(from);
+const store = `${homedir()}/Library/Caches/ms-playwright`, shells = existsSync(store) ? readdirSync(store).filter((d) => d.startsWith('chromium_headless_shell-')).sort() : [];
+const shell = shells.length ? readdirSync(`${store}/${shells.at(-1)}`).map((d) => `${store}/${shells.at(-1)}/${d}/chrome-headless-shell`).find(existsSync) : undefined;
+
+const vite = await createServer({ root: web, configFile: `${web}vite.config.ts`, logLevel: 'silent', server: { port: +(process.env.PORT ?? 5391), strictPort: true, proxy: {}, hmr: { overlay: false }, watch: null } });
+await vite.listen();
+export const at = `http://localhost:${vite.config.server.port}`;
+const safari = existsSync(store) && readdirSync(store).filter((d) => /^webkit-\d+$/.test(d)).sort().at(-1);
+export const webkit = process.env.BROWSER === 'webkit', browser = await (webkit ? pw.webkit.launch({ executablePath: safari ? `${store}/${safari}/pw_run.sh` : undefined }) : pw.chromium.launch({ executablePath: shell }));
+export const stop = async () => { await browser.close(); await vite.close(); };
+
+export const PEOPLE = { owner: ['nora', 'Nóra'], admin: ['nora', 'Nóra'], member: ['aron', 'Áron'], viewer: ['mate', 'Máté'] };
+/** The web app with somebody signed in. asks: what movo answers to an address, everything else is a plain 404 with a message. */
+export async function app({ role = 'owner', done = true, width = 1440, height = 900, dark = false, less = false, asks = {} } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: less ? 'reduce' : 'no-preference' }), page = await ctx.newPage(), errors = [];
+  const [id, name] = PEOPLE[role] ?? [], me = { person: role && { id, name, email: null, role, skipsApproval: true, limit: null, via: 'movo', seenAt: null }, setupDone: done, serverName: 'Home', version: '0.1.0' };
+  page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(20_000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 200)); });
+  await page.route((u) => /^\/(api|live)(\/|$)/.test(u.pathname), (r) => {
+    const u = new URL(r.request().url()), ask = asks[u.pathname.replace(/^\/api/, '')];
+    if (ask) return ask(r, me);
+    if (u.pathname === '/api/me') return r.fulfill({ json: me });
+    const art = u.pathname.match(/^\/api\/art\/([\w-]+)\/poster$/), file = art && `${root}prototype/demo/posters/${art[1]}.jpg`;
+    return file && existsSync(file) ? r.fulfill({ path: file }) : r.fulfill({ status: 404, json: { code: 'missing', message: "This isn't here.", field: null } });
+  });
+  return { page, errors, me, close: () => ctx.close() };
+}
+
+/** The prototype, with only its web screen in the window. */
+export async function proto(query, { width = 1440, height = 900, dark = false, less = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: less ? 'reduce' : 'no-preference' }), page = await ctx.newPage(); page.setDefaultTimeout(5000);
+  await page.goto(`file://${root}prototype/try.html?theme=${dark ? 'dark' : 'light'}&${query}`);
+  await page.addStyleTag({ content: '.board-header, .cases, .strip, .wire, .slot > header, .slot:not(.webby) { display: none !important; } .slot.webby .web { position: fixed !important; inset: 0; z-index: 99; width: auto !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; }' });
+  await page.waitForTimeout(400);
+  return { page, box: '.slot.webby .web', close: () => ctx.close() };
+}

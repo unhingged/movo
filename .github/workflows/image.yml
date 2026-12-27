@@ -1,0 +1,90 @@
+# Builds movo's Docker image for Intel, AMD and ARM, and publishes it to ghcr.io/unhingged/movo.
+# A tag such as v0.1.0 makes the version 0.1.0 and moves "latest". Started by hand, it only tries whether the image builds and starts.
+name: Image
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/unhingged/movo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/tags/v*) v="${REF#refs/tags/v}" ;;
+            *) v="0.0.0" ;;
+          esac
+          echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "This tag isn't a version: $v"; exit 1; }
+          echo "number=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build it for this machine
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: install/docker/Dockerfile
+          build-args: VERSION=${{ steps.version.outputs.number }}
+          load: true
+          tags: movo:try
+
+      # An image that doesn't start is never published
+      - name: See that it starts
+        run: |
+          docker run -d --name movo -p 127.0.0.1:6686:6686 movo:try
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:6686/live/ready && curl -fsS http://127.0.0.1:6686/ | grep -q '<div id=' && { echo "It answers after $i s"; exit 0; }
+            sleep 1
+          done
+          docker logs movo
+          exit 1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.ref_type == 'tag'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build it for all and publish it
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: install/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.version.outputs.number }}
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.number }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/unhingged/movo
+            org.opencontainers.image.version=${{ steps.version.outputs.number }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.title=movo
+            org.opencontainers.image.description=People at home ask for a movie or a series. movo finds it, downloads it and puts it in the right folder.

@@ -1,0 +1,267 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using AngleSharp.Dom;
+using Movo.Contracts;
+
+namespace Movo.Indexers;
+
+/// <summary>
+/// Counts how often a site refused a name and password. Many lock an account that keeps getting it wrong, so a person has three tries,
+/// and movo by itself never sends what was refused once more. A restored backup changes nothing about that: the site remembers too.
+/// </summary>
+public sealed class Refusals(TimeProvider clock)
+{
+    static readonly TimeSpan Rest = TimeSpan.FromMinutes(30);
+    readonly ConcurrentDictionary<string, (int Times, DateTimeOffset Last)> all = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, string> refused = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, SemaphoreSlim> turns = new(StringComparer.OrdinalIgnoreCase);
+
+    static string Which(Secret s) => Ids.Hash($"{s.User}\n{s.Password}");
+
+    /// <summary>One sign-in at a time, so that a check and a search don't both send the same wrong password.</summary>
+    public SemaphoreSlim Turn(Uri site) => turns.GetOrAdd(site.Host, _ => new(1, 1));
+
+    int Times(string host) => all.TryGetValue(host, out var r) && clock.GetUtcNow() - r.Last < Rest ? r.Times : 0;
+
+    public void Check(Uri site, string name, Secret secret, bool byHand)
+    {
+        if (!byHand && refused.TryGetValue(site.Host, out var which) && which == Which(secret)) throw new SiteTrouble(TroubleKind.SignIn, $"{name} refused this name and password", "movo doesn't send them again by itself.", "password");
+        if (Times(site.Host) >= 3) throw Stop(name);
+    }
+
+    public SiteTrouble Add(Uri site, string name, Secret secret)
+    {
+        refused[site.Host] = Which(secret);
+        var times = Times(site.Host) + 1;
+        all[site.Host] = (times, clock.GetUtcNow());
+        return times >= 3 ? Stop(name)
+            : new(TroubleKind.SignIn, $"{name} refuses this name and password", $"movo tries {(times == 2 ? "once more" : "2 more times")} at most, so that the site doesn't lock your account.", "password");
+    }
+
+    static SiteTrouble Stop(string name) => new(TroubleKind.Locked, "movo stops here", $"{name} refused the name and password 3 times. Many sites lock an account after a few more. Sign in on the site yourself first, or choose a new password there.", fix: new(FixKind.Unlock, "I can sign in there now"));
+
+    public void Clear(Uri site)
+    {
+        all.TryRemove(site.Host, out _);
+        refused.TryRemove(site.Host, out _);
+    }
+}
+
+/// <summary>A site that is described by a site file. byHand: a person pressed Test, so a name and password that were refused may be tried again. helper opens a site that wants to see a real browser.</summary>
+public sealed partial class FileSite(Web web, SiteText about, Refusals refusals, string? code = null, bool byHand = false, Helper? helper = null) : ISite
+{
+    [GeneratedRegex(@"(\d+|an?|one)\s*(sec|min|hour|h\b|hr|day|d\b|week|w\b|month|year)", RegexOptions.IgnoreCase)] private static partial Regex Ago();
+
+    Uri At(string path) => new(web.Home, path);
+
+    const string Person = ".g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]";
+
+    bool Borrowed => web.Secret.Cookie is not null;
+    /// <summary>A site that checks every visitor sends an error, or its test, in place of the page.</summary>
+    static bool TurnedAway(Page page) => page.Status is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.ServiceUnavailable;
+
+    public async Task Test(Steps steps, CancellationToken cancel)
+    {
+        var (name, host, login) = (web.Name, web.Home.Host, about.Way is SiteWay.Login && !Borrowed);
+        var visit = about.Way is SiteWay.Nothing ? "Come back with your visit" : "Show it the cookie";
+        var last = about.Way is SiteWay.Key ? "Check the key with a real search" : "Search for something";
+        steps.Plan([.. helper is null ? (string[])["Reach the address"] : ["Reach the helper", $"Let it open {name}"], .. login ? (string[])[$"Sign in as {web.Secret.User}"] : [], .. login && code is not null ? (string[])["Give the code"] : [], .. Borrowed ? (string[])[visit] : [], last]);
+
+        if (helper is not null)
+        {
+            await steps.Do("Reach the helper", async () => { await helper.Reach(cancel); return 0; }, _ => "It answers");
+            await steps.Do($"Let it open {name}", async () => { await helper.Visit(web.Home, name, web.Secret, cancel); return 0; }, _ => "The site let it in this time");
+        }
+        else
+        {
+            var started = web.Clock.GetTimestamp();
+            await steps.Do("Reach the address", async () => { var page = await web.Get(about.SignIn is { } form ? At(form.Page) : web.Home, cancel); if ((int)page.Status >= 500 && !about.Checks) web.Check(page); return page; }, _ => $"{host} answers in {Say.Seconds(web.Clock.GetElapsedTime(started))}");
+        }
+
+        if (login)
+        {
+            // A session that still counts stays. Signing in anew would ask for a code that nobody needs yet
+            var asks = await steps.Do($"Sign in as {web.Secret.User}", async () => code is null && web.Secret.Session.Count > 0 && about.SignIn!.SignedIn is not null && !IsOutside((await web.Get(web.Home, cancel)).Html()) ? null : await Enter(code, cancel), page => page is null && code is null ? "Signed in" : "Name and password are right");
+            if (asks is not null || code is not null) await steps.Do("Give the code", async () => { if (asks is not null) await Give(asks, code, cancel); return 0; }, _ => "Signed in. movo keeps the session, not the code");
+        }
+
+        if (Borrowed) await steps.Do(visit, async () =>
+        {
+            var page = await web.Get(web.Home, cancel);
+            if (TurnedAway(page) && about.Checks) throw new SiteTrouble(TroubleKind.Cookie, $"{name} turned movo away", "It saw that this isn't your browser, and that is its choice. Try the helper program, or pick a site that doesn't check.");
+            web.Check(page);
+            var html = page.Html();
+            if (html.QuerySelector(Person) is not null || about.Way is not SiteWay.Nothing && IsOutside(html)) throw SiteTrouble.BadCookie(name);
+            return 0;
+        }, _ => about.Way is SiteWay.Nothing ? "The site let movo in this time" : "The site knows you, so movo is signed in");
+
+        var title = about.Movies ? "Arrival" : "Slow Horses";
+        web.Found = (await steps.Do(last, () => Look(title, about.Movies, new() { ["words"] = title }, cancel), found => $"{(found.Count == 0 ? $"It answers, with nothing for {title}" : $"{Say.Many(found.Count, "result")} for {title}")}{(about is { Way: SiteWay.Key, PerDay: { } most } ? $". It allows {most:N0} searches a day" : "")}")).Count;
+    }
+
+    public async Task<IReadOnlyList<Hit>> Search(Ask ask, CancellationToken cancel)
+    {
+        var tag = ask.Season is { } s ? ask.Episode is { } e ? $" S{s:00}E{e:00}" : $" S{s:00}" : "";
+        foreach (var name in Titles.Names(ask.Title))
+        {
+            var found = await Look(name, ask.Title.Kind is TitleKind.Movie, new() { ["words"] = name + tag, ["season"] = $"{ask.Season}", ["episode"] = $"{ask.Episode}", ["imdb"] = ask.Title.ImdbId ?? "", ["year"] = $"{ask.Title.Year}" }, cancel);
+            if (found.Count > 0) return found;
+        }
+
+        return [];
+    }
+
+    async Task<IReadOnlyList<Hit>> Look(string name, bool movie, Dictionary<string, string> values, CancellationToken cancel)
+    {
+        if (!web.MaySearch()) return [];
+        (values["kind"], values["key"]) = (movie ? about.MovieWord : about.SeriesWord, web.Secret.Key ?? "");
+        var page = await Ask();
+        if (IsOutside(page))
+        {
+            // The session is over. One more try with what is saved, and no guessing after that
+            if (about.Way is SiteWay.Key) throw SiteTrouble.BadKey(web.Name);
+            if (Borrowed || about.Way is not SiteWay.Login) throw SiteTrouble.BadCookie(web.Name);
+            if (await Enter(null, cancel) is not null) throw new CodeWanted(web.Name);
+            page = await Ask();
+            if (IsOutside(page)) throw new SiteTrouble(TroubleKind.SignIn, $"{web.Name} doesn't keep movo signed in", "Sign in there in your browser and look whether it says why.", "password");
+        }
+
+        var rows = page.QuerySelectorAll(about.Rows);
+        var found = rows.Select(r => ToHit(r)).OfType<Hit>().ToList();
+        if (found.Count == 0 && about.Nothing is { } nothing && page.QuerySelector(nothing) is null || found.Count == 0 && rows.Length > 3) throw new SiteTrouble(TroubleKind.Page, $"{web.Name} answers, but movo can't read what it finds", "The site may have changed its pages.");
+        return found;
+
+        async Task<IDocument> Ask()
+        {
+            var at = At(SiteText.Fill(about.Search, values));
+            Task<Page> Send() => about.Send is null ? web.Get(at, cancel) : web.Post(at, Fields(SiteText.Fill(about.Send, values)), cancel);
+            var answer = await Send();
+            if (about.Way is SiteWay.Key && (int)answer.Status is 401 or 403) throw SiteTrouble.BadKey(web.Name);
+            if (about.Checks && TurnedAway(answer))
+            {
+                // What the helper brought back has run out, so it goes once more
+                if (helper is null) throw new SiteTrouble(TroubleKind.Cookie, $"{web.Name} turned movo away", "It wants to see a real browser again.", "cookie");
+                await helper.Visit(web.Home, web.Name, web.Secret, cancel);
+                answer = await Send();
+            }
+
+            web.Check(answer);
+            return answer.Html();
+        }
+    }
+
+    static IEnumerable<KeyValuePair<string, string>> Fields(string sent) => sent.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)).Select(p => KeyValuePair.Create(Uri.UnescapeDataString(p[0].Replace('+', ' ')), p.Length > 1 ? Uri.UnescapeDataString(p[1].Replace('+', ' ')) : ""));
+
+    bool IsOutside(IDocument page) => about.SignIn?.SignedIn is { } sign ? page.QuerySelector(sign) is null : about.Way is not SiteWay.Nothing && page.QuerySelector("input[type=password]") is not null;
+
+    Hit? ToHit(IElement row)
+    {
+        string? Get(string key) => about.Row.GetValueOrDefault(key)?.In(row);
+        if (Get("name") is not { Length: < 500 } name) return null;
+        var direct = Get("link");
+        if ((direct ?? Get("page")) is not { } link) return null;
+        if (!link.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)) { if (!Uri.TryCreate(web.Home, link, out var at) || at.Scheme is not ("http" or "https")) return null; link = at.AbsoluteUri; }
+        // The number may have words around it: "12 people"
+        var seeds = Get("sharing") is { } s && Regex.Match(s.Replace(",", "").Replace(" ", ""), @"\d{1,7}") is { Success: true } m ? int.Parse(m.Value) : (int?)null;
+        return new(name, (direct is null ? "page " : "") + link, Rss.SizeOf(Get("size")) ?? 0, about.Protocol is Protocol.Torrent ? seeds : null, When(Get("added")), Rule: about.Rule);
+    }
+
+    DateTimeOffset? When(string? text)
+    {
+        if (text is null) return null;
+        if (about.DateFormat is { } format) return DateTimeOffset.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces, out var exact) ? exact : null;
+        var now = web.Clock.GetUtcNow();
+        if (text.Contains("yesterday", StringComparison.OrdinalIgnoreCase)) return now.AddDays(-1);
+        if (text.Contains("today", StringComparison.OrdinalIgnoreCase) || text.Contains("just now", StringComparison.OrdinalIgnoreCase)) return now;
+        if (Ago().Match(text) is not { Success: true } m) return Rss.Date(text);
+        var n = int.TryParse(m.Groups[1].ValueSpan, out var count) ? Math.Min(count, 10_000) : 1;
+        return char.ToLowerInvariant(m.Groups[2].Value[0]) switch { 's' => now.AddSeconds(-n), 'm' when m.Groups[2].Value.StartsWith("mi", StringComparison.OrdinalIgnoreCase) => now.AddMinutes(-n), 'm' => now.AddDays(-30 * n), 'h' => now.AddHours(-n), 'd' => now.AddDays(-n), 'w' => now.AddDays(-7 * n), _ => now.AddDays(-365d * n) };
+    }
+
+    // ---------- Signing in, with the site's own form ----------
+
+    static string Digits(string? code) => new([.. (code ?? "").Where(char.IsAsciiDigit)]);
+
+    /// <summary>Sends the name and the password. Gives back the page that asks for the code, or null when it is in.</summary>
+    async Task<Page?> Enter(string? sixDigits, CancellationToken cancel)
+    {
+        var turn = refusals.Turn(web.Home);
+        await turn.WaitAsync(cancel);
+        try { return await EnterNow(Digits(sixDigits), cancel); }
+        finally { turn.Release(); }
+    }
+
+    async Task<Page?> EnterNow(string digits, CancellationToken cancel)
+    {
+        var form = about.SignIn!;
+        var (user, password) = (web.Secret.User, web.Secret.Password);
+        if (string.IsNullOrWhiteSpace(user) || string.IsNullOrEmpty(password)) throw new SiteTrouble(TroubleKind.SignIn, $"{web.Name} wants a name and a password", field: "user");
+        refusals.Check(web.Home, web.Name, web.Secret, byHand);
+        if (helper is null) web.Secret.Session.Clear();
+
+        var (_, filled) = Fill(await web.Get(At(form.Page), cancel), form.Form, [(form.User, user), (form.Password, password)]);
+        // Some have the field for the code next to the password, others ask on a page of their own
+        if (digits.Length > 0 && form.Code is { } next && filled.Form.QuerySelector($"[name='{next}']") is not null) filled.Fields.Add(new(next, digits));
+        var answer = await web.Post(filled.To, filled.Fields, cancel);
+        web.Check(answer);
+        var page = answer.Html();
+        if (IsOutside(page) || form.SignedIn is null)
+        {
+            if (form.Code is { } field && (page.QuerySelector($"[name='{field}']") is not null && page.QuerySelector("input[type=password]") is null || form.CodePage is { } own && answer.At.PathAndQuery == At(own).PathAndQuery)) return answer;
+            if (IsOutside(page)) throw page.QuerySelector(Person) is not null ? SiteTrouble.Person(web.Name) : refusals.Add(web.Home, web.Name, web.Secret);
+        }
+
+        refusals.Clear(web.Home);
+        return null;
+    }
+
+    async Task Give(Page asks, string? sixDigits, CancellationToken cancel)
+    {
+        var (field, digits) = (about.SignIn!.Code!, Digits(sixDigits));
+        if (digits.Length == 0) throw new CodeWanted(web.Name);
+        var (_, second) = Fill(asks, null, [(field, digits)]);
+        var answer = await web.Post(second.To, second.Fields, cancel);
+        web.Check(answer);
+        var page = answer.Html();
+        if (IsOutside(page) || page.QuerySelector($"[name='{field}']") is not null) throw new SiteTrouble(TroubleKind.Code, "This code doesn't work any more", "Each one works once, for a short time. Type the one that shows now.", "code");
+        refusals.Clear(web.Home);
+    }
+
+    /// <summary>The site's own form with what the person typed. Its hidden fields go back as they came.</summary>
+    (IDocument Page, (Uri To, List<KeyValuePair<string, string>> Fields, IElement Form) Filled) Fill(Page answer, string? selector, (string Name, string Value)[] typed)
+    {
+        web.Check(answer);
+        var page = answer.Html();
+        var form = (selector is null ? page.QuerySelectorAll("form").FirstOrDefault(f => typed.All(t => f.QuerySelector($"[name='{t.Name}']") is not null)) : page.QuerySelector(selector)) ?? throw Changed();
+        if (form.QuerySelector(Person) is not null) throw SiteTrouble.Person(web.Name);
+        if (typed.Any(t => form.QuerySelector($"[name='{t.Name}']") is null)) throw Changed();
+        var fields = form.QuerySelectorAll("input[type=hidden][name]").Select(i => KeyValuePair.Create(i.GetAttribute("name")!, i.GetAttribute("value") ?? "")).Where(f => typed.All(t => t.Name != f.Key)).ToList();
+        fields.AddRange(typed.Select(t => KeyValuePair.Create(t.Name, t.Value)));
+        // Web.Post refuses an address that isn't the site's own
+        return (page, (Uri.TryCreate(answer.At, form.GetAttribute("action") ?? "", out var to) ? to : answer.At, fields, form));
+
+        SiteTrouble Changed() => new(TroubleKind.Page, $"The sign-in page of {web.Name} looks different from what its site file says", "movo sent nothing.");
+    }
+
+    // ---------- Files ----------
+
+    public async Task<(byte[]? File, string? Magnet)> Fetch(string link, CancellationToken cancel)
+    {
+        if (!link.StartsWith("page ", StringComparison.Ordinal)) return link.StartsWith("magnet:", StringComparison.Ordinal) ? (null, link) : await web.Download(new Uri(link), cancel);
+        var page = await web.Get(new Uri(link[5..]), cancel);
+        web.Check(page);
+        var html = page.Html();
+        if (IsOutside(html) && about.Way is SiteWay.Login && web.Secret.Cookie is null)
+        {
+            if (await Enter(null, cancel) is not null) throw new CodeWanted(web.Name);
+            html = (await web.Get(new Uri(link[5..]), cancel)).Html();
+        }
+
+        if (about.Download!.In(html.DocumentElement) is not { } file) throw new SiteTrouble(TroubleKind.Page, $"movo can't find the download on that page of {web.Name}");
+        return file.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) ? (null, file) : await web.Download(new Uri(page.At, file), cancel);
+    }
+
+    /// <summary>The name comes from the file later. It needs "download-link" in the site file.</summary>
+    public Task<Hit?> Open(Uri page, CancellationToken cancel) => Task.FromResult(about.Download is null ? null : new Hit("", $"page {page.AbsoluteUri}", 0, null, null, Rule: about.Rule));
+}

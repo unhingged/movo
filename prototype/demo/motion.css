@@ -1,0 +1,49 @@
+/* How things move. The page is final at once and motion.js plays on top of it: transform and opacity only, 100 to 250 ms for an
+   answer to a press, about 420 for a new page. :root[data-motion] is on, less (no movement, short fades) or off (tools/demo-check.sh). */
+:root {
+  /* glide settles without passing its place, snap passes it a little, pop clearly. As long as the time they are given */
+  --mo-glide: linear(0, 0.04, 0.132, 0.244, 0.359, 0.468, 0.564, 0.647, 0.717, 0.775, 0.823, 0.861, 0.891, 0.915, 0.935, 0.949, 0.961, 0.97, 0.977, 0.983, 0.987, 0.99, 0.992, 0.994, 0.996, 0.997, 1);
+  --mo-snap: linear(0, 0.063, 0.203, 0.368, 0.528, 0.667, 0.779, 0.863, 0.924, 0.965, 0.991, 1.005, 1.013, 1.015, 1.015, 1.013, 1.01, 1.008, 1.006, 1.004, 1.002, 1.001, 1.001, 1, 1, 1, 1);
+  --mo-pop: linear(0, 0.118, 0.37, 0.639, 0.859, 1.006, 1.084, 1.107, 1.096, 1.07, 1.041, 1.017, 1, 0.992, 0.989, 0.99, 0.992, 0.995, 0.998, 1, 1.001, 1.001, 1.001, 1.001, 1.001, 1, 1);
+  --mo-soft: cubic-bezier(.4, 0, .2, 1); --mo-leave: cubic-bezier(.4, 0, .9, .5);
+}
+
+/* Layers for what has left the page or is on its way across it */
+.mv > .mo-fx { position: absolute; inset: 0; overflow: clip; pointer-events: none; } .mv > .mo-under { z-index: -1; } .mv > .mo-over { z-index: 5; } .mv > .mo-top { z-index: 50; }
+.mv .mo-old { position: absolute; inset: 0; } .mv .mo-old, .mv .mo-old :not(.i *) { animation: none !important; } .mv .mo-at > main { position: absolute; inset: 0; } .mv .mo-gone:not(.toasts) { position: absolute; inset: 0; } .mv .mo-shade { position: absolute; inset: 0; background: rgba(6, 7, 9, .16); } :root[data-theme="dark"] .mv .mo-shade { background: rgba(0, 0, 0, .5); }
+.mv [data-mo-up] { box-shadow: -1px 0 0 var(--sep), -24px 0 48px -12px rgba(6, 7, 9, .3); } .mv .mo-fly { z-index: 2; transform-origin: 0 0; box-shadow: 0 2px 4px rgba(8, 9, 12, .2), 0 26px 50px -16px rgba(8, 9, 12, .55); } .mv .mo-carry { box-shadow: 0 0 0 .5px var(--edge), 0 20px 44px -14px rgba(8, 9, 12, .4); } .mv .mo-ghost.rows { box-shadow: none; } .mv[data-mo-drag] { cursor: grabbing; user-select: none; }
+.mv .mo-done { border-radius: 50%; display: grid; place-items: center; background: var(--ready); color: var(--card); box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--ready) 60%, transparent); } .mv .mo-done .i { width: 20px; height: 20px; stroke-width: 3; } .mv .mo-roll { overflow: hidden; white-space: pre; } .mv .mo-roll span { position: absolute; inset: 0; } .mv ::highlight(mo-roll) { color: transparent; }
+.mv .mo-beam { overflow: hidden; border-radius: 12px; } .mv .mo-beam i { position: absolute; inset: 0 auto 0 0; width: 50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .9), transparent); } .mv .mo-bloom { position: absolute; inset: 0; background: radial-gradient(75% 60% at 34% 22%, oklch(.8 calc(var(--c1) * 1.3) var(--h1) / .5), transparent), radial-gradient(60% 50% at 90% 10%, oklch(.8 calc(var(--c2) * 1.3) var(--h2) / .4), transparent); }
+
+/* The page on a phone is a sheet of its own, so one can slide over another. The bars stay where they are */
+.mv.phone .ph:has(> .ph-scroll) { background: none; } .mv.phone .ph-scroll { background: var(--ground); } .mv.phone .ph-edge.top { background: color-mix(in srgb, var(--ground) 50%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); -webkit-mask: linear-gradient(#000 66%, transparent); mask: linear-gradient(#000 66%, transparent); } .mv.phone .page[data-lit] .ph-edge.end { opacity: .8; }
+.mv.phone .ph-tabs [aria-current] { background: none; } .mv.phone .ph-tabs nav button { isolation: isolate; } .mv.phone .ph-tabs nav button::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; } .mv.phone .ph-tabs nav [aria-current]::before, .mv.phone .ph-glass.big[aria-current] { background: var(--fill2); } .mv.phone .seg [aria-pressed="true"] { background: none !important; }
+
+/* Presses answer at once and let go on a spring */
+:root[data-motion="on"] .mv :is(.b, .me-tick, .toggle, .ph-glass, .me-thumb) { transition: background-color .18s, scale .36s var(--mo-snap); } :root[data-motion="on"] .mv :is(.b, .ph-glass, .me-thumb):active:not(:disabled) { scale: .955; transition-duration: .18s, .07s; } :root[data-motion="on"] .mv .b.round:active:not(:disabled) { scale: .9; }
+:root[data-motion="on"] .mv :is(.card, .ph-card, .ph-grid button, .ph-genres button, .me-way, .ph-way) { transition: scale .4s var(--mo-snap), background-color .2s; } :root[data-motion="on"] .mv :is(.card, .ph-card, .ph-grid button, .ph-genres button, .me-way, .ph-way):active { scale: .97; transition-duration: .08s; }
+:root[data-motion="on"] .mv :is(.side, .ph-tabs) button > .i { transition: scale .4s var(--mo-pop); } :root[data-motion="on"] .mv :is(.side, .ph-tabs) button:active > .i { scale: .84; transition-duration: .07s; } :root[data-motion="on"] .mv .row > .i:last-child { transition: translate .3s var(--mo-snap); } :root[data-motion="on"] .mv button.row:hover > .i:last-child:not([class*="tick"]) { translate: 2px; }
+:root[data-motion="on"] .mv .toggle i { transition: translate .34s var(--mo-snap), scale .2s var(--mo-soft); } :root[data-motion="on"] .mv .toggle:active:not(:disabled) i { scale: 1.12 1; } :root[data-motion="on"] .mv .frames i::before { transition: transform .6s var(--mo-glide); }
+
+/* The frame movo is working on: light goes through it, slowly. One that waits for a person stays still */
+:root[data-motion="on"] .mv .page .frames.run:not(.full) .now i::after { opacity: 1; animation: mo-light 2.4s cubic-bezier(.45, 0, .55, 1) infinite; } @keyframes mo-light { from { transform: translateX(-120%); } 60%, to { transform: translateX(120%); } } .mv .frames.big i::after { background: linear-gradient(100deg, transparent 10%, rgba(255, 255, 255, .5) 50%, transparent 90%); }
+.mv .spin { animation: mo-spin .75s linear infinite; } @keyframes mo-spin { to { rotate: 1turn; } } :root[data-motion="less"] .mv .spin { animation: mo-breathe 1.4s ease-in-out infinite; } @keyframes mo-breathe { 50% { opacity: .35; } }
+
+/* On a phone the large title travels into the bar, where the small one takes over. In the browser the bar turns to glass once something is under it */
+.mv .page { timeline-scope: --room; } .mv .web-shell main { scroll-timeline: --room block; }
+@supports (animation-timeline: scroll()) {
+  .mv .topbar::before, .mv .topbar .inline { opacity: 0; } .mv .topbar::before { animation: mo-in linear both; animation-timeline: --room; animation-range: 0 36px; } .mv .topbar .inline { animation: mo-in linear both; animation-timeline: --room; animation-range: 56px 96px; } @keyframes mo-in { from { opacity: 0; } to { opacity: 1; } }
+  .mv .page[data-k="discover"] .light { animation: mo-dimmer linear both; animation-timeline: --room; animation-range: 60px 460px; } @keyframes mo-dimmer { to { opacity: .3; } }
+  .mv.phone .ph-title { width: max-content; max-width: 100%; transform-origin: 20px 50%; } :root[data-motion="on"] .mv.phone .ph-title { animation: mo-title linear both !important; animation-timeline: --ph !important; animation-range: 0 50px !important; } @keyframes mo-title { 70% { opacity: 1; } to { opacity: 0; transform: translateX(calc(181px - (100% - 40px) * .26)) scale(.52); } } .mv.phone .ph:not(.art) .ph-inline { animation-range: 38px 52px !important; }
+}
+
+/* Setup's wall: an empty frame is lit and turns round into the poster */
+:root[data-motion="on"] .mv :is(.su-wall, .mo-wall) > span { perspective: 420px; } :root[data-motion="on"] .mv :is(.su-wall, .mo-wall) .poster { animation: mo-turn .62s var(--mo-snap) both; } @keyframes mo-turn { from { transform: rotateY(-88deg) scale(.94); } to { transform: none; } } :root[data-motion="on"] .mv :is(.su-wall, .mo-wall) .poster::before { animation: mo-flash .8s ease-out both; } @keyframes mo-flash { 20% { opacity: 1; translate: -20% -10%; } to { opacity: 0; translate: 40% 20%; } }
+
+/* The motion screen */
+.mv .mo-card { padding: 20px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); } .mv .mo-card p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; font-weight: 570; font-variant-numeric: tabular-nums; } .mv .mo-list { display: grid; grid-template-columns: repeat(5, minmax(0, 104px)); gap: 14px; } .mv.phone .mo-list { gap: 8px; } .mv .mo-list + .acts, .mv .mo-wall + .acts { margin-top: 14px; }
+.mv .mo-wrong { display: flex; gap: 10px; align-items: flex-start; margin: 26px 0 32px; } .mv .mo-wrong .field { flex: 1; min-width: 0; margin: 0; } .mv .mo-wrong > .b { margin-top: 29px; } .mv .mo-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 86px)); gap: 10px; } .mv .mo-wall > span { aspect-ratio: 2 / 3; border-radius: 9px; box-shadow: inset 0 0 0 1.5px var(--fill2); } .mv .mo-wall .poster { width: 100%; }
+
+/* Less movement: colour and opacity may still change softly, nothing travels */
+:root:is([data-motion="less"], [data-motion="off"]) .mv :is(*, *::before, *::after):not(.spin, .topbar, .inline, .light, .ph *) { animation: none !important; } :root:is([data-motion="less"], [data-motion="off"]) .mv :is(*, *::before, *::after) { transition-property: opacity, background-color, border-color, color !important; transition-duration: .12s !important; } :root[data-motion="off"] .mv :is(*, *::before, *::after) { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .mv :is(*, *::before, *::after):not(.spin, .topbar, .inline, .light, .ph *) { animation: none !important; } }

@@ -1,0 +1,451 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Movo.Contracts;
+
+namespace Movo.Catalogue;
+
+/// <summary>An answer movo keeps, without the parts it doesn't use. TMDB allows six months at most.</summary>
+public sealed class Answer
+{
+    public required string Key { get; init; }
+    public required string Json { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
+/// <summary>Enough about a title to draw its card and find its pictures. Every answer about it brings this up to date.</summary>
+public sealed class Known
+{
+    public required string Id { get; init; }
+    public TitleKind Kind { get; init; }
+    public required string Name { get; set; }
+    public int? Year { get; set; }
+    public string Overview { get; set; } = "";
+    public double? Rating { get; set; }
+    public IReadOnlyList<string> Genres { get; set; } = [];
+    public string? Poster { get; set; }
+    public string? Backdrop { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
+/// <summary>OldSince is set when TMDB couldn't be asked and this is what movo still had.</summary>
+public sealed record Told<T>(T Value, DateTimeOffset? OldSince);
+
+/// <summary>
+/// The Movie Database, with the owner's own key. Written from what is publicly known about version 3 of its API.
+/// Answers are kept for days, and used for longer when TMDB doesn't answer.
+/// </summary>
+public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, IConfiguration config, Secrets secrets, TimeProvider clock, ILogger<Tmdb> log) : IDisposable
+{
+    public const string Client = "tmdb";
+    public static readonly TimeSpan Oldest = TimeSpan.FromDays(180);
+    static readonly JsonSerializerOptions Snake = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, NumberHandling = JsonNumberHandling.AllowReadingFromString, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    readonly Uri at = new(config["Outside:Tmdb"] ?? "https://api.themoviedb.org/");
+    // TMDB allows about 40 a second. movo stays at half of that
+    readonly RateLimiter pace = new TokenBucketRateLimiter(new() { TokenLimit = 20, TokensPerPeriod = 5, ReplenishmentPeriod = TimeSpan.FromMilliseconds(250), QueueLimit = int.MaxValue });
+    readonly SemaphoreSlim writing = new(1);
+    string? key;
+    DateTimeOffset quietUntil;
+
+    public CatalogueState State { get; private set; } = CatalogueState.Fine;
+    /// <summary>Whether TMDB was asked since movo started. Until then State is only a hope.</summary>
+    public bool Heard { get; private set; }
+    public DateTimeOffset? AwaySince { get; private set; }
+    public bool Fixed => config["Outside:TmdbKey"] is { Length: > 0 };
+
+    public void Dispose() => pace.Dispose();
+
+    // ---------- The key ----------
+
+    public async Task<string?> Key(CancellationToken cancel = default)
+    {
+        if (config["Outside:TmdbKey"] is { Length: > 0 } given) return given;
+        if (key is not null) return key;
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await new Settings(db).Get<CatalogueSettings>(cancel)).Key is { } locked ? key = secrets.Open(locked) : null;
+    }
+
+    /// <summary>Asks TMDB whether it takes this key, and keeps it only then.</summary>
+    public async Task UseKey(string typed, string? region, CancellationToken cancel)
+    {
+        if (Fixed) throw new Problem("fixed", "The key was given when movo was started, so it can only be changed there.", "key");
+        typed = typed.Trim();
+        if (typed.Length is < 16 or > 1000 || typed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c > 126)) throw new Problem("key", "This doesn't look like a key from TMDB. Copy the whole API key, without spaces.", "key");
+        var (status, _) = await Ask<object>("authentication", typed, cancel);
+        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new Problem("key", "TMDB doesn't accept this key. Copy it again from the page in step 3.", "key");
+        if (status is not HttpStatusCode.OK) throw new Problem("away", "TMDB doesn't answer right now. Check that this server reaches the internet, then try again.");
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var settings = new Settings(db);
+        var saved = await settings.Get<CatalogueSettings>(cancel);
+        saved.Key = secrets.Lock(typed);
+        if (IsRegion(region)) saved.Region = region!;
+        await settings.Save(saved, cancel);
+        key = typed;
+        Hear(HttpStatusCode.OK);
+    }
+
+    /// <summary>Asks TMDB now whether it is there and takes the key.</summary>
+    public async Task Try(CancellationToken cancel)
+    {
+        if (await Key(cancel) is not { } mine) return;
+        var (status, _) = await Ask<object>("authentication", mine, cancel);
+        Hear(status);
+    }
+
+    void Hear(HttpStatusCode? status)
+    {
+        Heard = true;
+        var now = clock.GetUtcNow();
+        State = status switch { HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => CatalogueState.Refused, null => CatalogueState.Away, _ => CatalogueState.Fine };
+        AwaySince = State is CatalogueState.Away ? AwaySince ?? now : null;
+        // After a failure the next pages come from what movo has, without waiting for TMDB each time
+        quietUntil = State is CatalogueState.Fine ? default : now.AddSeconds(30);
+    }
+
+    /// <summary>After a backup came back, the key may be another one.</summary>
+    public void Restart() => (key, State, Heard, AwaySince, quietUntil) = (null, CatalogueState.Fine, false, null, default);
+
+    public static bool IsRegion(string? region) => region is { Length: 2 } && region.All(char.IsAsciiLetterUpper);
+
+    public async Task<string> Region(CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await new Settings(db).Get<CatalogueSettings>(cancel)).Region;
+    }
+
+    // ---------- Asking ----------
+
+    /// <summary>Null when TMDB says there is no such thing. Throws a <see cref="Problem"/> when nobody can tell.</summary>
+    async Task<Told<T>?> Get<T>(string path, Func<T, TimeSpan> fresh, Func<T, IEnumerable<Known>>? about, Func<T, T>? trim, CancellationToken cancel) where T : class
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var row = await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == path, cancel);
+        var now = clock.GetUtcNow();
+        var kept = row is not null && now - row.At < Oldest ? JsonSerializer.Deserialize<T>(row.Json, Snake) : null;
+        if (kept is not null && now - row!.At < fresh(kept)) return new(kept, null);
+
+        var mine = await Key(cancel);
+        State = mine is null ? CatalogueState.Missing : State is CatalogueState.Missing ? CatalogueState.Fine : State;
+        if (mine is not null && !(kept is not null && now < quietUntil))
+        {
+            var (status, value) = await Ask<T>(path, mine, cancel);
+            Hear(status);
+            if (status is HttpStatusCode.NotFound) return null;
+            if (value is not null)
+            {
+                if (trim is not null) value = trim(value);
+                await Keep(path, value, about?.Invoke(value) ?? [], cancel);
+                return new(value, null);
+            }
+        }
+
+        return kept is not null ? new(kept, row!.At) : throw (State switch
+        {
+            CatalogueState.Missing => new Problem("no-key", "movo needs a key for the movie database first. The owner adds it under Settings, Movie database."),
+            CatalogueState.Refused => new Problem("key-refused", "The movie database doesn't accept movo's key any more. The owner can put in a new one under Settings, Movie database."),
+            _ => new Problem("away", "The movie database doesn't answer right now. movo keeps trying. What is in your library still works."),
+        });
+    }
+
+    /// <summary>The status is null when TMDB can't be reached or talks nonsense.</summary>
+    async Task<(HttpStatusCode? Status, T? Value)> Ask<T>(string path, string key, CancellationToken cancel) where T : class
+    {
+        // The longer token goes in a header, the short key only works in the address. Neither ends up in a log
+        var token = key.StartsWith("eyJ", StringComparison.Ordinal);
+        var address = new Uri(at, $"3/{path}{(token ? "" : $"{(path.Contains('?') ? '&' : '?')}api_key={Uri.EscapeDataString(key)}")}");
+        var what = path.Split('?')[0];
+        for (var tries = 1; ; tries++)
+        {
+            using var turn = await pace.AcquireAsync(1, cancel);
+            try
+            {
+                using var question = new HttpRequestMessage(HttpMethod.Get, address);
+                if (token) question.Headers.Authorization = new("Bearer", key);
+                using var answer = await http.CreateClient(Client).SendAsync(question, cancel);
+                if (answer.StatusCode is HttpStatusCode.TooManyRequests && tries < 4)
+                {
+                    var wait = answer.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(tries * 2);
+                    await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(wait.TotalSeconds, 1, 20)), clock, cancel);
+                    continue;
+                }
+
+                if (answer.StatusCode is HttpStatusCode.OK) return (HttpStatusCode.OK, await answer.Content.ReadFromJsonAsync<T>(Snake, cancel));
+                if (answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) return (answer.StatusCode, null);
+                log.LogWarning("TMDB answered {Status} to {What}", (int)answer.StatusCode, what);
+                return (null, null);
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException || e is TaskCanceledException && !cancel.IsCancellationRequested)
+            {
+                log.LogWarning("TMDB didn't answer {What}: {Error}", what, e.GetType().Name);
+                return (null, null);
+            }
+        }
+    }
+
+    async Task Keep<T>(string path, T value, IEnumerable<Known> about, CancellationToken cancel)
+    {
+        var now = clock.GetUtcNow();
+        var titles = about.DistinctBy(k => k.Id).ToDictionary(k => k.Id);
+        await writing.WaitAsync(cancel);
+        try
+        {
+            await using var db = await dbs.CreateDbContextAsync(cancel);
+            if (await db.Set<Answer>().FindAsync([path], cancel) is { } row) (row.Json, row.At) = (JsonSerializer.Serialize(value, Snake), now);
+            else db.Add(new Answer { Key = path, Json = JsonSerializer.Serialize(value, Snake), At = now });
+            foreach (var old in await db.Set<Known>().Where(k => titles.Keys.Contains(k.Id)).ToListAsync(cancel))
+            {
+                titles.Remove(old.Id, out var k);
+                (old.Name, old.Year, old.Overview, old.Rating, old.Genres, old.Poster, old.Backdrop, old.At) = (k!.Name, k.Year, k.Overview, k.Rating, k.Genres, k.Poster, k.Backdrop, now);
+            }
+
+            foreach (var k in titles.Values) { k.At = now; db.Add(k); }
+            await db.SaveChangesAsync(cancel);
+        }
+        finally { writing.Release(); }
+    }
+
+    /// <summary>Nothing from TMDB stays longer than it allows.</summary>
+    public async Task Forget(CancellationToken cancel)
+    {
+        await writing.WaitAsync(cancel);
+        try
+        {
+            await using var db = await dbs.CreateDbContextAsync(cancel);
+            var limit = clock.GetUtcNow() - Oldest;
+            await db.Set<Answer>().Where(a => a.At < limit).ExecuteDeleteAsync(cancel);
+            await db.Set<Known>().Where(a => a.At < limit).ExecuteDeleteAsync(cancel);
+        }
+        finally { writing.Release(); }
+    }
+
+    // ---------- What movo asks ----------
+
+    const string English = "language=en-US";
+    static readonly TimeSpan Day = TimeSpan.FromDays(1);
+
+    static string Kind(TitleKind kind) => kind is TitleKind.Movie ? "movie" : "tv";
+
+    /// <summary>"m-603" is movie 603, "s-1399" is series 1399.</summary>
+    public static (TitleKind Kind, int Id) Read(string titleId) =>
+        titleId.Length > 2 && titleId[1] == '-' && titleId[0] is 'm' or 's' && int.TryParse(titleId.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && titleId[2] != '0'
+            ? (titleId[0] == 'm' ? TitleKind.Movie : TitleKind.Series, id) : throw Problem.Missing("movo doesn't know this title.");
+
+    /// <summary>Everything about one title. A series that is running is asked about every day, an old film twice a month.</summary>
+    public async Task<Told<Full>> About(string titleId, CancellationToken cancel)
+    {
+        var (kind, id) = Read(titleId);
+        return await Get<Full>(AboutPath(titleId), Fresh, f => [f.Known(kind)], f => f.Trim(), cancel) ?? throw Problem.Missing("This title is gone from the movie database.");
+    }
+
+    public static string AboutPath(string titleId)
+    {
+        var (kind, id) = Read(titleId);
+        return $"{Kind(kind)}/{id}?{English}&append_to_response={(kind is TitleKind.Movie ? "credits" : "aggregate_credits")},videos,external_ids,alternative_titles,translations";
+    }
+
+    TimeSpan Fresh(Full f) => f.Running || f.Day(f.ReleaseDate ?? f.FirstAirDate) is not { } day || day > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime.AddDays(-60)) ? Day : 14 * Day;
+
+    public Task<Told<SeasonAnswer>?> Season(string titleId, int season, CancellationToken cancel) =>
+        Get<SeasonAnswer>($"tv/{Read(titleId).Id}/season/{season}?{English}", _ => Day * 2, null, null, cancel);
+
+    public async Task<Told<List<Item>>> Search(TitleKind? kind, string words, int? year, int page, CancellationToken cancel) => List(await Get<PageAnswer>(
+        $"search/{(kind is { } k ? Kind(k) : "multi")}?{English}&include_adult=false&page={page}&query={Uri.EscapeDataString(words)}{(year is { } y ? kind is TitleKind.Series ? $"&first_air_date_year={y}" : $"&year={y}" : "")}",
+        _ => Day, p => p.Titles(kind), null, cancel));
+
+    /// <summary>The same as Search with no kind, with people and how many pages there are.</summary>
+    public async Task<Told<PageAnswer>> Everything(string words, int page, CancellationToken cancel) =>
+        await Get<PageAnswer>($"search/multi?{English}&include_adult=false&page={page}&query={Uri.EscapeDataString(words)}", _ => Day, p => p.Titles(null), null, cancel) ?? new(new(), null);
+
+    public async Task<Told<PageAnswer>> Discover(TitleKind kind, string filters, CancellationToken cancel) =>
+        await Get<PageAnswer>($"discover/{Kind(kind)}?{English}&include_adult=false{filters}", _ => Day, p => p.Titles(kind), null, cancel) ?? new(new(), null);
+
+    public async Task<Told<PageAnswer>> Trending(CancellationToken cancel) => await Get<PageAnswer>($"trending/all/week?{English}", _ => Day / 2, p => p.Titles(null), null, cancel) ?? new(new(), null);
+
+    public async Task<Told<PageAnswer>> Popular(TitleKind kind, CancellationToken cancel) => await Get<PageAnswer>($"{Kind(kind)}/popular?{English}", _ => Day, p => p.Titles(kind), null, cancel) ?? new(new(), null);
+
+    public async Task<Told<PageAnswer>> Like(string titleId, CancellationToken cancel) =>
+        await Get<PageAnswer>($"{Kind(Read(titleId).Kind)}/{Read(titleId).Id}/recommendations?{English}", _ => Day * 7, p => p.Titles(Read(titleId).Kind), null, cancel) ?? new(new(), null);
+
+    public async Task<Told<MakerAnswer>> Maker(int id, CancellationToken cancel) =>
+        await Get<MakerAnswer>($"person/{id}?{English}&append_to_response=combined_credits", _ => Day * 7, p => p.Titles().Select(i => i.Known(null)!), p => p.Trim(), cancel) ?? throw Problem.Missing("The movie database doesn't know this person any more.");
+
+    /// <summary>The titles with this number at IMDb or TheTVDB.</summary>
+    public async Task<string?> Find(string number, bool imdb, TitleKind kind, CancellationToken cancel) =>
+        (await Get<FindAnswer>($"find/{Uri.EscapeDataString(number)}?{English}&external_source={(imdb ? "imdb_id" : "tvdb_id")}", _ => Day * 14, null, null, cancel))?.Value is { } found
+        && (kind is TitleKind.Movie ? found.MovieResults : found.TvResults) is [var first, ..] ? $"{(kind is TitleKind.Movie ? 'm' : 's')}-{first.Id}" : null;
+
+    /// <summary>The streaming services of a country. TMDB has this from JustWatch, and movo says so.</summary>
+    public async Task<IReadOnlyList<Choice>> Services(string region, CancellationToken cancel) =>
+        [.. ((await Get<ServicesAnswer>($"watch/providers/movie?{English}&watch_region={region}", _ => Day * 7, null, null, cancel))?.Value.Results ?? []).OrderBy(s => s.DisplayPriority).Take(40).Select(s => new Choice(s.ProviderId.ToString(CultureInfo.InvariantCulture), s.ProviderName ?? ""))];
+
+    static Told<List<Item>> List(Told<PageAnswer>? told) => new(told?.Value.Results ?? [], told?.OldSince);
+}
+
+// ---------- The answers, only what movo reads. Anything can be missing ----------
+
+public sealed record Genre(int Id, string? Name);
+
+public sealed record Item(int Id)
+{
+    public string? MediaType { get; init; }
+    public string? Title { get; init; }
+    public string? Name { get; init; }
+    public string? OriginalTitle { get; init; }
+    public string? OriginalName { get; init; }
+    public string? Overview { get; init; }
+    public string? ReleaseDate { get; init; }
+    public string? FirstAirDate { get; init; }
+    public double? VoteAverage { get; init; }
+    public int? VoteCount { get; init; }
+    public double? Popularity { get; init; }
+    public List<int>? GenreIds { get; init; }
+    public string? PosterPath { get; init; }
+    public string? BackdropPath { get; init; }
+    public bool Adult { get; init; }
+    public List<Item>? KnownFor { get; init; }
+    public int? Order { get; init; }
+
+    public TitleKind? Kind => MediaType switch { "movie" => TitleKind.Movie, "tv" => TitleKind.Series, _ => null };
+    public string Shown => Title ?? Name ?? "";
+    public int? Year => Dates.Of(ReleaseDate ?? FirstAirDate)?.Year;
+
+    /// <summary>Null for a person, and for what movo doesn't show.</summary>
+    public Known? Known(TitleKind? asked) => (asked ?? Kind) is { } kind && Id > 0 && Shown.Length > 0 && !Adult
+        ? new() { Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount), Genres = Genres.Names(GenreIds ?? []), Poster = PosterPath, Backdrop = BackdropPath } : null;
+}
+
+public sealed record PageAnswer
+{
+    public int Page { get; init; }
+    public int TotalPages { get; init; }
+    public int TotalResults { get; init; }
+    public List<Item>? Results { get; init; }
+
+    public IEnumerable<Known> Titles(TitleKind? kind) => (Results ?? []).Select(r => r.Known(kind)).OfType<Known>();
+}
+
+public sealed record FindAnswer(List<Item>? MovieResults, List<Item>? TvResults);
+
+public sealed record Service(int ProviderId, string? ProviderName, int DisplayPriority);
+public sealed record ServicesAnswer(List<Service>? Results);
+
+public sealed record MakerCredits(List<Item>? Cast, List<Item>? Crew);
+public sealed record MakerAnswer(int Id, string? Name, MakerCredits? CombinedCredits)
+{
+    /// <summary>The best known first, without the talk shows somebody was a guest in.</summary>
+    public IEnumerable<Item> Titles() => (CombinedCredits?.Cast ?? []).Concat(CombinedCredits?.Crew ?? []).Where(i => i.Known(null) is not null && !(i.GenreIds ?? []).Any(g => g is 10767 or 10763)).DistinctBy(i => (i.Kind, i.Id)).OrderByDescending(i => i.VoteCount ?? 0);
+    public MakerAnswer Trim() => this with { CombinedCredits = new([.. Titles().Take(60)], null) };
+}
+
+public sealed record Part(string? Character);
+public sealed record Player(int Id, string? Name, string? Character, string? Job, int? Order, List<Part>? Roles);
+public sealed record Credits(List<Player>? Cast, List<Player>? Crew);
+public sealed record Video(string? Site, string? Type, string? Key, bool Official);
+public sealed record Videos(List<Video>? Results);
+public sealed record Elsewhere(string? ImdbId, int? TvdbId);
+public sealed record OtherName(string? Title);
+public sealed record OtherNames(List<OtherName>? Titles, List<OtherName>? Results);
+public sealed record Translated(string? Title, string? Name);
+public sealed record Translation(Translated? Data);
+public sealed record Translations([property: JsonPropertyName("translations")] List<Translation>? All);
+public sealed record SeasonPart(int SeasonNumber, int EpisodeCount, string? AirDate);
+public sealed record Episode(int SeasonNumber, int EpisodeNumber, string? Name, string? AirDate, int? Runtime, string? StillPath);
+public sealed record SeasonAnswer(List<Episode>? Episodes);
+
+public sealed record Full(int Id)
+{
+    public string? Title { get; init; }
+    public string? Name { get; init; }
+    public string? OriginalTitle { get; init; }
+    public string? OriginalName { get; init; }
+    public string? OriginalLanguage { get; init; }
+    public string? Overview { get; init; }
+    public string? ReleaseDate { get; init; }
+    public string? FirstAirDate { get; init; }
+    public string? LastAirDate { get; init; }
+    public int? Runtime { get; init; }
+    public List<int>? EpisodeRunTime { get; init; }
+    public List<Genre>? Genres { get; init; }
+    public double? VoteAverage { get; init; }
+    public int? VoteCount { get; init; }
+    public string? Status { get; init; }
+    public string? PosterPath { get; init; }
+    public string? BackdropPath { get; init; }
+    public List<SeasonPart>? Seasons { get; init; }
+    public List<Player>? CreatedBy { get; init; }
+    public Episode? NextEpisodeToAir { get; init; }
+    public Episode? LastEpisodeToAir { get; init; }
+    public Credits? Credits { get; init; }
+    public Credits? AggregateCredits { get; init; }
+    public Videos? Videos { get; init; }
+    public Elsewhere? ExternalIds { get; init; }
+    public OtherNames? AlternativeTitles { get; init; }
+    public Translations? Translations { get; init; }
+
+    public string Shown => Title ?? Name ?? "";
+    public string Original => OriginalTitle ?? OriginalName ?? Shown;
+    public DateOnly? Released => Day(ReleaseDate ?? FirstAirDate);
+    public bool Running => Status is "Returning Series" or "In Production" or "Planned" or "Pilot";
+    public DateOnly? Day(string? text) => Dates.Of(text);
+
+    /// <summary>What it is called elsewhere. A file can have any of these names.</summary>
+    public IReadOnlyList<string> Others => [.. (AlternativeTitles?.Titles ?? AlternativeTitles?.Results ?? []).Select(t => t.Title).Concat((Translations?.All ?? []).Select(t => t.Data?.Title ?? t.Data?.Name)).OfType<string>().Where(n => n.Length > 0 && n != Shown && n != Original).Distinct()];
+
+    public Known Known(TitleKind kind) => new()
+    {
+        Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Released?.Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount),
+        Genres = Catalogue.Genres.Names((Genres ?? []).Select(g => g.Id)), Poster = PosterPath, Backdrop = BackdropPath,
+    };
+
+    /// <summary>A famous film has hundreds of names in its credits. movo shows a few.</summary>
+    public Full Trim() => this with
+    {
+        Credits = Few(Credits), AggregateCredits = Few(AggregateCredits),
+        Videos = new((Videos?.Results ?? []).Where(v => v is { Site: "YouTube", Type: "Trailer" }).Take(3).ToList()),
+        AlternativeTitles = new([.. Others.Take(60).Select(n => new OtherName(n))], null), Translations = null,
+    };
+
+    static Credits? Few(Credits? c) => c is null ? null : new((c.Cast ?? []).OrderBy(p => p.Order ?? 999).Take(12).ToList(), (c.Crew ?? []).Where(p => p.Job == "Director").Take(6).ToList());
+}
+
+static class Dates
+{
+    public static DateOnly? Of(string? text) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+    public static double? Rating(double? average, int? votes) => votes > 0 && average is > 0 and <= 10 ? Math.Round(average.Value, 1) : null;
+}
+
+/// <summary>TMDB numbers genres differently for movies and series. In movo one name stands for both.</summary>
+public static class Genres
+{
+    static readonly (string Name, int Movie, int Series)[] All =
+    [
+        ("Action", 28, 10759), ("Adventure", 12, 10759), ("Animation", 16, 16), ("Comedy", 35, 35), ("Crime", 80, 80), ("Documentary", 99, 99), ("Drama", 18, 18), ("Family", 10751, 10751), ("Fantasy", 14, 10765),
+        ("History", 36, 0), ("Horror", 27, 0), ("Kids", 0, 10762), ("Music", 10402, 0), ("Mystery", 9648, 9648), ("Reality", 0, 10764), ("Romance", 10749, 0), ("Sci-fi", 878, 10765), ("Soap", 0, 10766), ("Talk", 0, 10767),
+        ("Thriller", 53, 0), ("War", 10752, 10768), ("Western", 37, 37),
+    ];
+
+    /// <summary>TMDB's own English names, by number, so they stay the same whatever language the rest is in. Tags and folder rules depend on them.</summary>
+    static readonly Dictionary<int, string> English = new()
+    {
+        [28] = "Action", [12] = "Adventure", [16] = "Animation", [35] = "Comedy", [80] = "Crime", [99] = "Documentary", [18] = "Drama", [10751] = "Family", [14] = "Fantasy", [36] = "History", [27] = "Horror", [10402] = "Music",
+        [9648] = "Mystery", [10749] = "Romance", [878] = "Science Fiction", [10770] = "TV Movie", [53] = "Thriller", [10752] = "War", [37] = "Western", [10759] = "Action & Adventure", [10762] = "Kids", [10763] = "News",
+        [10764] = "Reality", [10765] = "Sci-Fi & Fantasy", [10766] = "Soap", [10767] = "Talk", [10768] = "War & Politics",
+    };
+
+    public static IReadOnlyList<string> Official(IEnumerable<Genre> genres) => [.. genres.Select(g => English.GetValueOrDefault(g.Id) ?? g.Name).OfType<string>()];
+
+    /// <summary>The same from the short names movo keeps for its cards. Those leave out TV Movie and News.</summary>
+    public static IReadOnlyList<string> Official(IEnumerable<string> names, TitleKind kind) => [.. names.Select(n => English.GetValueOrDefault(Number(n, kind)) ?? n)];
+
+    public static readonly IReadOnlyList<string> Filters = [.. All.Where(g => g.Name is not ("Talk" or "Soap")).Select(g => g.Name)];
+
+    public static IReadOnlyList<string> Names(IEnumerable<int> ids) => [.. ids.Select(id => id switch { 10759 => "Action", 10765 => "Sci-fi", _ => All.FirstOrDefault(g => g.Movie == id || g.Series == id).Name }).OfType<string>().Distinct().Take(3)];
+
+    /// <summary>0 when this kind of title has no such genre.</summary>
+    public static int Number(string name, TitleKind kind) => All.FirstOrDefault(g => g.Name == name) is { Name: not null } g ? kind is TitleKind.Movie ? g.Movie : g.Series : 0;
+}
