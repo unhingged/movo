@@ -29,18 +29,29 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         new("archive", "Internet Archive", "Films that are free to share", "https://archive.org", SiteHow.BuiltIn, SiteWay.Nothing, SiteAccess.Open, Protocol.Torrent, true, false, "English", false, null, null),
     ];
 
-    public SitesView Known() => new([.. Own, .. lists.Sites.Select(s => View(s.Text, s.Site.Id) with { Alike = lists.Alike(s.Site.Id) })], lists.View);
+    public SitesView Known() => new([.. Own, .. Others, .. lists.Sites.Select(s => s.Text.View(s.Id) with { Alike = lists.Alike(s.Id) }), .. OnlyNames()], lists.View, [.. Programs.Names]);
+
+    IEnumerable<SiteView> Others => lists.Real ? BuiltIn.All.Select(b => b.View).Where(v => lists.Find(v.Id) is null) : [];
+
+    IEnumerable<SiteView> OnlyNames()
+    {
+        static string Bare(string name) => new([.. name.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+        var known = Own.Concat(Others).Select(s => s.Name).Concat(lists.Sites.Select(s => s.Text.Name)).Select(Bare).ToHashSet();
+        return lists.Names.Select(n => n.Split(": ")).Where(n => known.Add(Bare(n[0]))).Select(n => new SiteView($"name-{Bare(n[0])}", n[0], "", "", SiteHow.BuiltIn, n.Length > 1 ? SiteWay.Login : SiteWay.Nothing, SiteAccess.Members, Protocol.Torrent, true, true, null, false, null, n.Length > 1 ? Lists.ByProgram(n[1]) : Lists.NoFile, NameOnly: true));
+    }
 
     public static SiteView View(SiteText file, string id = "file") => new(id, file.Name, file.About ?? (file is { Movies: true, Series: true } ? "Movies and series" : file.Movies ? "Movies" : "Series"), Plain(file.Address),
-        file.Speaks switch { "newznab" => SiteHow.Newznab, "torznab" => SiteHow.Torznab, _ => id == "file" ? SiteHow.File : SiteHow.BuiltIn }, file.Way, file.Access, file.Protocol, file.Movies, file.Series, file.Language, file.SignIn?.Code is not null, file.Rule, null, file.Checks, file.Lasts);
+        file.Speaks switch { "newznab" => SiteHow.Newznab, "torznab" => SiteHow.Torznab, _ => id == "file" && file.Program is null ? SiteHow.File : SiteHow.BuiltIn }, file.Way, file.Access, file.Protocol, file.Movies, file.Series, file.Language, file.SignIn?.Code is not null, file.Rule, null, file.Checks, file.Lasts);
 
     static string Plain(Uri at) => at.AbsoluteUri.TrimEnd('/');
 
     SiteView SiteOf(Indexer row)
     {
-        var how = row.Site switch { "newznab" => SiteHow.Newznab, "torznab" => SiteHow.Torznab, "feed" => SiteHow.Feed, _ => (SiteHow?)null };
-        if (row.File is not null) return View(SiteText.Read(row.File), row.ListId ?? "file") is var v ? v with { How = how ?? v.How, Protocol = row.Protocol, Address = row.Address, Alike = lists.Alike(row.ListId) } : v;
-        return how is null ? Own.First(s => s.Id == row.Site)
+        // For a person UNIT3D is the same as Torznab: an address and a key
+        var how = row.Site switch { "newznab" => SiteHow.Newznab, "torznab" or Unit3d.Name => SiteHow.Torznab, "feed" => SiteHow.Feed, _ => (SiteHow?)null };
+        if (row.File is not null) return AnyFile.Read(row.File).View(row.ListId ?? "file") is var v ? v with { How = how ?? v.How, Protocol = row.Protocol, Address = row.Address, Alike = lists.Alike(row.ListId) } : v;
+        if (how is SiteHow.Feed && BuiltIn.Feed(row.Address) is { } its) return its.View with { How = SiteHow.Feed, Address = row.Address, Protocol = row.Protocol };
+        return how is null ? Own.Concat(BuiltIn.All.Select(b => b.View)).First(s => s.Id == row.Site)
             : new(row.Site, row.Name, row.Site == "feed" ? "New things only" : "Movies and series", row.Address, how.Value, row.Site == "feed" ? SiteWay.Nothing : SiteWay.Key, SiteAccess.Members, row.Protocol, row.Caps?.Movies ?? true, row.Caps?.HasSeries ?? true, null, false, null, null);
     }
 
@@ -90,11 +101,20 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
     {
         var site = SiteOf(r);
         var trouble = TroubleOf(r, asked);
-        var others = r.File is null ? [] : SiteText.Read(r.File) is var f ? f.Others.Prepend(f.Address).Select(Plain).Where(u => u != r.Address && u != trouble?.MovedTo).ToList() : [];
+        var others = r.File is null ? [] : AnyFile.Read(r.File) is var f ? f.Others.Prepend(f.Address).Select(Plain).Where(u => u != r.Address && u != trouble?.MovedTo).ToList() : [];
         return new(r.Id, r.Name, site, r.Address, r.On, trouble, r.Milliseconds, asked, r.Cap, r.SiteCap, r.Movies && site.Movies, r.Series && site.Series, r.When, r.LeastSeeds, r.Share, GoalOf(r, site.Rule), r.Skipped, r.EveryMinutes, r.User, r.ByCookie, r.SecretAt, r.AddedAt, others,
-            r.Milliseconds > SlowFrom, r.Helper, r.Proxy);
+            r.Milliseconds > SlowFrom, r.Helper, r.Proxy, Said(r));
     }
 
+    /// <summary>What its fields hold, without the secret ones.</summary>
+    IReadOnlyDictionary<string, string>? Said(Indexer r)
+    {
+        if (r.Site != RecipeSite.Kind || SiteOf(r).Fields is not { } fields) return null;
+        var saved = Open(r).Fields;
+        return fields.Where(f => f.Kind is not (FieldKind.Secret or FieldKind.Note)).ToDictionary(f => f.Id, f => saved.GetValueOrDefault(f.Id) ?? f.Start ?? "");
+    }
+
+    const string NewAddress = "It has a new address";
     const string CodeAgain = "Your name and password are still right, but it wants a new six digit code. A code works only once, so movo never keeps one.";
 
     /// <summary>How long movo keeps sharing what came from here. What the site asks for is the least, unless somebody chose their own numbers.</summary>
@@ -124,7 +144,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
             return new(TroubleKind.Limit, $"{n} has no searches left today", $"{(most is { } m ? $"{m:N0} were allowed and all are used." : "It asks for a break.")} movo asks it again {Until(until)}, and the others until then.", $"Starts again {Until(until)}, movo asks the others", null, until, null);
         }
 
-        var (repair, own) = (r.ListId is not null && lists.On && r.Site == "file", r.Site == "file" && r.ListId is null);
+        var (repair, own) = (r.ListId is not null && lists.On && r.Site is "file" or RecipeSite.Kind, r.Site == "file" && r.ListId is null && SiteText.Read(r.File!).Program is null);
         return kind.Value switch
         {
             TroubleKind.Key => new(kind.Value, $"{n} refuses the key", $"The key was refused since {When(at)}. {(r.Site == "feed" ? "Copy the address of the feed there once more." : "Copy the current one from your profile page there. A new key replaces the old one.")}", $"The key was refused since {When(at)}", r.Site == "feed" ? "Paste the address again" : "Paste a new key", null, null),
@@ -140,7 +160,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         };
     }
 
-    bool Listed(Indexer r, string? address) => lists.Find(r.ListId) is { } l && l.Text.Others.Prepend(l.Text.Address).Any(a => Plain(a) == address);
+    bool Listed(Indexer r, string? address) => r.Note == NewAddress || lists.Find(r.ListId) is { } l && l.Text.Others.Prepend(l.Text.Address).Any(a => Plain(a) == address);
 
     static string Lasted(Indexer r, DateTimeOffset at) => r.SecretAt is not { } from ? "" : (int)Math.Round((at - from).TotalDays) is > 0 and var days ? $"It lasted {Say.Many(days, "day")}." : "It lasted less than a day.";
 
@@ -204,21 +224,62 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
 
     public (Web Web, ISite Site) Door(Indexer r, Secret secret, int asked, string? code = null, bool byHand = false)
     {
-        var file = r.Site == "file" ? SiteText.Read(r.File!) : null;
-        var gate = gates.GetOrAdd(r.Id, _ => new(file?.Wait ?? TimeSpan.Zero));
+        var (file, recipe, home) = (r.Site == "file" ? SiteText.Read(r.File!) : null, r.Site == RecipeSite.Kind ? Recipe.Known(r.File!) : null, new Uri(r.Address.TrimEnd('/') + "/"));
+        var own = BuiltIn.Find(r.Site);
+        var gate = gates.GetOrAdd(r.Id, _ => new(lines.MadeUp ? TimeSpan.Zero : file?.Wait ?? recipe?.Wait ?? (r.Site == Unit3d.Name ? Unit3d.Pause : own is not null ? BuiltIn.Pause : TimeSpan.Zero)));
         var via = r.Proxy is { } p ? new Via(p.Kind, p.Address, p.User, secret.ProxyPassword) : null;
-        var web = new Web(lines, clock, r.Name, new Uri(r.Address.TrimEnd('/') + "/"), secret, gate, via) { Left = Least(r) is { } most ? Math.Max(0, most - asked) : int.MaxValue };
+        var web = new Web(lines, clock, r.Name, home, secret, gate, via, own is not null ? new(new HashSet<string> { home.Host }) : recipe is null ? null : new(recipe.Hosts(home, RecipeSite.Filled(recipe, home, secret, null, clock.GetUtcNow())))) { Left = Least(r) is { } most ? Math.Max(0, most - asked) : int.MaxValue };
         return (web, r.Site switch
         {
             "ncore" => new NCoreSite(ncore, web, code, byHand),
             "archive" => new Archive(web),
             "newznab" or "torznab" => new Newznab(web, r.Site == "torznab", r.Caps),
+            Unit3d.Name => new Unit3d(web),
             "feed" => new Feed(web),
+            RecipeSite.Kind => new RecipeSite(web, recipe!, refusals, code, byHand, r.Helper is null ? null : new Helper(lines, r.Helper)),
+            _ when own is not null => own.Make!(web),
             _ => new FileSite(web, file!, refusals, code, byHand, r.Helper is null ? null : new Helper(lines, r.Helper)),
         });
     }
 
     // ---------- Adding one, and signing in again ----------
+
+    /// <summary>Looks what runs at an address, before anybody types a password for it. Nothing is sent along.</summary>
+    public async Task<SiteLooked> Look(SiteLook ask, CancellationToken cancel)
+    {
+        var typed = Whole(ask.Address);
+        // They paste what they see, such as the page to sign in on
+        var (folder, last) = typed.AbsolutePath.LastIndexOf('/') is var cut ? (typed.AbsolutePath[..(cut + 1)], typed.AbsolutePath[(cut + 1)..]) : default;
+        if (last.Length > 0 && !last.Contains('.') && last is not ("login" or "home")) folder = $"{folder}{last}/";
+        var home = new UriBuilder(typed.Scheme == "http" && !typed.IsLoopback && typed.HostNameType is UriHostNameType.Dns ? "https" : typed.Scheme, typed.Host, typed.IsDefaultPort ? -1 : typed.Port, folder).Uri;
+        if (Own.Concat(Others).FirstOrDefault(o => new Uri(o.Address).Host is var at && home.Host.EndsWith(at, StringComparison.OrdinalIgnoreCase) && home.Host.Length - at.Length is 0 or 4) is { } known) return new(known, null, known.Name);
+        if (lists.At(home.Host) is { Text.Speaks: null } listed) return new(listed.Text.View(listed.Id), null, listed.Program ?? (listed.Text.Unit3d ? "UNIT3D" : listed.Text.Name));
+        var name = NameOf(home.AbsoluteUri, false);
+        // The same pause for everybody who looks at this site
+        var web = new Web(lines, clock, name, home, new(), gates.GetOrAdd($"look {home.Host}", _ => new(TimeSpan.FromMilliseconds(500))));
+        SiteLooked Keyed() => new(new("torznab", name, "Movies and series", Plain(home), SiteHow.Torznab, SiteWay.Key, SiteAccess.Members, Protocol.Torrent, true, true, null, false, null, null), null, "UNIT3D");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(TestTime);
+        var (program, checks) = ((string?)null, false);
+        try
+        {
+            program = await Programs.At(web, limit.Token);
+            if (program is null && await Unit3d.Knock(web, limit.Token) is not null) return Keyed();
+        }
+        catch (SiteTrouble e) when (e.Kind is TroubleKind.Cookie)
+        {
+            // The door for apps is often open where the pages aren't
+            if (ask.Program == "UNIT3D" || await Unit3d.Knock(web, limit.Token) is not null) return Keyed();
+            if (ask.Program is null) throw new Problem("wall", $"{name} wants to see a real browser, so movo can't look by itself. Most sites say it at the bottom of their pages.", "program");
+            (program, checks) = (ask.Program, true);
+        }
+        catch (SiteTrouble e) { throw new Problem(e.Kind.ToString().ToLowerInvariant(), e.Message, "address"); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new Problem("down", SiteTrouble.Late(name).Message, "address"); }
+
+        if (program is null) throw new Problem("unknown", $"movo can't read this one by itself. It can read sites that run {string.Join(", ", Programs.Names)} or UNIT3D, and {name} runs something else. It needs a site file.", "address");
+        var file = $"site: {name}\naddress: {home.AbsoluteUri}\nprogram: {program}\n{(checks ? "browser-check: yes\n" : "")}";
+        return new(View(SiteText.Read(file)), file, program);
+    }
 
     public async Task<TestResult> Add(IndexerDraft draft, Steps steps, CancellationToken cancel)
     {
@@ -232,7 +293,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
     {
         foreach (var other in all)
         {
-            if (row.ListId is not null && other.ListId == row.ListId || other.Site == row.Site && other.Address.Equals(row.Address, StringComparison.OrdinalIgnoreCase) && (row.Site != "feed" || Open(other).Feed == secret.Feed))
+            if (row.ListId is not null && other.ListId == row.ListId || (other.Site == row.Site || other.Site == Unit3d.Name && row.Site is "newznab" or "torznab") && other.Address.Equals(row.Address, StringComparison.OrdinalIgnoreCase) && (row.Site != "feed" || Open(other).Feed == secret.Feed))
                 throw new Problem("twice", $"{other.Name} is already there.", draft.Site is "newznab" or "torznab" or "feed" ? "address" : null);
         }
     }
@@ -251,10 +312,19 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         }
 
         if (row.Site == "feed" && Text(draft.Address) is { } feed) (secret.Feed, row.Address) = Feed(feed);
-        else if (row.Site is "newznab" or "torznab" && Text(draft.Address) is { } at) row.Address = Base(at);
+        else if (row.Site is "newznab" or "torznab" or Unit3d.Name && Text(draft.Address) is { } at) row.Address = Base(at);
         // Only an address the file, the list or the site itself names, and only because somebody pressed "Test and use it"
         else if (Text(draft.Address)?.TrimEnd('/') is { } moved && moved != row.Address)
-            row.Address = row.MovedTo == moved || row.File is { } text && SiteText.Read(text) is var known && known.Others.Append(known.Address).Any(o => Plain(o) == moved) ? moved : throw new Problem("address", "movo doesn't know this address as one of this site's.", "address");
+        {
+            // The list says it asks somewhere else now, and only from here on may what they typed go there
+            var newer = row.MovedTo == moved && row.File is { } old && Recipe.Is(old) && lists.Find(row.ListId) is { } l && Recipe.Is(l.File) ? l.File : null;
+            if (newer is not null && Asks(row, secret, Recipe.Known(newer)) is { } to && to != moved) throw new Problem("address", $"It moved once more, and is now at {new Uri(to).Host}. Look at the list again.", "address");
+            if (newer is not null) row.File = newer;
+            // One more place to ask isn't a new home
+            if (newer is not null && Recipe.Known(newer) is var its && its.Others.Prepend(its.Address).All(o => Plain(o) != moved)) moved = row.Address;
+            row.Address = newer is not null ? moved : row.MovedTo == moved || row.File is { } text && AnyFile.Read(text) is var known && known.Others.Append(known.Address).Any(o => Plain(o) == moved) ? moved : throw new Problem("address", "movo doesn't know this address as one of this site's.", "address");
+        }
+
         if (Text(draft.Name) is { } name) row.Name = Named(name);
         // Somebody read that movo stopped, and gives it another password
         if (draft.Unlock || row.Trouble is TroubleKind.Locked or TroubleKind.SignIn && draft.Password is { Length: > 0 }) refusals.Clear(new Uri(row.Address));
@@ -283,6 +353,12 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         }
 
         if (site is Feed { Protocol: { } protocol }) row.Protocol = protocol;
+        if (site is Newznab { Other: not null })
+        {
+            (row.Site, row.Protocol) = (Unit3d.Name, Protocol.Torrent);
+            gates.TryRemove(row.Id, out _);
+        }
+
         row.Secret = secrets.Lock(JsonSerializer.Serialize(secret, Json.Options));
         (row.Trouble, row.Note, row.MovedTo, row.Until, row.TroubleAt, row.Failures) = (null, null, null, null, null, 0);
         if (trouble is null) row.Milliseconds = steps.Took;
@@ -320,12 +396,12 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return SiteTrouble.Late(row.Name); }
     }
 
-    static bool Typed(IndexerDraft d) => new[] { d.Key, d.Password, d.Cookie, d.Address, d.File, d.Code, d.Helper }.Any(x => Text(x) is not null);
+    static bool Typed(IndexerDraft d) => d.Fields?.Count > 0 || new[] { d.Key, d.Password, d.Cookie, d.Address, d.File, d.Code, d.Helper }.Any(x => Text(x) is not null);
 
     (Indexer, Secret) Make(IndexerDraft draft)
     {
         var secret = new Secret();
-        SiteText? file = null;
+        ISiteText? file = null;
         string address;
         string? name = null, listId = null, text = null;
         var (site, protocol) = (draft.Site!, Protocol.Torrent);
@@ -337,20 +413,27 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
             case "newznab" or "torznab":
                 (address, protocol) = (Base(draft.Address), site == "newznab" ? Protocol.Usenet : Protocol.Torrent);
                 // An address the list knows gives the indexer its proper name, and what the list says about it
-                if (lists.At(new Uri(address).Host) is { Text.Speaks: not null } there) (listId, text, file, name) = (there.Site.Id, there.Site.File, there.Text, there.Text.Name);
+                if (lists.At(new Uri(address).Host) is { } there && (there.Text.Speaks is not null || there.Text.Unit3d)) (listId, text, file, name) = (there.Id, there.File, there.Text, there.Text.Name);
                 break;
             case "feed":
                 (secret.Feed, address) = Feed(draft.Address);
-                if (lists.At(new Uri(address).Host) is { } home) name = $"{home.Text.Name} feed";
+                if ((lists.At(new Uri(address).Host)?.Text.Name ?? BuiltIn.Feed(address)?.View.Name) is { } home) name = $"{home} feed";
                 break;
             case "file":
                 (text, file) = (draft.File, SiteText.Read(draft.File ?? ""));
                 (address, name, protocol) = (file.Address.AbsoluteUri, file.Name, file.Protocol);
                 break;
+            case var id when Others.Any(o => o.Id == id):
+                var own = BuiltIn.Find(id)!;
+                (address, name) = (own.Asks, own.View.Name);
+                if (own.Make is null) (site, (secret.Feed, address)) = ("feed", Feed(own.Asks));
+                break;
             default:
                 if (lists.Find(site) is not { } listed) throw new Problem("site", "movo doesn't know this site.");
-                (listId, text, file) = (site, listed.Site.File, listed.Text);
-                (site, address, name, protocol) = (file.Speaks ?? "file", file.Address.AbsoluteUri, file.Name, file.Protocol);
+                if (listed.Text.View(site).NotReady is { } not) throw new Problem("not-ready", not);
+                (listId, text, file) = (site, listed.File, listed.Text);
+                (site, address, name, protocol) = (file.Speaks ?? (file.Unit3d ? Unit3d.Name : Recipe.Is(text) ? RecipeSite.Kind : "file"), file.Address.AbsoluteUri, file.Name, file.Protocol);
+                if (Text(draft.Address)?.TrimEnd('/') is { } chosen) address = file.Others.Prepend(file.Address).Select(Plain).Contains(chosen) ? chosen : throw new Problem("address", "movo doesn't know this address as one of this site's.", "address");
                 break;
         }
 
@@ -369,7 +452,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
             var parts = clean.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (clean.Length > 8000 || clean.Any(char.IsControl) || parts.Length == 0 || parts.Any(p => p.IndexOf('=') < 1)) throw new Problem("cookie", "This isn't the cookie yet. It has names and values with an equals sign between them, like session=8f2.", "cookie");
             (secret.Cookie, secret.Password, secret.Session, row.ByCookie, row.Helper) = (clean, null, [], true, null);
-            secret.Agent = SiteOf(row).Checks && Text(draft.Agent) is { Length: < 500 } agent && !agent.Any(char.IsControl) ? agent : null;
+            secret.Agent = (row.Site == RecipeSite.Kind || SiteOf(row).Checks) && Text(draft.Agent) is { Length: < 500 } agent && !agent.Any(char.IsControl) ? agent : null;
         }
 
         if (Text(draft.Helper) is { } helper)
@@ -381,13 +464,27 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
 
         if (Text(draft.User) is { } user) (secret.User, row.User) = (user, user);
         if (draft.Password is { Length: > 0 } password) (secret.Password, secret.Cookie, secret.Session, row.ByCookie) = (password, null, [], false);
+        if (row.Site == RecipeSite.Kind) Fields(SiteOf(row), secret, draft.Fields);
         if (Typed(draft)) row.SecretAt = clock.GetUtcNow();
 
-        if (row.Helper is null && SiteOf(row).Checks && secret.Cookie is null) throw new Problem("cookie", "Paste the cookie.", "cookie");
-        if (SiteOf(row).Way is SiteWay.Key && row.File is not null && secret.Key is null) throw new Problem("key", "Paste your key.", "key");
+        if (SiteOf(row).Way is SiteWay.Key && (row.File is not null || BuiltIn.Find(row.Site) is not null) && secret.Key is null) throw new Problem("key", "Paste your key.", "key");
         if (SiteOf(row).Way is SiteWay.Login && secret.Cookie is null && secret.User is null) throw new Problem("user", "Type your name there.", "user");
         if (SiteOf(row).Way is SiteWay.Login && secret.Cookie is null && secret.Password is null) throw new Problem("password", "Type your password there.", "password");
         if (SiteOf(row).Way is SiteWay.Cookie && secret.Cookie is null) throw new Problem("cookie", "Paste the cookie.", "cookie");
+    }
+
+    static void Fields(SiteView site, Secret secret, IReadOnlyDictionary<string, string>? typed)
+    {
+        foreach (var f in (site.Fields ?? []).Where(f => f.Kind is not FieldKind.Note))
+        {
+            if (typed?.TryGetValue(f.Id, out var value) == true && value is not null && (f.Kind is not FieldKind.Secret || Text(value) is not null))
+            {
+                var good = f.Kind switch { FieldKind.Switch => value is "true" or "false", FieldKind.Choice => f.Choices!.Any(c => c.Id == value), _ => value.Length <= 500 && !value.Any(char.IsControl) };
+                secret.Fields[f.Id] = good ? value.Trim() : throw new Problem("field", $"This doesn't fit {f.Label}.", f.Id);
+            }
+
+            if (f is { Kind: FieldKind.Secret, Main: true } && !secret.Fields.ContainsKey(f.Id)) throw new Problem("field", $"{site.Name} wants this one too.", f.Id);
+        }
     }
 
     static string? Text(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -498,7 +595,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
                     if (n.Used is { } used) (r.OthersAsked, r.OthersAskedAt) = (Math.Max(0, used - ((await db.Set<IndexerCount>().FindAsync(r.Id, Today))?.Asked ?? 0)), clock.GetUtcNow());
                 }
 
-                if (o.Web is { } web && r.Site is "file" or "ncore" && web.Secret.Session.Count > 0 && o.Trouble is null) r.Secret = secrets.Lock(JsonSerializer.Serialize(web.Secret, Json.Options));
+                if (o.Web is { } web && r.Site is "file" or RecipeSite.Kind or "ncore" && web.Secret.Session.Count > 0 && o.Trouble is null) r.Secret = secrets.Lock(JsonSerializer.Serialize(web.Secret, Json.Options));
                 if (o.Trouble is not { } t)
                 {
                     back |= r.Trouble is not null && r.On;
@@ -589,11 +686,25 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
             {
                 foreach (var r in await db.Set<Indexer>().Where(i => i.ListId != null).ToListAsync(cancel))
                 {
-                    if (lists.Find(r.ListId) is not { } now || now.Site.File == r.File) continue;
+                    if (lists.Find(r.ListId) is not { } now || now.File is var file && file == r.File) continue;
+                    if (Recipe.Is(r.File!) != Recipe.Is(file)) continue;
+                    if (Recipe.Is(file))
+                    {
+                        var next = Recipe.Known(file);
+                        // What worked until now isn't given up for something movo can't use
+                        if (next.NotReady is not null) continue;
+                        if (Asks(r, Open(r), next) is { } to)
+                        {
+                            (r.Trouble, r.TroubleAt, r.Note, r.Until, r.MovedTo) = (TroubleKind.Moved, r.MovedTo == to ? r.TroubleAt : clock.GetUtcNow(), NewAddress, null, to);
+                            continue;
+                        }
+
+                        if (next.Others.Prepend(next.Address).All(a => Plain(a) != r.Address)) r.Address = Plain(next.Others.Prepend(next.Address).FirstOrDefault(a => a.Host.Equals(new Uri(r.Address).Host, StringComparison.OrdinalIgnoreCase)) ?? next.Address);
+                    }
                     // Where a sign-in goes is never changed by a list alone
-                    if (r.Address == Plain(SiteText.Read(r.File!).Address) && Plain(now.Text.Address) != r.Address)
-                        (r.Trouble, r.TroubleAt, r.Note, r.Until, r.MovedTo) = (TroubleKind.Moved, clock.GetUtcNow(), "It has a new address", null, Plain(now.Text.Address));
-                    r.File = now.Site.File;
+                    else if (r.Address == Plain(SiteText.Read(r.File!).Address) && Plain(now.Text.Address) != r.Address)
+                        (r.Trouble, r.TroubleAt, r.Note, r.Until, r.MovedTo) = (TroubleKind.Moved, clock.GetUtcNow(), NewAddress, null, Plain(now.Text.Address));
+                    r.File = file;
                     if (r.Trouble is TroubleKind.Page && r.Id != not) broken.Add(r);
                 }
 
@@ -608,6 +719,19 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         return [.. broken.Where(r => fine.Contains(r.Id)).Select(r => r.Name)];
     }
 
+    /// <summary>
+    /// The address a person has to say yes to before movo works with a newer description of this site: the site is somewhere else now, or movo would ask one more place. Null
+    /// when nothing changes for what they typed. A site where nothing is typed has nothing to lose.
+    /// </summary>
+    string? Asks(Indexer r, Secret secret, Recipe next)
+    {
+        var (home, was) = (new Uri(r.Address + "/"), Recipe.Known(r.File!));
+        if (!next.Secret && !was.Secret) return null;
+        if (next.Others.Prepend(next.Address).All(a => !a.Host.Equals(home.Host, StringComparison.OrdinalIgnoreCase))) return Plain(next.Address);
+        IReadOnlySet<string> Hosts(Recipe of) => of.Hosts(home, RecipeSite.Filled(of, home, secret, null, clock.GetUtcNow()));
+        return Hosts(next).Except(Hosts(was), StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).FirstOrDefault() is { } more ? $"https://{more}" : null;
+    }
+
     /// <summary>Looks in the newest list whether somebody has mended this site already, and tries it.</summary>
     public async Task<TestResult> Repair(string id, Steps steps, CancellationToken cancel)
     {
@@ -615,7 +739,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, Lines lines, Lists lists, Se
         steps.Plan("Get the newest list of sites", "Read the site with it");
         try
         {
-            await steps.Do("Get the newest list of sites", () => Refresh(cancel, id), _ => lists.Find(before.ListId) is not { } now ? $"{before.Name} isn't in it any more" : now.Site.File != before.File ? $"{before.Name} was repaired {(now.Site.Repaired is { } at ? Ago(at) : "since")}" : $"Nothing new for {before.Name}");
+            await steps.Do("Get the newest list of sites", () => Refresh(cancel, id), _ => lists.Find(before.ListId) is not { } now ? $"{before.Name} isn't in it any more" : now.File != before.File ? $"{before.Name} was repaired {(now.Repaired is { } at ? Ago(at) : "since")}" : $"Nothing new for {before.Name}");
             var row = (await Rows(cancel)).First(r => r.Id == id);
             await steps.Do("Read the site with it", async () =>
             {

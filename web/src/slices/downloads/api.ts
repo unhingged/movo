@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, ApiProblem, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
-import type { AppKind, AppView, CheckChange, CheckCount, CheckView, DownloadsView, DownloadView, Fault, FixChange, FixView, PlacesChange, PlacesView, PlaceView, PlayerView, ReleaseFacts, RequestLists, Settled, TagsChange, TagsView, TitleRef } from '../../api/types';
+import type { AppKind, AppView, CheckChange, CheckCount, DownloadsView, DownloadView, Fault, FixChange, FixView, PlacesChange, PlacesView, PlaceView, PlayerView, ReleaseFacts, RequestLists, Settled, TagsChange, TagsView, TitleRef } from '../../api/types';
 import { gb, many, useToast } from '../../kit';
 
 export { problem };
@@ -9,7 +9,6 @@ export const at = encodeURIComponent;
 export const useRuns = () => runs(useMe().data?.person);
 
 export const useDownloads = (on = true) => useQuery({ queryKey: ['downloads'], queryFn: () => api<DownloadsView>('GET', '/downloads'), enabled: on });
-export const useChecks = (on = true) => useQuery({ queryKey: ['checks'], queryFn: () => api<CheckView[]>('GET', '/checks'), enabled: on });
 export const useApps = () => useQuery({ queryKey: ['clients'], queryFn: () => api<AppView[]>('GET', '/clients'), enabled: useRuns() });
 // Both also depend on the library's folders, which another part changes
 export const usePlaces = () => useQuery({ queryKey: ['clients', 'places'], queryFn: () => api<PlacesView>('GET', '/files/places'), enabled: useRuns(), staleTime: 0 });
@@ -80,7 +79,6 @@ export function useTempOff() {
   return useMutation({ mutationFn: () => places({ temp: false }), onSuccess: () => toast('No temporary folder any more', () => back.mutate({ temp: true })), onError: (e) => toast(e.message), onSettled: () => again('clients') });
 }
 
-export const yes = (id: string, always = false) => api<Settled>('POST', `/checks/${at(id)}/yes`, { always });
 export const previewFix = (id: string, change: Partial<FixChange>) => api<FixView>('POST', `/downloads/${at(id)}/fix/preview`, { titleId: null, tags: null, folderId: null, ...change });
 
 /** Says what became of a press, with Undo for as long as movo can take it back. coming: it is a large file, and goes on by itself. */

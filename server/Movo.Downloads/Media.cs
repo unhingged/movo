@@ -273,3 +273,9 @@ public static class Languages
     /// <summary>The language a word in a file name stands for: a name or a code.</summary>
     public static string? OfWord(string word) => Short.ContainsKey(word) ? Rows.First(r => r[0].Equals(word, StringComparison.OrdinalIgnoreCase))[0] : OfCode(word);
 }
+
+/// <summary>Tells the other modules how long a video runs.</summary>
+public sealed class Lengths : ILengths
+{
+    public int? Minutes(string path) => Media.Read(path)?.Minutes is { } m and >= 1 ? (int)Math.Round(m) : null;
+}

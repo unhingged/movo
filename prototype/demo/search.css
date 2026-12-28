@@ -1,0 +1,66 @@
+/* Search. The same rules are in prototype/demo/search.css and in web/src/slices/catalogue/search.css: a change here belongs in both */
+
+/* The key that leads here. Its look is in kit.css, because the menu has it on every page */
+.mv .se-field > .keycap { min-width: 26px; line-height: 26px; margin-right: 10px; font-size: 14px; border-radius: 8px; }
+
+/* From Discover it's a way to the page, so it's a button that looks like the field it leads to */
+.mv :is(a, button).me-find { color: inherit; text-decoration: none; text-align: left; padding-right: 9px; } .mv :is(a, button).me-find > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label2); } .mv :is(a, button).me-find:hover { background: var(--fill2); }
+
+/* The field is the title of this page */
+.mv .topbar:has(.se-field) h1 { position: absolute; clip-path: inset(50%); pointer-events: none; }
+.mv .topbar:has(.se-field) .tools { flex: 1; min-width: 0; }
+.mv .se-field { display: flex; align-items: center; gap: 13px; flex: 1; min-width: 0; max-width: 780px; min-height: 56px; padding: 0 9px 0 20px; border-radius: 999px; background: var(--card); box-shadow: var(--lift); cursor: text; transition: box-shadow .2s; }
+.mv .se-field > .i { width: 21px; height: 21px; color: var(--label2); flex: none; } .mv .se-field > .spin { width: 20px; height: 20px; flex: none; }
+.mv .se-field input { flex: 1; min-width: 0; height: 54px; border: 0; background: none; color: inherit; font: 620 21px/28px var(--display); font-stretch: 106%; letter-spacing: -.022em; word-spacing: .05em; outline: none !important; }
+.mv .se-field input::placeholder { color: var(--label2); opacity: 1; font-weight: 520; } .mv .se-field:focus-within { outline: 3.5px solid color-mix(in srgb, var(--focus) 60%, transparent); } .mv .se-field:focus-within > .keycap { visibility: hidden; }
+.mv .se-field > button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--label2); } .mv .se-field > button:hover { background: var(--fill); color: var(--label); } .mv .se-field > button .i { width: 17px; height: 17px; }
+
+/* Where to look, and what came of it */
+.mv .se-bar { min-height: 36px; margin: 6px 0 26px; } .mv .se-bar .seg button i { font-style: normal; font-weight: 520; color: var(--label2); font-variant-numeric: tabular-nums; margin-left: 2px; } .mv .se-bar .seg .none { color: var(--label2); }
+.mv :is(.se-bar p, .me-lib .soft) b { font-weight: 620; color: var(--label); } .mv .se-link { font-weight: 570; color: var(--label); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--label) 34%, transparent); text-underline-offset: 3px; border-radius: 4px; } .mv .se-link:hover { text-decoration-color: currentColor; }
+
+/* The best match, and next to it the people. Its height is fixed, so what comes later moves nothing */
+.mv .se-top { display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 30px 44px; align-items: start; min-height: 256px; margin-bottom: 40px; }
+.mv .se-best { position: relative; isolation: isolate; display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 30px; align-items: center; min-height: 255px; max-width: 820px; border-radius: 22px; }
+.mv .se-best .me-stand { width: 100%; } .mv .se-best h2 { font: 740 clamp(30px, 3.5cqi, 44px)/1.03 var(--display); font-stretch: 113%; letter-spacing: -.042em; word-spacing: .05em; text-wrap: balance; overflow-wrap: break-word; }
+.mv .se-best h2 :is(a, button) { display: inline-block; font: inherit; word-spacing: inherit; letter-spacing: inherit; text-align: left; color: inherit; text-decoration: none; outline: none; } .mv .se-best h2 :is(a, button)::after { content: ""; position: absolute; z-index: 0; inset: 0; border-radius: inherit; }
+.mv .se-best:has(h2 :focus-visible)::before { content: ""; position: absolute; inset: -12px; border-radius: 26px; outline: 3.5px solid color-mix(in srgb, var(--focus) 60%, transparent); }
+.mv .se-best .me-facts { margin-top: 10px; } .mv .se-best .me-st { font-weight: 560; } .mv .se-best .me-st .i { margin-top: 3px; } .mv .se-best .ready { color: var(--ready); } .mv .se-best .run { color: var(--run); } .mv .se-best .need { color: var(--need); }
+.mv .se-also { margin-top: 4px; color: var(--label2); } .mv .se-best .me-sum { margin-top: 10px; max-width: 58ch; min-height: 42px; font-size: 15px; line-height: 21px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mv .se-best .acts { position: relative; z-index: 1; width: fit-content; margin-top: 16px; min-height: var(--hit); } .mv .se-best .me-why { position: relative; margin-top: 10px; }
+.mv .se-who { grid-template-columns: 148px minmax(0, 1fr); min-height: 0; } .mv .se-top:has(> .se-who) { min-height: 0; } .mv .se-who .face { width: 148px; height: 148px; font: 700 58px/1 var(--display); letter-spacing: -.03em; }
+.mv .se-people { margin: -6px 0 0; min-width: 0; } .mv .se :is(.se-people, .se-all) .body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mv .se-all { max-width: 780px; margin-bottom: 40px; }
+.mv .se :is(.shelf, .me-shelf) { align-items: start; } .mv .se .card > small + small { margin-top: 1px; }
+
+.mv .se-genre > header { flex-wrap: wrap; gap: 10px; margin: 6px 0 18px; } .mv .me-narrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .mv .se-genre .me-narrow { margin-left: auto; }
+
+/* Before typing */
+.mv .se-recent { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; } .mv .se-recent li { display: flex; align-items: center; max-width: 100%; border-radius: 999px; background: var(--card); box-shadow: var(--lift); }
+.mv .se-recent button { min-height: 38px; border-radius: 999px; } .mv .se-recent button:first-child { min-width: 0; padding: 0 2px 0 16px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mv .se-recent button:last-child { width: 36px; display: grid; place-items: center; flex: none; color: var(--label2); } .mv .se-recent button:last-child:hover { color: var(--label); } .mv .se-recent .i { width: 14px; height: 14px; }
+.mv .se-genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 14px; }
+.mv .se-genres :is(a, button) { position: relative; height: 108px; border-radius: 16px; overflow: hidden; isolation: isolate; text-decoration: none; transition: scale .4s var(--mo-snap); } .mv .se-genres :is(a, button):active { scale: .97; transition-duration: .08s; }
+.mv .se-genres :is(.poster, img) { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: inherit; box-shadow: none; } .mv .se-genres img { object-fit: cover; object-position: 50% 26%; transition: scale .7s var(--mo-glide); } .mv .se-genres .poster > b { display: none; }
+.mv .se-genres .poster::after { content: none; } .mv .se-genres :is(a, button)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to top, rgba(6, 7, 9, .8), rgba(6, 7, 9, .3) 55%, rgba(6, 7, 9, .16)); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .2); } @media (hover: hover) { .mv .se-genres :is(a, button):hover img { scale: 1.05; } }
+.mv .se-genres :is(a, button) > b { position: absolute; z-index: 1; left: 15px; bottom: 11px; color: #fff; font: 700 18px/22px var(--display); font-stretch: 108%; letter-spacing: -.02em; }
+
+.mv .se-none .empty { padding: 34px 24px 44px; } .mv .se-none .acts { justify-content: center; }
+
+/* What is new comes in softly, what stays doesn't move */
+.mv .se :is(.card, .se-best, .se-people) { transition: opacity .2s var(--mo-soft), scale .4s var(--mo-snap); } @starting-style { .mv .se :is(.card, .se-best, .se-people) { opacity: 0; } }
+
+@container (max-width: 1100px) { .mv .se-top { grid-template-columns: minmax(0, 1fr) 270px; gap: 30px; } .mv .se-best { grid-template-columns: 150px minmax(0, 1fr); gap: 24px; min-height: 225px; } .mv .se-who { min-height: 0; } }
+/* The field gives way, never the name of the page */
+@container (min-width: 721px) and (max-width: 1100px) { .mv .topbar:has(.me-find) h1 { flex: 1 0 auto; } .mv .topbar:has(.me-find) .tools { min-width: 0; } .mv .topbar .me-find { flex: 0 1 270px; width: auto; min-width: 0; } }
+/* On Discover the bar lies on the picture and stays one row */
+@container (min-width: 721px) and (max-width: 890px) { .mv .topbar:has(.me-find input) { flex-wrap: wrap; row-gap: 8px; } .mv .topbar:has(.me-find input) .tools { width: 100%; } .mv .topbar .me-find:has(input) { flex: 1; } .mv .topbar .me-find .keycap { display: none; } .mv .topbar :is(a, button).me-find { padding-right: 14px; } }
+/* Next to a menu there is no room for both, so the people come after the titles */
+@container (max-width: 980px) { .mv .se { display: flex; flex-direction: column; } .mv .se > * { flex: none; } .mv .se-top { display: contents; } .mv .se-best { margin-bottom: 36px; } .mv .se-people { order: 1; margin-bottom: 36px; } .mv .se > [data-k="se-via"] { order: 2; } .mv .se > :is([data-k="se-further"], .me-next, .note) { order: 3; } }
+@container (max-width: 720px) {
+  /* In the library the field stands next to the name, and the filters have the row below */
+  .mv .topbar:has(.me-find input) .tools { display: contents; } .mv .topbar:has(.me-find input) h1 { flex: 0 0 auto; } .mv .topbar .me-find:has(input) { flex: 1 1 calc(100% - 160px); } .mv .me-find button { flex: none; }
+  .mv .topbar:has(.se-field) { flex-wrap: nowrap; } .mv .topbar:has(.se-field) .tools { width: auto; } .mv .se-field { min-height: 50px; padding: 0 5px 0 16px; gap: 10px; } .mv .se-field input { height: 50px; font-size: 18px; } .mv .se-field > button { width: 44px; height: 44px; }
+  .mv .se-bar { margin: 2px -16px 22px; padding: 0 16px; flex-direction: column; align-items: flex-start; } .mv .se-bar .seg { max-width: calc(100% + 32px); margin: 0 -16px; border-radius: 0; background: none; box-shadow: none; padding: 0 16px; gap: 6px; overflow-x: auto; scrollbar-width: none; } .mv .se-bar .seg button { flex: none; } .mv .se-bar .seg button[aria-pressed="false"]::before { background: var(--fill); }
+  .mv .se-best { grid-template-columns: 104px minmax(0, 1fr); gap: 18px; min-height: 156px; align-items: start; } .mv .se-best .acts { flex-wrap: wrap; } .mv .se-who { grid-template-columns: 92px minmax(0, 1fr); align-items: center; min-height: 0; } .mv .se-who .face { width: 92px; height: 92px; font-size: 38px; }
+  .mv .se-genre .me-narrow { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; max-width: calc(100% + 32px); overflow-x: auto; scrollbar-width: none; } .mv .se-genre .me-narrow > * { flex: none; }
+  .mv .se-genres { grid-template-columns: 1fr 1fr; gap: 12px; } .mv .se-genres :is(a, button) { height: 96px; } .mv .se-recent button { min-height: 44px; }
+}

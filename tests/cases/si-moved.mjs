@@ -9,6 +9,8 @@ export default async (t) => {
   await t.press('See the new address');
   await t.see('Until now');
   await t.see('kinotar.example.com');
+  await t.see('The new address comes from the list of sites, which other people keep.');
+  await t.see("movo hasn't sent your sign-in there yet.");
   await t.see('movo tests it first, with the sign-in it already has.');
   await t.look('sheet');
   await t.press('Test and use it');

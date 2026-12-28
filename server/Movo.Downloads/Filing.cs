@@ -381,7 +381,7 @@ public sealed partial class Filing(Db db, Where where, ILibrary library, ICatalo
 
             var held = part.ToDictionary(f => f.Path);
             var there = own is not null
-                ? Contents.All(own).Select(f => Path.Combine(own, f.Path)).Where(f => held.ContainsKey(f) || Companions.Contains(Path.GetExtension(f).TrimStart('.')) || known.ContainsKey(f) || Contents.IsExtra(Path.GetRelativePath(own, f)))
+                ? Contents.All(own).Select(f => Path.Combine(own, f.Path)).Where(f => held.ContainsKey(f) || Companions.Contains(Path.GetExtension(f).TrimStart('.')) || known.ContainsKey(f) || Contents.IsExtra(own, Path.GetRelativePath(own, f)))
                 : part.SelectMany(f => Beside(f.Path, roots)).Concat(held.Keys).Distinct();
             foreach (var from in there.Where(File.Exists).Order(StringComparer.Ordinal))
             {
@@ -411,7 +411,7 @@ public sealed partial class Filing(Db db, Where where, ILibrary library, ICatalo
     {
         var folder = Path.GetDirectoryName(files[0]);
         while (folder is not null && !files.All(f => Disk.Inside(f, folder))) folder = Path.GetDirectoryName(folder);
-        bool Mine(string? at) => at is not null && Disk.Inside(at, root) && !Disk.SameFolder(at, root) && Contents.All(at).Where(f => Contents.MayBeFilm(f.Path) && !Contents.IsExtra(f.Path)).All(f => files.Any(x => x == Path.Combine(at, f.Path) || IsDisc(x) && Disk.Inside(Path.Combine(at, f.Path), Path.GetDirectoryName(x)!)));
+        bool Mine(string? at) => at is not null && Disk.Inside(at, root) && !Disk.SameFolder(at, root) && Contents.All(at).Select(f => Path.Combine(at, f.Path)).All(f => files.Any(x => x == f || IsDisc(x) && Disk.Inside(f, Path.GetDirectoryName(x)!)) || !Contents.MayBeFilm(f) || Contents.IsExtra(at, Path.GetRelativePath(at, f)));
         if (!Mine(folder)) return null;
         return Contents.IsSeason(Path.GetFileName(folder!)) && Mine(Path.GetDirectoryName(folder)) ? Path.GetDirectoryName(folder) : folder;
     }
@@ -421,7 +421,7 @@ public sealed partial class Filing(Db db, Where where, ILibrary library, ICatalo
     {
         var (folder, stem) = (Path.GetDirectoryName(film)!, Path.GetFileNameWithoutExtension(film));
         var all = Directory.EnumerateFiles(folder).Where(f => new FileInfo(f).LinkTarget is null).ToArray();
-        string[] others = [.. all.Where(f => f != film && Contents.MayBeFilm(f)).Select(f => Path.GetFileNameWithoutExtension(f)).Where(o => o.Length > stem.Length)];
+        string[] others = [.. all.Where(f => f != film && Path.GetFileNameWithoutExtension(f) is var o && o.Length > stem.Length && o.StartsWith(stem, StringComparison.Ordinal) && Contents.MayBeFilm(f)).Select(f => Path.GetFileNameWithoutExtension(f))];
         return all.Where(f => Companions.Contains(Path.GetExtension(f).TrimStart('.')) && Path.GetFileNameWithoutExtension(f) is var name && Goes(name, stem) && !others.Any(o => Goes(name, o)));
         static bool Goes(string name, string stem) => name.StartsWith(stem, StringComparison.Ordinal) && name[stem.Length..].Split('.', '-', '_').All(w => w.Length < 4 || Endings.Contains(w) || Languages.OfWord(w) is not null);
     }

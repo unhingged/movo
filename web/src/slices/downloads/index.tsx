@@ -8,7 +8,6 @@ import RequestSpace from './RequestSpace';
 export default {
   routes: [
     { path: '/downloads', element: () => import('./Downloads'), roles: RUNS },
-    { path: '/checks', element: () => import('./Checks'), roles: RUNS, parent: '/downloads' },
     { path: '/settings/downloads', element: () => import('./Apps'), roles: RUNS, parent: '/settings' },
     { path: '/settings/places', element: () => import('./Places'), roles: RUNS, parent: '/settings' },
     { path: '/settings/tags', element: () => import('./TagsPage'), roles: RUNS, parent: '/settings' },

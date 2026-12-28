@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { api, problem, queries } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { AskAnswer, OfferView, SwapCopy, WrongKind, WrongPage } from '../../api/types';
@@ -25,10 +26,10 @@ export default function TitleWrong({ titleId, season }: { titleId: string; seaso
 }
 
 function What({ w, admin, onClose, onFind }: { w: WrongPage; admin: boolean; onClose: () => void; onFind: (kind: WrongKind) => void }) {
-  const [kind, setKind] = useState<WrongKind>('language'), toast = useToast(), send = useMutation({ mutationFn: () => api('POST', '/wrong', { titleId: w.titleId, kind }), onSuccess: () => { void again(); onClose(); toast('Sent. You hear when there is another copy.'); } });
+  const [kind, setKind] = useState<WrongKind>('language'), toast = useToast(), navigate = useNavigate(), other = admin && kind === 'other', send = useMutation({ mutationFn: () => api('POST', '/wrong', { titleId: w.titleId, kind }), onSuccess: () => { void again(); onClose(); toast('Sent. You hear when there is another copy.'); } });
   return (
-    <Sheet size="s" title="What is wrong?" onClose={onClose} main={{ label: admin ? 'Find another copy' : 'Send', busy: send.isPending, onClick: () => (admin ? onFind(kind) : send.mutate()) }}>
-      <p className="soft rq-lead">{admin ? 'movo then looks for a copy without this problem.' : `${w.boss} gets a message and can find another copy.`}</p>
+    <Sheet size="s" title="What is wrong?" onClose={onClose} main={{ label: other ? 'Say what it is' : admin ? 'Find another copy' : 'Send', busy: send.isPending, onClick: () => (other ? void navigate(`/checks?title=${encodeURIComponent(w.titleId)}`) : admin ? onFind(kind) : send.mutate()) }}>
+      <p className="soft rq-lead">{other ? 'Then movo files it under the right title.' : admin ? 'movo then looks for a copy without this problem.' : `${w.boss} gets a message and can find another copy.`}</p>
       {problem(send.error) && <Note tone="fail" title={problem(send.error)} />}
       <div className="rows" role="radiogroup" aria-label="What is wrong">{(Object.keys(WRONG) as WrongKind[]).map((k) => <Choice key={k} on={k === kind} title={WRONG[k][0]} sub={WRONG[k][1]} onClick={() => setKind(k)} />)}</div>
       <div className="rq-gap" />

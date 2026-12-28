@@ -54,12 +54,24 @@ public sealed class FakeSites : IOutside
 
     readonly ConcurrentDictionary<string, House> houses = new();
     readonly ConcurrentDictionary<string, SiteThing> files = new();
+    readonly OtherPrograms programs = new();
+    /// <summary>The real sites that movo knows from their own documentation, with made-up answers.</summary>
+    public DocumentedSites Documented { get; } = new();
+    /// <summary>The public list of site files, and the sites in it.</summary>
+    public FileSites Files { get; } = new();
+    IReadOnlyList<MoreSite> more = [];
+    Dictionary<string, MoreSite> moreByHost = [];
+
+    /// <summary>Reads the long tail of the list, one site on each line.</summary>
+    public void More(string path) => moreByHost = (more = MoreSite.Read(path)).ToDictionary(m => new Uri(m.Site.Address).Host);
+
+    MadeUpSite? Of(string host) => MadeUpList.Of(host) ?? moreByHost.GetValueOrDefault(host)?.Site;
     int sessions;
 
     House At(string host) => houses.GetOrAdd(Home(host), _ => new());
 
-    /// <summary>kinotar.example.com is another address of kinotar.example.</summary>
-    static string Home(string host) => host.EndsWith(".example.com", StringComparison.Ordinal) ? host[..^4] : host;
+    /// <summary>kinotar.example.com is another address of kinotar.example, and so are .net and .org.</summary>
+    static string Home(string host) => new[] { ".com", ".net", ".org" }.Any(e => host.EndsWith($".example{e}", StringComparison.Ordinal)) ? host[..^4] : host;
 
     public void Reset() { houses.Clear(); files.Clear(); Quick = false; }
 
@@ -80,7 +92,7 @@ public sealed class FakeSites : IOutside
         at.MapPost("/_set/{host}", async (string host, HttpContext c) => Set(host, (await JsonSerializer.DeserializeAsync<SiteState>(c.Request.Body, Json.Options))!));
         at.MapGet("/_seen/{host}", (string host) => Results.Json(Seen(host), Json.Options));
         new FakeArchive { Free = true, Wait = () => Quick ? Task.CompletedTask : Task.Delay(410) }.Map(at.MapGroup("/archive.org"));
-        at.MapGet($"/{ListHost}/list.json", () => Results.Text(MadeUpList.Json(Clock.GetUtcNow(), p => houses.Any(h => h.Value.State.Changed == true && MadeUpList.Of(h.Key)?.Program == p), id => At($"{id}.example").State.Moved), "application/json"));
+        at.MapGet($"/{ListHost}/list.json", () => Results.Text(MadeUpList.Json(Clock.GetUtcNow(), p => houses.Any(h => h.Value.State.Changed == true && MadeUpList.Of(h.Key)?.Program == p), id => At($"{id}.example").State.Moved, more), "application/json"));
         at.MapGet($"/{ListHost}/{{**page}}", (string? page) => Page($"<h1>movo's list of sites</h1><p>This page is made up. Here would be: {WebUtility.HtmlEncode(page)}</p>"));
         at.Map("/{host}/{**path}", Answer);
         at.Map("/{host}", Answer);
@@ -94,9 +106,12 @@ public sealed class FakeSites : IOutside
         // The path as it came, without /sites/{host}
         var path = c.Request.Path.Value!;
         path = path[(path.IndexOf($"/{host}", StringComparison.Ordinal) + host.Length + 1)..] is { Length: > 0 } rest ? rest : "/";
+        if (name == "codeload.github.com") return Files.Archive(c);
+        if (DocumentedSites.Has(name)) return await Documented.Answer(c, name, path.TrimStart('/'));
+        if (name == FileSites.Thief || name.EndsWith(FileSites.End, StringComparison.Ordinal)) return await Files.Answer(c, name == FileSites.Thief ? name : name[..^FileSites.End.Length], path.TrimStart('/'));
         var form = c.Request.HasFormContentType ? await c.Request.ReadFormAsync() : null;
         var q = c.Request.Query;
-        var (h, about) = (At(name), MadeUpList.Of(Home(name)));
+        var (h, about) = (At(name), Of(Home(name)));
         string? cookie = c.Request.Headers.Cookie is { Count: > 0 } sent ? sent.ToString() : null, agent = c.Request.Headers.UserAgent is { Count: > 0 } ua ? ua.ToString() : null;
         string? One(string key) => q[key].FirstOrDefault() ?? form?[key].FirstOrDefault();
         var key = One("apikey") ?? One("key");
@@ -105,6 +120,7 @@ public sealed class FakeSites : IOutside
         h.Seen.Enqueue(new(c.Request.Method, $"{path}{(q.ContainsKey("t") ? $"?t={q["t"]}" : "")}", key, form?["username"].FirstOrDefault(), form?["password"].FirstOrDefault(), form?["code"].FirstOrDefault(), cookie, agent, proxied));
         while (h.Seen.Count > 200) h.Seen.TryDequeue(out _);
 
+        if (about is null && OtherPrograms.At(name) is { } runs) return await programs.Answer(c, runs, path.TrimStart('/'));
         if (host.EndsWith(":8191", StringComparison.Ordinal)) return await HelperProgram(c, path);
         if (h.State.Out == true) return Results.Text("Back in a moment", statusCode: 503);
         if (h.State.Moved is { } moved && new Uri(moved).Host != name) return Results.Redirect(moved, permanent: true);
@@ -135,7 +151,7 @@ public sealed class FakeSites : IOutside
     IReadOnlyList<SiteThing> Has(string host, string? imdb, string? tvdb, string? words, int? season, int? episode)
     {
         // A number at TheTVDB or a season is for a series
-        bool Lists(string h) => MadeUpList.Of(h) is not { } s || (tvdb is not null || season is not null ? s.Series : s.Movies);
+        bool Lists(string h) => Of(h) is not { } s || (tvdb is not null || season is not null ? s.Series : s.Movies);
         var all = houses.Where(x => x.Value.Known && x.Value.Good.Count > 0 && !Over(x.Value) && x.Value.State.Out != true && Lists(x.Key) || x.Key == Home(host)).Select(x => x.Key).OrderBy(MadeUpList.Place).ThenBy(x => x, StringComparer.Ordinal).ToList();
         return Things(new(Home(host), imdb, tvdb, words, season, episode, all.IndexOf(Home(host)), all.Count));
     }
@@ -234,6 +250,13 @@ public sealed class FakeSites : IOutside
         {
             var (user, password) = (form?["username"].ToString() ?? "", form?["password"].ToString() ?? "");
             if (password.Contains("person", StringComparison.OrdinalIgnoreCase)) return Page(Test + string.Format(Sign, signIn));
+            if (moreByHost.GetValueOrDefault(Home(host)) is { } asks)
+            {
+                // Here everything is in one form
+                string? wrong = form?["token"].ToString() != "t0k3n" || user.Length == 0 || !Fine(h, $"password {password}") ? "Wrong name or password" : asks.Asks is "pin" or "all" && !Fine(h, $"pin {form["pin"]}", 6) ? "This PIN isn't right" : asks.Site.Code && form["code"].ToString() is not { Length: 6 } ? "Type your 2FA code" : null;
+                return wrong is null ? Let(c, h, user) : Page($"<p class=wrong>{wrong}</p>{string.Format(Sign, signIn)}");
+            }
+
             if (form?["token"].ToString() != "t0k3n" || user.Length == 0 || !Fine(h, $"password {password}")) return Page("<p>Wrong name or password</p>" + string.Format(Sign, signIn));
             if (about?.Code != true) return Let(c, h, user);
             var half = $"h{Interlocked.Increment(ref sessions)}";
@@ -248,6 +271,7 @@ public sealed class FakeSites : IOutside
         var words = c.Request.Query["q"].FirstOrDefault() ?? c.Request.Query["name"].FirstOrDefault() ?? c.Request.Query["search"].FirstOrDefault() ?? c.Request.Query["nm"].FirstOrDefault() ?? c.Request.Query["title"].FirstOrDefault() ?? (path.StartsWith("/search/", StringComparison.Ordinal) ? WebUtility.UrlDecode(path.Split('/')[2]) : null);
         if (words is null) return Page($"<h1>{host}</h1>{(way is "login" or "cookie" ? Leave : "")}");
         if (way is "key" && !Fine(h, key, 8)) return Results.Text("no", statusCode: 403);
+        if (c.Request.Query["passkey"].ToString().Contains("wrong", StringComparison.OrdinalIgnoreCase)) return Page("<p class=wrong>This passkey isn't right</p>");
         h.Known = true;
         if (way is "none") h.Good["open"] = true;
         var tag = System.Text.RegularExpressions.Regex.Match(words, @" S(\d\d)(?:E(\d\d))?$");

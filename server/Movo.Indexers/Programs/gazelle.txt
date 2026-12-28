@@ -1,0 +1,16 @@
+# Gazelle: torrent sites with an account that keep all versions of a film together. Written from its public documentation, github.com/OPSnet/Gazelle and
+# github.com/WhatCD/Gazelle, and from the version for films, github.com/Mosasauroidea/GazellePW. Its answers are JSON, which movo reads in Gazelle.cs.
+program: Gazelle
+known-by: form[action*="login.php"] [name=keeplogged]
+lets-in: name and password
+sign-in: login.php
+  form: form:has([name=username]):has([name=password])
+  code: 2fa
+  stay: keeplogged
+  signed-in: a[href*="logout.php"]
+answers: gazelle
+# In the version for films the number at IMDb is one of the words
+search: ajax.php?action=browse&order_by=seeders&order_way=desc&searchstr={title}+{part}
+  by-imdb: ajax.php?action=browse&order_by=seeders&order_way=desc&searchstr={imdb}
+# It allows 5 questions in 10 seconds
+wait: 2 seconds

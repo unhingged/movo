@@ -10,7 +10,7 @@ export function ReportSheet({ of: x, onClose }: { of: IndexerView; onClose: () =
   const version = useMe().data?.version, shelf = useSites().data?.list, page = shelf?.report?.replace('{site}', encodeURIComponent(x.site.id === 'file' ? '' : x.site.id));
   return (
     <Sheet title="Report it" onClose={onClose} cancel="Done">
-      <p className="soft co-gap">{page ? "This goes to the public page where movo's list is kept, so that somebody can mend it for everyone. You can read and change it before you send it." : 'Copy these lines and pass them on to the people who make movo, so that somebody can mend it for everyone.'}</p>
+      <p className="soft co-gap">{page ? 'This opens a public page at GitHub, so that somebody can mend it for everyone. Everybody there can see which site you use. You can read and change it before you send it.' : 'Copy these lines and pass them on to the people who make movo, so that somebody can mend it for everyone.'}</p>
       <CopyLine label="Site" value={x.name} />
       <CopyLine label="What is wrong" value={x.trouble?.repair ? 'The results come back, but without names and sizes' : x.trouble?.title ?? 'The results can no longer be read'} />
       <CopyLine label="Versions" value={`movo ${version ?? ''}${shelf?.at ? `, list of ${long(shelf.at)}` : ''}`} />

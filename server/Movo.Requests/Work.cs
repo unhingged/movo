@@ -288,7 +288,7 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
         if (stuck.Code is StuckCode.Stalled) return;
         db.Log(r, now, stuck.Code switch { StuckCode.Client => stuck.Missing ? "There is no download app yet" : "The download app doesn't answer", StuckCode.Space => !stuck.Unfinished ? "Not enough space" : stuck.Text.Contains("isn't there", StringComparison.Ordinal) ? "The temporary folder isn't there" : "The temporary folder is full", StuckCode.Sites => stuck.Text, _ => $"Waiting for a check: {stuck.Text}" },
             stuck.Code switch { StuckCode.Client => "Waiting for the download app", StuckCode.Space => "The disk is full", StuckCode.Sites => "movo couldn't get it yet and tries again", _ => "Waiting for a check" });
-        if (!heard) db.Tell(r, now, stuck.Code is StuckCode.Check ? NoteKind.Check : NoteKind.Stuck, folk.Admins, stuck.Code switch { StuckCode.Client => Sentence(stuck.Text), StuckCode.Check => $"Is this right? {r.TitleName}", StuckCode.Space when stuck.Unfinished => $"No room to download {r.TitleName}", _ => $"{r.TitleName} needs a look" }, more: stuck.Text);
+        if (!heard) db.Tell(r, now, stuck.Code is StuckCode.Check ? NoteKind.Check : NoteKind.Stuck, folk.Admins, stuck.Code switch { StuckCode.Client => Sentence(stuck.Text), StuckCode.Check => $"movo asks about {r.TitleName}", StuckCode.Space when stuck.Unfinished => $"No room to download {r.TitleName}", _ => $"{r.TitleName} needs a look" }, more: stuck.Text);
     }
 
     async Task Pause(Request r, Fetch f, CancellationToken cancel)

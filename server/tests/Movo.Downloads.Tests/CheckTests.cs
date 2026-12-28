@@ -403,7 +403,7 @@ public class CheckTests
         await home.Round();
         var id = (await home.Jobs()).Single(j => j.RequestId.Length == 0).Id;
         var note = Assert.Single(home.Notify.Told);
-        Assert.Equal((NoteKind.Check, "nora", "Is this right? Past Lives", $"/checks?id={id}"), (note.Kind, Assert.Single(note.To), note.Text, note.Link));
+        Assert.Equal((NoteKind.Check, "nora", "movo asks about Past Lives", $"/checks?id={id}"), (note.Kind, Assert.Single(note.To), note.Text, note.Link));
     }
 
     [Theory]

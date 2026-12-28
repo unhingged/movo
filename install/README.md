@@ -14,7 +14,7 @@
 
 **The keeper** (`Movo.Server keep --home <folder>`, code in `server/Movo.Keeper`) is what the Windows service and the Mac's background service start. It starts movo, starts it again when it ends, and tries out new versions. In Docker, Docker does that work.
 
-**The data folder** looks after itself at every start (`server/Movo.Base/Core/Care.cs`). A newer movo than last time first copies everything to `before/`. An older one puts that copy back, and moves what the newer one had to `after/`. Each step may be the last one before the power fails, and the next start goes on from there. When movo may not write there, it starts all the same: every address under `/api` answers with the reason and how to put it right, and it goes on by itself once that is done.
+**The data folder** looks after itself at every start (`server/Movo.Base/Core/Care.cs`). A newer movo than last time first copies everything to `before/`. An older one puts that copy back, and moves what the newer one had to `after/`. After the copy the database grows to what the newer one needs (`Growth.cs` next to it), all of it or nothing. Each step may be the last one before the power fails, and the next start goes on from there. When movo may not write there, it starts all the same: every address under `/api` answers with the reason and how to put it right, and it goes on by itself once that is done.
 
 How movo ends: `0` finished, `75` a new version is ready, `76` the port is taken. `GET /live/ready` answers 200 when the database answers and its tables fit this version. Docker's health check and the keeper ask it.
 
@@ -51,7 +51,13 @@ install/release/new-key.sh ~/somewhere/safe/movo.key
 
 It writes `install/release/movo.pub`, which goes into every movo from then on. **Until that file is there, no movo offers the button or asks anybody for a newer version**, and `make.sh` makes no release. Tests bring a key of their own with `Updates:Key`, and set `Outside:Releases` to this computer.
 
-For each release:
+For each release, first give `Directory.Build.props` its number and write down what this version saves. From then on every change is tried with it, so that nobody loses anything at a later update:
+
+```sh
+MOVO_STORED=write dotnet test server/tests/Movo.Whole.Tests --filter This_version_is_written_down     # two new files in server/tests/Movo.Whole.Tests/Stored
+```
+
+Then:
 
 ```sh
 MOVO_KEY=~/somewhere/safe/movo.key install/release/make.sh 0.2.0 out/0.2.0 news.txt

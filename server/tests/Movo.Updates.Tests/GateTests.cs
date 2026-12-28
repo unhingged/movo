@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 
 namespace Movo.Updates.Tests;
 
@@ -126,6 +127,45 @@ public sealed class GateTests : IDisposable
             }
         }
     }
+
+    /// <summary>The tables of 0.1.0, and less, so that there is something to do. movo starts, and at the same moment somebody asks for a new password in a terminal.</summary>
+    [Fact]
+    public async Task Programs_that_start_at_the_same_moment_on_older_data_wait_for_each_other()
+    {
+        await using (var old = new SqliteConnection($"Data Source={Path.Combine(data, "movo.db")};Pooling=False"))
+        {
+            await old.OpenAsync();
+            await using var fill = old.CreateCommand();
+            fill.CommandText = $"""
+                {File.ReadAllText(Path.Combine(Tests, "Movo.Whole.Tests", "Stored", "0.1.0.sql"))}
+                ALTER TABLE "Requests" DROP COLUMN "Note"; DROP TABLE "RequestWrongs"; DROP INDEX "IX_Invite_SecretHash";
+                INSERT INTO "People" ("Id", "Name", "Role", "SkipsApproval", "JoinedAt") VALUES ('nora', 'Nora', 'Owner', 1, 0);
+                """;
+            await fill.ExecuteNonQueryAsync();
+        }
+
+        var all = Enumerable.Range(0, 4).Select(_ => Process.Start(new ProcessStartInfo("dotnet", [Program, "new-password", "owner", $"--data={data}"]) { RedirectStandardOutput = true, RedirectStandardError = true })!).ToArray();
+        await Start();
+        foreach (var asks in all)
+        {
+            using var one = asks;
+            var (says, wrong) = (await one.StandardOutput.ReadToEndAsync(), await one.StandardError.ReadToEndAsync());
+            await one.WaitForExitAsync();
+            Assert.True(one.ExitCode == 0 && wrong.Length == 0, says + wrong);
+        }
+
+        Assert.Equal(401, (await Ask("GET", "/api/requests")).Status);
+        using var ready = await http.GetAsync($"http://127.0.0.1:{port}/live/ready");
+        Assert.Equal(System.Net.HttpStatusCode.OK, ready.StatusCode);
+        await using var now = new SqliteConnection($"Data Source={Path.Combine(data, "movo.db")};Pooling=False");
+        await now.OpenAsync();
+        await using var look = now.CreateCommand();
+        look.CommandText = """SELECT (SELECT count(*) FROM pragma_table_info('Requests') WHERE name = 'Note') || (SELECT count(*) FROM sqlite_master WHERE name IN ('RequestWrongs', 'IX_Invite_SecretHash')) || (SELECT count(*) FROM "People")""";
+        Assert.Equal("121", await look.ExecuteScalarAsync());
+    }
+
+    static readonly string Tests = Folder();
+    static string Folder([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, ".."));
 
     [Fact]
     public async Task A_new_password_for_the_owner_needs_an_owner()

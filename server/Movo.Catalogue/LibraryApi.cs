@@ -9,7 +9,7 @@ static class LibraryApi
     public static void Map(IEndpointRouteBuilder api)
     {
         var library = api.MapGroup("/library");
-        library.MapGet("", (string? kind, string? genre, bool? gaps, string? sort, int? skip, int? take, Pages pages, Caller who, CancellationToken cancel) => pages.Held(CatalogueApi.Kind(kind), genre, gaps is true, sort, skip ?? 0, take ?? 60, who, cancel));
+        library.MapGet("", (string? q, string? kind, string? genre, bool? gaps, string? sort, int? skip, int? take, Pages pages, Caller who, CancellationToken cancel) => pages.Held(q, CatalogueApi.Kind(kind), genre, gaps is true, sort, skip ?? 0, take ?? 60, who, cancel));
         library.MapDelete("/titles/{id}", async (string id, int? files, long? size, Library all, IDbContextFactory<Db> dbs, CancellationToken cancel) =>
         {
             Tmdb.Read(id);
@@ -28,6 +28,16 @@ static class LibraryApi
         library.MapGet("/unsure", Unsure).RunsMovo();
         library.MapPut("/unsure/{id}", (string id, UnsureAnswer body, Scan scan, CancellationToken cancel) => scan.Answer(id, body.TitleId, cancel)).RunsMovo();
         library.MapDelete("/unsure/{id}", (string id, Scan scan, CancellationToken cancel) => scan.TakeBack(id, cancel)).RunsMovo();
+
+        var asks = library.MapGroup("/asks").RunsMovo();
+        asks.MapGet("", (int? take, string? first, string[]? without, string[]? apart, Asks all, Caller who, CancellationToken cancel) => all.Next(take ?? 6, first, Few(without), Few(apart), who, cancel));
+        asks.MapGet("/clear", (string[]? without, Asks all, Caller who, CancellationToken cancel) => all.Clear(Few(without), who, cancel));
+        asks.MapGet("/of/{id}", (string id, Asks all, Caller who, CancellationToken cancel) => all.Of(id, who, cancel));
+        asks.MapPost("/answers", (FileAnswers body, Asks all, CancellationToken cancel) => all.Answer(body.Answers ?? [], cancel));
+        asks.MapPost("/leave", (AskLeave body, Asks all, CancellationToken cancel) => all.Leave(body.Path, cancel));
+        asks.MapPost("/undo/{id}", (string id, Asks all, CancellationToken cancel) => all.Undo(id, cancel));
+        library.MapGet("/left", (Asks all, CancellationToken cancel) => all.Left(cancel)).RunsMovo();
+        library.MapDelete("/left/{id}", (string id, Asks all, CancellationToken cancel) => all.Again(id, cancel)).RunsMovo();
 
         var folders = library.MapGroup("/folders").RunsMovo();
         folders.MapGet("", All);
@@ -60,6 +70,9 @@ static class LibraryApi
             return await List(path, disk, data, disks, dbs, cancel);
         });
     }
+
+    // An address has room for a few hundred of them
+    static HashSet<string> Few(string[]? ids) => [.. (ids ?? []).Where(i => i.Length <= 40).TakeLast(400)];
 
     static Problem NoFolder => Problem.Missing("movo doesn't use this folder any more.");
 
@@ -135,6 +148,9 @@ static class LibraryApi
         var titles = await db.Set<HeldRow>().Where(r => r.FolderId == id && r.TitleId != null).Select(r => r.TitleId!).Distinct().ToListAsync(cancel);
         await db.Set<FileSet>().Where(s => s.FolderId == id).ExecuteDeleteAsync(cancel);
         if (await db.Set<Folder>().Where(f => f.Id == id).ExecuteDeleteAsync(cancel) == 0) throw NoFolder;
+        var settings = new Settings(db);
+        var left = await settings.Get<LeftOut>(cancel);
+        if (left.Folders.RemoveAll(l => l.FolderId == id) > 0) await settings.Save(left, cancel);
         await library.Count(titles, cancel, onPurpose: true);
         await live.Changed("library", "health");
     }

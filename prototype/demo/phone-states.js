@@ -1,0 +1,57 @@
+/* The phone app when something is in the way, and what belongs to the phone itself: loading, movo at home updating or silent,
+   an app that is too old, swiping back, text as big as somebody set it, an Android frame, and what a real phone would let you feel */
+(function () {
+  const M = Movo, { esc, icon, btn, empty, note } = M, act = M.act, P = M.phone, Q = new URLSearchParams(location.search), root = document.documentElement;
+  M.os = Q.get('os') === 'android' ? 'android' : 'iphone'; M.text = Number(Q.get('text')) || 1;
+  const os = P.os = (c) => c.v.os || M.os, size = P.text = (c) => c.v.text || M.text;
+
+  /* ---------- What is in the way. c.v.net: load, fail and old, next to away and down in phone.js. W.server.busy: it restarts ---------- */
+  const bar = (n) => `<i style="width:${n}%"></i>`, bones = { row: `<div class="pn-bone-row"><i></i><span>${bar(62)}${bar(38)}</span></div>`, card: `<div class="pn-bone-card"><i></i>${bar(80)}${bar(46)}</div>` };
+  const skeleton = (c) => { const at = c.v.at, rows = (n) => `<div class="rows">${bones.row.repeat(n)}</div>`, shelf = `<div class="pn-bone-head">${bar(100)}</div><div class="pn-bone-shelf">${bones.card.repeat(4)}</div>`; return `<div class="pn-bones" role="status" aria-label="Loading"><span class="pn-slow">This takes longer than usual</span>${at === 'discover' ? `<div class="pn-bone-top"></div>${shelf}${shelf}` : at === 'library' || at === 'genre' ? `<div class="ph-grid">${'<i class="pn-bone-poster"></i>'.repeat(12)}</div>` : `<div class="pn-bone-head">${bar(100)}</div>${rows(3)}<div class="pn-bone-head">${bar(100)}</div>${rows(2)}`}</div>`; };
+  const busy = (W) => { const b = W.server.busy; return `<div class="pn-busy" role="status" data-k="busy"><i class="spin"></i><span><b>movo is ${b.what === 'update' ? 'updating' : 'restarting'}</b><small>${b.n > 2 ? 'Almost there' : 'It takes about a minute. You can look around.'}</small></span></div>`; };
+  P.state = (c, v) => { const W = c.W, n = c.v.net;
+    if (n === 'old') return { page: `<div class="ph pn-full">${P.bars(W)}<main class="ph-scroll" data-scroll tabindex="-1"><div class="ph-content">${empty('download', 'Time for a newer app', `movo at home is on version ${esc(W.server.version)}, and this app is too old for it. Get the new one, and everything is as you left it.`, `<div class="ph-stack">${btn(c.v.busy ? 'Installing' : 'Get the new app', 'pn.newer', { c: 'main big wide', off: c.v.busy })}<p class="ph-under">In a hurry? movo also works in this phone's browser, at ${esc(P.host(W))}.</p></div>`)}</div></main>${P.home}</div>` };
+    if (n === 'load') { if (!c.loads) { c.loads = true; c.later(2200, () => { c.loads = false; if (c.v.net === 'load') c.v.net = null; }); } return { body: skeleton(c) }; }
+    if (n === 'fail') return { body: empty('warn', 'This didn\'t load', c.v.tried ? 'movo answered, but not with this page. It still doesn\'t. Try again in a minute.' : 'movo answered, but not with this page. Nothing you did is lost.', btn(c.v.busy ? 'Trying' : 'Try again', 'pn.again', { c: 'main big', off: c.v.busy })) };
+    return W.server.busy && !(v && v.bare) ? { over: busy(W) } : null; };
+  act('pn.again', (c) => { c.v.busy = true; c.later(900, () => { c.v.busy = false; if (c.v.tried) { c.v.net = null; c.v.tried = false; } else c.v.tried = true; }); });
+  act('pn.newer', (c) => { c.v.busy = true; c.later(1600, () => { c.v.busy = false; c.v.net = null; c.toast('You have the newest app'); }); });
+  const tick = M.tick; M.tick = (W, skip) => { const b = W.server.busy; if (!b) return tick(W, skip); b.n = (b.n || 0) + 1; W.now += 15000; if (b.n > 4) { if (b.to) W.server.version = b.to; delete W.server.busy; W.server.back = true; M.wire(W, 'movo', 'GET /api/hello', 200, 'movo answers again'); } return true; };
+
+  /* ---------- What a real phone would let you feel. The board writes it under the phone ---------- */
+  const FEEL = [[/^(phone\.approve|phone\.lock\.yes|ask\.send|ti\.ask|phone\.join|rq\.ok)/, 'Success', 'Two soft taps, because something worked'], [/^(decline|phone\.lock\.no|yes)/, 'Warning', 'One firm tap, because it can\'t be missed'], [/^(set|phone\.tab|admin\.(role|per|step)|admin\.room-pick|fi\.(tag|retag)|ti\.pick)/, 'Selection', 'A light tick, like a dial'], [/^(sites\.flip|admin\.(auto|pause))/, 'Light tap', 'The switch clicks']], HOLD = /^(phone\.(approve|retry|next|cancel|join|lock\.(yes|no))|admin\.|sites\.|fi\.|ask\.send|ti\.ask|decline)/;
+  const felt = P.felt = (c, name, why) => { M.felt = { name, why }; c.el.dispatchEvent(new CustomEvent('movo-felt', { bubbles: true, detail: M.felt })); };
+  const S = M.Surface.prototype, run = S.run, draw = S.draw;
+  S.run = function (cmd, el) { if (this.kind !== 'phone') return run.call(this, cmd, el);
+    if (this.W.server.busy && HOLD.test(cmd)) { this.v.ask = null; this.toast('movo is back in a minute. Try again then.'); this.onworld(); return undefined; }
+    const f = FEEL.find(([x]) => x.test(cmd)); if (f) felt(this, f[1], f[2]); return run.call(this, cmd, el); };
+
+  /* ---------- After every redraw of a phone ---------- */
+  /* A browser without scroll timelines (Safari before 26) hears here how far the page is, so the bar at the top still comes */
+  const slow = window.CSS && !CSS.supports('animation-timeline: scroll()'), far = (el) => { const l = el.querySelector('.page .ph-scroll'), p = l && l.closest('.ph'), at = p && (p.classList.contains('star') ? (el.dataset.os === 'android' ? 460 : 558) : p.classList.contains('art') ? 340 : 40); el.toggleAttribute('data-far', !!l && l.scrollTop > at); };
+  if (slow) document.addEventListener('scroll', (e) => { const el = e.target.closest && e.target.closest('.mv.phone'); if (el) far(el); }, { capture: true, passive: true });
+
+  /* Text grows like on a real phone: small text by about as many points as normal text, so big titles don't fill the screen */
+  const grow = (c) => { const k = size(c); if (k <= 1) return; const add = 17 * (k - 1), all = c.el.querySelectorAll('.page :is(.ph-scroll, .ph-notes, .bare main, .do-in) *, .over .in *, .over .alert *, .toasts *, .pn-busy *'), jobs = []; for (const n of all) { if (n.closest('.poster, .face, svg, .do-bar, .ph-status, .ph-keys, .frames, .ph-app, .toggle') || ![...n.childNodes].some((t) => t.nodeType === 3 && t.data.trim())) continue; n.style.fontSize = n.style.lineHeight = ''; const s = getComputedStyle(n), a = parseFloat(s.fontSize), b = parseFloat(s.lineHeight) || a * 1.3; jobs.push([n, a, b / a]); } for (const [n, a, r] of jobs) { const to = a >= 40 ? a : a + add * (a > 28 ? .6 : 1); n.style.fontSize = `${to.toFixed(1)}px`; n.style.lineHeight = Math.max(1.12, r - (k - 1) * .1).toFixed(2); } };
+  S.draw = function () { if (this.kind !== 'phone') return draw.call(this); const el = this.el, dev = el.closest('.device'), o = os(this); el.dataset.os = o; el.dataset.text = size(this) > 1 ? 'big' : ''; if (dev) dev.dataset.os = o; if (!this.edge) { this.edge = true; swipe(this); }
+    if (this.W.server.back) { delete this.W.server.back; this.toast('movo is back'); } const out = draw.call(this); grow(this); if (slow) far(el);
+    /* A number that rolls under the bar or behind a sheet stays there */
+    el.querySelectorAll('.mo-roll').forEach((n) => { const r = n.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (top && !(top.textContent.length < 80 && top.textContent.includes(n.lastChild.textContent))) n.remove(); });
+    /* Android's keys stay in reach over a sheet or a question, and Back closes it */
+    const open = o === 'android' && (this.v.sheet || this.v.ask), k = el.querySelector(':scope > .pn-keys'); if (k && !open) k.remove(); else if (open && !k) { const n = document.createElement('div'); n.className = 'ph-keys pn-keys'; n.innerHTML = '<button data-do="pn.back" aria-label="Back, a key of the phone"><i></i></button><span aria-hidden="true"><i></i></span><span aria-hidden="true"><i></i></span>'; el.append(n); }
+    return out; };
+
+  /* ---------- Swiping back from the left edge: the page before lies under this one and follows at a third of the speed ---------- */
+  function swipe(c) { const el = c.el; let d = null; const less = () => root.dataset.motion !== 'on', put = (x) => { el.style.setProperty('--pn-x', `${x}px`); el.style.setProperty('--pn-p', String(Math.min(1, x / el.clientWidth))); };
+    const under = () => { const b = c.v.stack.at(-1), view = b && M.views.phone[b.at]; if (!view) return null; const v = { ...c.v, at: b.at, p: b.p, stack: c.v.stack.slice(0, -1), sheet: null, ask: null, toast: null }, ghost = Object.create(c, { v: { value: v }, later: { value: () => {} } }), n = document.createElement('div'); n.className = 'pn-under'; n.inert = true; n.setAttribute('aria-hidden', 'true'); let html = ''; try { html = view.bare ? `<div class="bare">${view.render(ghost)}</div>` : M.shell.phone(ghost, view); } catch (e) { return null; } n.innerHTML = `<div class="page">${html}</div>`; el.append(n); const s = n.querySelector('[data-scroll]'); if (s) s.scrollTop = b.top || 0; (b.side || []).forEach((x, i) => { const l = n.querySelectorAll('[data-shelf], .ph-shelf > div')[i]; if (l) l.scrollLeft = x; }); return n; };
+    const clear = () => { el.removeAttribute('data-pn-swipe'); el.style.removeProperty('--pn-x'); el.style.removeProperty('--pn-p'); el.querySelectorAll('.pn-under').forEach((n) => n.remove()); };
+    el.addEventListener('pointerdown', (e) => { if (e.button || d || !c.v.stack.length || c.v.sheet || c.v.ask || window.MovoCheck) return; const r = el.getBoundingClientRect(), z = r.width / el.offsetWidth || 1, x = (e.clientX - r.left) / z; if (x > 26) return; d = { x0: e.clientX, y0: e.clientY, z, id: e.pointerId, last: [[e.timeStamp, e.clientX]], x: 0, n: null }; });
+    el.addEventListener('pointermove', (e) => { if (!d || e.pointerId !== d.id) return; const x = (e.clientX - d.x0) / d.z; if (!d.n) { if (Math.abs(e.clientY - d.y0) / d.z > 12) { d = null; return; } if (x < 7) return; d.n = under(); if (!d.n) { d = null; return; } el.setPointerCapture(e.pointerId); el.setAttribute('data-pn-swipe', 'drag'); } d.x = Math.max(0, Math.min(el.clientWidth, x)); d.last = [...d.last.slice(-4), [e.timeStamp, e.clientX]]; put(d.x); });
+    const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
+    const end = () => { if (!d) return; const x = d; d = null; if (!x.n) return; el.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0); const [t0, a] = x.last[0], [t1, b] = x.last.at(-1), fast = (b - a) / Math.max(1, t1 - t0) > .45, go = fast || x.x > el.clientWidth * .42, w = el.clientWidth;
+      el.setAttribute('data-pn-swipe', 'end'); put(go ? w : 0); setTimeout(() => { if (go) { c.back(); c.mo = null; c.draw(); c.onworld(); } clear(); if (go) felt(c, 'Light tap', 'The page before clicks into place'); }, less() ? 0 : 260); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
+
+  /* The back key of an Android phone: closes what is on top, then goes back, then to the first tab, then out of movo */
+  act('pn.back', (c) => { const v = c.v; if (v.ask) c.run('no'); else if (v.sheet) c.run('close'); else if (v.at === 'lock' && (v.p.all || v.p.open)) v.p = {}; else if (v.stack.length) c.back(); else if (c.me && !(c.view() || {}).bare && v.at !== 'discover') c.root('discover'); else c.toast('The phone leaves movo here'); });
+})();

@@ -1,5 +1,5 @@
-import { createContext, Fragment, useContext, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router';
+import { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import type { PersonView } from '../api/types';
 import type { SliceNav, SliceRoute } from '../slice';
 import { Group, Row } from './controls';
@@ -27,8 +27,9 @@ export function Shell({ bare, nav = [], person, children }: { bare?: boolean; na
 const none = () => 0;
 
 function Side({ nav, person }: { nav: SliceNav[]; person: PersonView }) {
-  const [open, setOpen] = useState<'more' | 'account'>(), route = useContext(RouteContext), here = route?.parent ?? route?.path, close = () => setOpen(undefined);
+  const [open, setOpen] = useState<'more' | 'account'>(), route = useContext(RouteContext), { search } = useLocation(), here = route?.under?.(new URLSearchParams(search)) ?? route?.parent ?? route?.path, close = () => setOpen(undefined);
   const mine = nav.filter((n) => !n.roles || n.roles.includes(person.role)), rest = mine.filter((n) => n.group), groups = [...new Set(rest.map((n) => n.group))];
+  useShortcut(mine.find((n) => n.key));
   return (
     <nav className="side" aria-label="movo">
       <div className="brand">movo</div>
@@ -47,14 +48,30 @@ function Side({ nav, person }: { nav: SliceNav[]; person: PersonView }) {
   );
 }
 
+/** The key of an entry, and Ctrl or Cmd plus K. Not while somebody types, and not under a sheet. */
+function useShortcut(to?: SliceNav) {
+  const go = useNavigate();
+  useEffect(() => {
+    if (!to) return;
+    const press = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).matches('input, textarea, select, [contenteditable]'), with_ = e.metaKey || e.ctrlKey;
+      if (e.defaultPrevented || document.querySelector('[aria-modal]') || !(e.key === to.key ? !typing && !with_ : e.key.toLowerCase() === 'k' && with_ && !e.shiftKey && !e.altKey)) return;
+      e.preventDefault();
+      void go(to.path, { state: { typing: true } });
+    };
+    window.addEventListener('keydown', press);
+    return () => window.removeEventListener('keydown', press);
+  }, [to?.path, to?.key, go]);
+}
+
 /** Account is a sheet over the page, which the People slice gives as the slot "account" with { onClose }. */
 const Account = ({ className, onClick, children }: { className?: string; onClick: () => void; children: ReactNode }) => (hasSlot('account') ? <button type="button" className={className} onClick={onClick}>{children}</button> : <Go className={className} to="/account">{children}</Go>);
 
 const Waits = ({ n }: { n: number }) => (n ? <em aria-label={`${n} waiting`}>{n}</em> : null);
 
-function Entry({ of: { path, label, icon, group, badge = none }, here }: { of: SliceNav; here: boolean }) {
+function Entry({ of: { path, label, icon, group, badge = none, key }, here }: { of: SliceNav; here: boolean }) {
   const n = badge();
-  return <Go to={path} className={group ? 'in-more' : ''} aria-current={here ? 'page' : undefined}><Icon name={icon} /><span>{label}</span><Waits n={n} /></Go>;
+  return <Go to={path} className={group ? 'in-more' : ''} aria-current={here ? 'page' : undefined} aria-keyshortcuts={key && `${key} Control+K Meta+K`}><Icon name={icon} /><span>{label}</span>{key && <kbd className="keycap" aria-hidden="true">{key}</kbd>}<Waits n={n} /></Go>;
 }
 
 function More({ items, here, onClick }: { items: SliceNav[]; here?: string; onClick: () => void }) {

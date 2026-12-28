@@ -32,6 +32,11 @@ public sealed class Helper(Lines lines, string address)
         }
     }
 
+    /// <summary>The site shut the door on movo itself. visit: although movo came with somebody's own visit.</summary>
+    public static SiteTrouble TurnedAway(string name, bool visit) => visit
+        ? new(TroubleKind.Cookie, $"{name} turned movo away", "It saw that this isn't your browser, and that is its choice. Try the helper program, or pick a site that doesn't check.")
+        : new(TroubleKind.Cookie, $"{name} wants to see a real browser", "It turned movo away. Show it your own visit, or let a helper program open it.", fix: new(FixKind.Cookie, "Use your own visit"));
+
     static SiteTrouble Refused(string name) => new(TroubleKind.Down, $"{name} turned the helper away", "It saw that nobody is sitting there, and that is its choice. Try your own visit, or pick a site that doesn't check.");
 
     async Task<JsonDocument> Call(object what, TimeSpan time, CancellationToken cancel)

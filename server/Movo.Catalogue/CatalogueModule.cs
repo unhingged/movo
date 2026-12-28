@@ -11,7 +11,7 @@ public sealed class CatalogueModule : IModule
         // The key goes with every question, so an answer that points somewhere else is not followed
         services.AddHttpClient(Tmdb.Client, c => { c.Timeout = TimeSpan.FromSeconds(12); c.MaxResponseContentBufferSize = 8 << 20; })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
-        services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Scan>().AddSingleton<Pages>();
+        services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Finder>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Scan>().AddSingleton<Pages>().AddSingleton<Asks>();
         services.AddSingleton<ICatalogue>(s => s.GetRequiredService<Titles>()).AddSingleton<ILibrary>(s => s.GetRequiredService<Library>());
         services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>();
         services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>();
@@ -54,12 +54,14 @@ sealed class Followers(Live live) : IHandle<RequestMoved>
     public Task Handle(RequestMoved happened, CancellationToken cancel) => live.Changed("titles");
 }
 
-sealed class Restored(Tmdb tmdb, Scan scan, DoorWall wall) : IHandle<DataRestored>
+sealed class Restored(Tmdb tmdb, Finder finder, Scan scan, DoorWall wall, Asks asks) : IHandle<DataRestored>
 {
     public Task Handle(DataRestored happened, CancellationToken cancel)
     {
         tmdb.Restart();
+        finder.Restart();
         wall.Soon();
+        asks.Forget();
         return scan.Restart(cancel);
     }
 }

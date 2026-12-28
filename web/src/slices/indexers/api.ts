@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useMutationState, useQuery } from '@tans
 import { useEffect, useState } from 'react';
 import { api, ApiProblem, keep, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
-import type { IndexerChange, IndexerDraft, IndexerPage, IndexerView, OfferView, QualityChange, QualityExample, QualitySettings, SearchView, ShareRule, SitesView, SiteView, TestResult, TitleKind, TroubleKind } from '../../api/types';
-import { ago, gb, useToast, type IconName } from '../../kit';
+import type { IndexerChange, IndexerDraft, IndexerPage, IndexerView, ListRefreshed, OfferView, QualityChange, QualityExample, QualitySettings, SearchView, ShareRule, SiteListView, SitesView, SiteView, TestResult, TitleKind, TroubleKind } from '../../api/types';
+import { ago, gb, list, useToast, type IconName } from '../../kit';
 import type { Tone } from '../../kit/say';
 
 const at = encodeURIComponent;
@@ -17,14 +17,32 @@ export function useIndexer(id: string) {
   const all = useIndexers(), gone = !!all.data && !all.isFetching && !all.data.some((x) => x.id === id);
   return { gone, page: useQuery({ queryKey: ['indexers', 'one', id], queryFn: () => api<IndexerPage>('GET', `/indexers/${at(id)}`), enabled: all.data ? all.data.some((x) => x.id === id) : all.isError }) };
 }
-export const useSites = () => useQuery({ queryKey: ['indexers', 'sites'], queryFn: () => api<SitesView>('GET', '/sites'), enabled: useRuns() });
+const onlyName = (s: SiteView) => s.nameOnly;
+/** Of some sites only the name is known. They come up when somebody types it, and don't count. */
+const sorted = (v: SitesView) => ({ ...v, sites: v.sites.filter((s) => !onlyName(s)), names: v.sites.filter(onlyName) });
+
+/** While the public list isn't here yet it is asked for again: soon when movo is getting it, and now and then when that didn't work. */
+export const useSites = () => useQuery({ queryKey: ['indexers', 'sites'], queryFn: () => api<SitesView>('GET', '/sites'), enabled: useRuns(), select: sorted, refetchInterval: ({ state: { data } }) => (!data?.list || data.list.at ? false : data.list.problem ? 30_000 : 2000) });
+
+/** Gets the newest list of sites. */
+export function useRefresh() {
+  const toast = useToast();
+  return useMutation({
+    mutationFn: async () => {
+      const first = !queries.getQueryData<SitesView>(['indexers', 'sites'])?.list?.at, { mended } = await api<ListRefreshed>('POST', '/sites/refresh', {});
+      await queries.invalidateQueries({ queryKey: ['indexers'] });
+      return { first, mended };
+    },
+    onSuccess: ({ first, mended }) => { const n = queries.getQueryData<SitesView>(['indexers', 'sites'])?.sites.filter((s) => !onlyName(s)).length; toast(mended.length ? `${list(mended)} can be read again` : first && n ? `${num(n)} sites are here now` : 'The list is up to date'); },
+  });
+}
 
 /** Trouble somebody or movo has to end. A limit ends by itself. */
 export const inTrouble = (x: IndexerView) => x.on && !!x.trouble && x.trouble.kind !== 'limit';
 export const useTroubled = () => (useIndexers().data ?? []).filter(inTrouble).length;
 export const useAnyIndexer = () => !!useIndexers().data?.length;
 
-export const EMPTY: IndexerDraft = { site: null, name: null, address: null, file: null, key: null, user: null, password: null, code: null, cookie: null, anyWay: false, agent: null, helper: null, unlock: false };
+export const EMPTY: IndexerDraft = { site: null, name: null, address: null, file: null, key: null, user: null, password: null, code: null, cookie: null, anyWay: false, agent: null, helper: null, unlock: false, fields: null };
 
 /** Runs a test on the server, which answers line by line, so that each step shows when it happens. */
 export async function follow(path: `/${string}`, body: unknown, show: (r: TestResult) => void, signal: AbortSignal): Promise<TestResult> {
@@ -111,6 +129,11 @@ export function useQualitySub() {
 
 export const kindOf = (s: { protocol: string }) => (s.protocol === 'usenet' ? 'Usenet' : 'Torrents');
 export const ACCESS = { open: 'open to everyone', free: 'free account', members: 'members only' } as const;
+/** A site in a few words. */
+export const about = (s: SiteView, language: boolean) => `${s.text || cap([s.movies && 'movies', s.series && 'series'].filter(Boolean).join(' and '))}${language && s.language ? `, ${s.language}` : ''}. ${kindOf(s)}, ${ACCESS[s.access]}`;
+/** Where the list of sites comes from. */
+export const credit = ({ from }: SiteListView) => (from ? `It comes from the public site files of the ${from.name} project. movo isn't connected to it.` : '');
+export const day = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 /** The feed has its own icon in the list, and only there. */
 export const iconOf = (s: SiteView, line = false): IconName => (line && s.how === 'feed' ? 'rss' : s.protocol === 'usenet' ? 'server' : 'indexers');
 export const host = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/.*$/, '');

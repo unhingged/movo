@@ -29,7 +29,7 @@ One class implements `IModule`: `Services`, `Tables` (its own tables only), `End
 - **Settings**: `await settings.Get<Naming>()`. **Secrets**: `secrets.Lock(key)` before anything secret is stored. A secret never goes back to a screen (`Secrets.Mask`), into a log, an error or a URL that is logged.
 - **Outside services**: through `IHttpClientFactory`. Their address comes from the settings as `Outside:Name` with the real one as default, so a fake can take its place. As soon as one of them lies on this computer or in the home network, movo takes it for a trial and reaches nothing on the internet (`Alone.cs`). Every outside answer is untrusted: limit its size, expect nonsense, never follow it to another host with a secret.
 - **Clock**: `TimeProvider`, never `DateTimeOffset.Now`.
-- **Tables** are made with `EnsureCreated`. After a change delete the database file. Migrations start with the first release.
+- **Tables** of an older movo grow into this one's by themselves (`Movo.Base/Core/Growth.cs`): a new table, column or index needs nothing, only a value to begin with where it may not be empty. A new name, another meaning or a new unique index needs a `HandStep` there. `StoredTests` fails when what a released version saved can't follow, and says what to do. What each version saves is in `tests/Movo.Whole.Tests/Stored`.
 
 ## Trying things
 

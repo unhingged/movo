@@ -1,9 +1,7 @@
-import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
-import { api, queries } from '../../api/client';
-import type { IndexerView, ListRefreshed } from '../../api/types';
-import { Button, Empty, Group, list, Load, Note, Page, Row, useToast } from '../../kit';
-import { agoLow, inTrouble, problem, TROUBLE, useIndexers, useSites } from './api';
+import type { IndexerView } from '../../api/types';
+import { Button, Empty, Group, Load, Note, Page, Row } from '../../kit';
+import { agoLow, credit, inTrouble, num, problem, TROUBLE, useIndexers, useRefresh, useSites } from './api';
 import { Lines, useSheets } from './List';
 import './indexers.css';
 
@@ -34,17 +32,14 @@ const others = (all: IndexerView[]) => {
 
 /** The public list of sites. Without an address for one there is nothing to say. */
 function Fresher() {
-  const { list: shelf, sites = [] } = useSites().data ?? {}, toast = useToast();
-  const get = useMutation({
-    mutationFn: () => api<ListRefreshed>('POST', '/sites/refresh', {}),
-    onSuccess: async ({ mended }) => { await queries.invalidateQueries({ queryKey: ['indexers'] }); toast(mended.length ? `${list(mended)} can be read again` : 'The list is up to date'); },
-  });
+  const { list: shelf, sites = [] } = useSites().data ?? {}, get = useRefresh();
   if (!shelf) return null;
+  const { at } = shelf, why = problem(get.error) ?? shelf.problem;
   return (
-    <Group>
-      <Row icon="refresh" title={get.isPending ? 'Getting the newest list' : shelf.at ? `The list of sites was refreshed ${agoLow(shelf.at)}` : "movo doesn't have the list of sites yet"}
-        sub={problem(get.error) ?? `${sites.length} sites. movo gets it from its own public list every day, without an update of movo itself. It takes the whole list, so nobody learns which sites you use.`}
-        trail={<Button busy={get.isPending} onClick={() => get.mutate()}>{get.isPending ? 'Checking' : 'Check now'}</Button>} />
+    <Group className="si-fresh">
+      <Row icon="refresh" title={get.isPending ? 'Getting the newest list' : at ? `The list of sites was refreshed ${agoLow(at)}` : "The list of sites isn't here yet"}
+        sub={why ?? (at ? [`${num(sites.length)} sites.`, credit(shelf), 'movo gets the whole list every day, so nobody learns which sites you use.'].filter(Boolean).join(' ') : 'movo is getting it. This takes a moment.')}
+        trail={<Button busy={get.isPending} onClick={() => get.mutate()}>{get.isPending ? 'Getting it' : at ? 'Get the newest list' : 'Get it now'}</Button>} />
     </Group>
   );
 }

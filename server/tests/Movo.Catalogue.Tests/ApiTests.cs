@@ -171,7 +171,8 @@ public class ApiTests
         var part = await aron.Send("GET", "/api/discover/search?q=haru").Read<SearchView>();
         Assert.Null(part.Exactly);
         Assert.Contains(part.With, w => w.Title.Id == "s-206");
-        Assert.All(part.People, p => Assert.True(p.Titles > 0));
+        // Counting the titles of everybody would be a question to TMDB for each of them
+        Assert.All(part.People, p => Assert.True(p.Titles is null && p.KnownFor.Length > 0));
         Assert.Contains("s-206", (await aron.Send("GET", $"/api/discover/people/{haru.Id}").Read<MakerTitles>()).Titles.Select(t => t.Id));
         Assert.Empty((await aron.Send("GET", "/api/discover/search?q=%20").Read<SearchView>()).Titles);
         Assert.Equal("long", (await aron.Send("GET", $"/api/discover/search?q={new string('a', 200)}").Problem()).Code);

@@ -4,7 +4,7 @@ import { api } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import { moving } from './pieces';
 import type {
-  CatalogueView, DiscoverFilters, DiscoverView, EpisodeView, FolderList, LibraryFolderView, LibraryView, MakerTitles, PlayView, QualitySettings, RequestLists, ScanView, SearchView, TitleAsk, TitleCard, TitleKind, TitlePage, TitleView, UnsureView,
+  CatalogueView, DiscoverFilters, DiscoverView, EpisodeView, FolderList, KnownTitle, LibraryFolderView, LibraryView, MakerTitles, PlayView, QualitySettings, RequestLists, ScanView, SearchView, TitleAsk, TitleCard, TitleKind, TitlePage, TitleView,
 } from '../../api/types';
 
 const query = (all: Record<string, string | number | boolean | null | undefined>) => {
@@ -34,6 +34,17 @@ export const useFind = (by: Narrow, best: boolean) => useInfiniteQuery({
 });
 
 export const useSearch = (q: string, kind?: TitleKind) => useQuery({ queryKey: ['titles', 'search', q, kind], queryFn: () => api<SearchView>('GET', `/discover/search${query({ q, kind })}`), enabled: !!q, placeholderData: keepPreviousData });
+/** The page Search: more results by scrolling. Where is a kind, 'people' or 'library'. */
+export const useLook = (q: string, where: string, exact: boolean, on = true) => useInfiniteQuery({
+  queryKey: ['titles', 'search', q, 'pages', where, exact],
+  queryFn: ({ pageParam }) => api<SearchView>('GET', `/discover/search${query({ q, ...(where === 'movie' || where === 'series' ? { kind: where } : { only: where }), exact, page: pageParam })}`),
+  initialPageParam: 1,
+  getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
+  enabled: !!q && on,
+  refetchInterval: (x) => (moving(x.state.data?.pages.flatMap((p) => p.titles) ?? []) ? 5000 : false),
+});
+/** What movo has heard of, for the browser to look through with every letter. One question for the whole page. */
+export const useKnown = () => useQuery({ queryKey: ['known'], queryFn: () => api<KnownTitle[]>('GET', '/discover/known'), staleTime: 60_000 });
 export const useMaker = (id: string | null) => useQuery({ queryKey: ['titles', 'maker', id], queryFn: () => api<MakerTitles>('GET', `/discover/people/${at(id!)}`), enabled: !!id });
 
 /** What the household has on its way for this person. The Requests part answers. */
@@ -60,18 +71,18 @@ export const useTitleView = (id: string) => useQuery({
   refetchInterval: (q) => (q.state.data?.request && MOVES.includes(q.state.data.request.state) ? 5000 : false),
 });
 /** What asking for it would bring. The Requests part answers, under the name it uses itself, so the page asks once. */
-export const useAsked = (id: string, look: boolean) => useQuery({ queryKey: ['requests', 'title', id, look], queryFn: () => api<TitleAsk>('GET', `/requests/title/${at(id)}${look ? '?look=true' : ''}`), retry: false });
+export const useAsked = (id: string, look: boolean, enabled = true) => useQuery({ enabled, queryKey: ['requests', 'title', id, look], queryFn: () => api<TitleAsk>('GET', `/requests/title/${at(id)}${look ? '?look=true' : ''}`), retry: false });
 export const useSeason = (id: string, season: number) => useQuery({ queryKey: ['titles', 'one', id, 'season', season], queryFn: () => api<EpisodeView[]>('GET', `/titles/${at(id)}/seasons/${season}`), placeholderData: (before, q) => (q?.queryKey[2] === id ? before : undefined) });
 export const useLike = (id: string) => useQuery({ queryKey: ['titles', 'one', id, 'like'], queryFn: () => api<TitleCard[]>('GET', `/titles/${at(id)}/like`), staleTime: 600_000 });
 export const usePlay = (id: string, on: boolean) => useQuery({ queryKey: ['player', 'play', id], queryFn: () => api<PlayView>('GET', `/titles/${at(id)}/play`), enabled: on });
 
 // ---------- The library ----------
 
-export interface Shown { kind: 'all' | TitleKind | 'gaps'; genre: string; sort: string }
+export interface Shown { kind: 'all' | TitleKind | 'gaps'; genre: string; sort: string; q?: string }
 const PAGE = 60;
 export const useLibrary = (by: Shown) => useInfiniteQuery({
   queryKey: ['library', 'list', by],
-  queryFn: ({ pageParam }) => api<LibraryView>('GET', `/library${query({ kind: by.kind === 'movie' || by.kind === 'series' ? by.kind : '', gaps: by.kind === 'gaps', genre: by.genre, sort: by.sort, skip: pageParam, take: PAGE })}`),
+  queryFn: ({ pageParam }) => api<LibraryView>('GET', `/library${query({ kind: by.kind === 'movie' || by.kind === 'series' ? by.kind : '', gaps: by.kind === 'gaps', genre: by.genre, sort: by.sort, q: by.q, skip: pageParam, take: PAGE })}`),
   initialPageParam: 0,
   getNextPageParam: (last, all) => (all.length * PAGE < last.total ? all.length * PAGE : undefined),
   placeholderData: keepPreviousData,
@@ -86,10 +97,6 @@ export function useFolders() {
 export function useScan() {
   const on = useRuns();
   return useQuery({ queryKey: ['library', 'scan'], queryFn: () => api<ScanView>('GET', '/library/scan'), enabled: on });
-}
-export function useUnsure(on = true) {
-  const may = useRuns();
-  return useQuery({ queryKey: ['library', 'unsure'], queryFn: () => api<UnsureView[]>('GET', '/library/unsure'), enabled: may && on });
 }
 
 /** A folder on the server and what is in it. Always asked anew: somebody may just have put it right over there. */

@@ -44,7 +44,7 @@ public sealed class IndexersModule : IModule
         model.Entity<FeedItem>(f => { f.HasIndex(x => x.IndexerId); f.Property(x => x.Hit).AsJson(); });
     }
 
-    sealed record Moment(DateTimeOffset At);
+    sealed record Moment(DateTimeOffset? At);
 
     /// <summary>A test, as one answer or line by line while it runs.</summary>
     static async Task Tell(HttpContext http, Func<Steps, CancellationToken, Task<TestResult>> run)
@@ -67,6 +67,7 @@ public sealed class IndexersModule : IModule
         api.MapPost("/sites/refresh", async (Book book, CancellationToken cancel) => new ListRefreshed(await book.Refresh(cancel))).RunsMovo();
         // The document about site files, as it is in the source
         api.MapGet("/sites/how", () => typeof(IndexersModule).Assembly.GetManifestResourceStream("site-files.md") is { } text ? Results.Stream(text, "text/plain; charset=utf-8") : throw Problem.Missing("This copy of movo came without the document.")).RunsMovo();
+        api.MapPost("/sites/look", (Book book, SiteLook at, CancellationToken cancel) => book.Look(at, cancel)).RunsMovo();
         api.MapPost("/sites/read", (SiteFile file) =>
         {
             try { return new SiteFileRead(Book.View(SiteText.Read(file.Text ?? "")), null); }

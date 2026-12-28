@@ -4,12 +4,12 @@
   "row": 0,
   "text": "Search with posters, cast, ratings and trailers",
   "state": "part",
-  "why": "Search with posters, cast and ratings works. Trailers are finished and tested on the server, and hidden on the page because the prototype has none. The owner is asked whether to show them.",
+  "why": "Search is on every page, forgives typing mistakes, missing accents and other names of a title, and lets somebody ask or watch right there. Trailers are finished and tested on the server, and hidden on the page because the prototype has none. The owner is asked whether to show them.",
   "waits": "owner",
-  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Search.tsx", "web/src/slices/catalogue/Title.tsx"],
-  "tests": ["ApiTests.Search_finds_titles_and_people", "ApiTests.The_page_of_a_title_tells_each_person_what_they_may_know"],
-  "cases": ["me-ask"],
-  "browser": ["me-ask"]
+  "files": ["server/Movo.Catalogue/Pages.cs", "server/Movo.Catalogue/Finder.cs", "server/Movo.Catalogue/Near.cs", "web/src/slices/catalogue/Search.tsx", "web/src/slices/catalogue/finding.ts", "web/src/slices/catalogue/Title.tsx"],
+  "tests": ["ApiTests.Search_finds_titles_and_people", "ApiTests.The_page_of_a_title_tells_each_person_what_they_may_know", "FinderTests.Finds_what_was_meant", "NearTests.The_browser_says_the_same"],
+  "cases": ["me-ask", "se-typo", "se-get", "se-people", "se-narrow", "se-none", "se-keys", "se-library"],
+  "browser": ["me-ask", "se-get", "se-keys", "se-library", "se-narrow", "se-none", "se-people", "se-typo"]
  },
  {
   "family": "discover",
@@ -28,12 +28,12 @@
   "row": 2,
   "text": "Filter by genre, year, rating, language and streaming service",
   "state": "part",
-  "why": "Genre can be chosen, as in the prototype. Year, rating, language and streaming service are ready on the server and hidden on the page. The owner is asked whether to show them.",
+  "why": "Genre, year and rating can be chosen on the page Search, and the genre on Discover. Language and streaming service are ready on the server and hidden on the page. The owner is asked whether to show them.",
   "waits": "owner",
-  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Discover.tsx", "web/src/slices/catalogue/Filters.tsx"],
+  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Discover.tsx", "web/src/slices/catalogue/Search.tsx", "web/src/slices/catalogue/Filters.tsx"],
   "tests": ["ApiTests.Discover_narrows_down"],
-  "cases": [],
-  "browser": []
+  "cases": ["se-browse"],
+  "browser": ["se-browse"]
  },
  {
   "family": "discover",
@@ -43,8 +43,8 @@
   "why": "Every card and every page says where the title stands, from the library and from the requests of everybody.",
   "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/pieces.tsx"],
   "tests": ["ApiTests.Discover_has_its_rows_and_says_where_every_title_stands", "FlowTests.A_film_somebody_asks_for_is_in_the_library_and_they_hear_about_it"],
-  "cases": ["me-ask"],
-  "browser": ["me-ask"]
+  "cases": ["me-ask", "se-get"],
+  "browser": ["me-ask", "se-get"]
  },
  {
   "family": "discover",
@@ -183,11 +183,11 @@
   "row": 1,
   "text": "Match files to titles, and ask you about the unclear ones",
   "state": "works",
-  "why": "Clear names are matched, the others wait with guesses until somebody chooses, and the answer is kept.",
-  "files": ["server/Movo.Catalogue/Scan.cs", "web/src/slices/catalogue/MatchSheet.tsx"],
-  "tests": ["ScanTests.Asks_a_person_when_it_is_not_sure_and_remembers_the_answer"],
-  "cases": ["ti-wrong", "me-unsure"],
-  "browser": ["me-unsure", "ti-wrong"]
+  "why": "Clear names are matched. movo asks about the others one at a time, with the reason and what it knows. One press answers, also for many at once, and Undo puts everything back. A folder of home videos can stay out.",
+  "files": ["server/Movo.Catalogue/Scan.cs", "server/Movo.Catalogue/Asks.cs", "web/src/slices/asks/Questions.tsx", "web/src/slices/asks/Left.tsx"],
+  "tests": ["ScanTests.Asks_a_person_when_it_is_not_sure_and_remembers_the_answer", "AskTests.The_clear_ones_come_first_and_each_says_why_movo_asks", "AskTests.One_press_answers_and_Undo_puts_everything_back", "AskTests.Yes_to_all_the_clear_ones_goes_back_with_one_press_too", "AskTests.A_folder_that_is_left_out_stays_out_with_everything_that_comes_later", "AskTests.Only_the_next_questions_are_sent_and_a_skipped_one_waits_at_the_end_of_the_page", "AskTests.Five_thousand_questions_dont_slow_it_down"],
+  "cases": ["ti-wrong", "me-unsure", "su-many", "su-left"],
+  "browser": ["me-unsure", "su-left", "su-many", "ti-wrong"]
  },
  {
   "family": "library",
@@ -305,9 +305,9 @@
   "row": 0,
   "text": "Add any Torznab or Newznab indexer",
   "state": "works",
-  "why": "Any Torznab or Newznab address with its key.",
-  "files": ["server/Movo.Indexers/Newznab.cs", "web/src/slices/indexers/AddSheet.tsx"],
-  "tests": ["IndexerTests.Tests_first_and_says_what_it_did", "SearchTests.Finds_by_number_and_puts_the_best_first", "FlowTests.A_season_comes_by_usenet"],
+  "why": "Any Torznab or Newznab address with its key. A site that runs UNIT3D is recognized by itself, and was tried with the real program.",
+  "files": ["server/Movo.Indexers/Newznab.cs", "server/Movo.Indexers/Unit3d.cs", "web/src/slices/indexers/AddSheet.tsx"],
+  "tests": ["IndexerTests.Tests_first_and_says_what_it_did", "SearchTests.Finds_by_number_and_puts_the_best_first", "Unit3dTests.An_address_and_a_key_are_enough_whatever_somebody_chose", "FlowTests.A_season_comes_by_usenet"],
   "cases": ["co-add"],
   "browser": ["co-add"]
  },
@@ -361,11 +361,11 @@
   "row": 7,
   "text": "Sites that want a name and password, a key, a cookie or a two-step code",
   "state": "works",
-  "why": "Name and password, key, cookie and a six digit code, each with numbered steps.",
-  "files": ["server/Movo.Indexers/FileSite.cs", "web/src/slices/indexers/SignIn.tsx"],
-  "tests": ["SiteFileTests.Signs_in_searches_and_downloads", "SiteFileTests.Asks_for_the_six_digits_and_says_when_they_are_old", "SiteFileTests.Takes_the_cookie_in_place_of_the_password", "SearchTests.A_key_that_is_refused_is_not_tried_again"],
-  "cases": ["si-login", "si-cookie", "si-code", "co-key"],
-  "browser": ["co-key", "si-code", "si-cookie", "si-login"]
+  "why": "Name and password, key, cookie and a six digit code, each with numbered steps. A site that runs Gazelle, NexusPHP, TBDev or XBTIT needs only its address and the sign-in. NexusPHP was tried with the real program, the other three only with made-up sites.",
+  "files": ["server/Movo.Indexers/FileSite.cs", "server/Movo.Indexers/Programs.cs", "web/src/slices/indexers/SignIn.tsx", "web/src/slices/indexers/AddSheet.tsx"],
+  "tests": ["SiteFileTests.Signs_in_searches_and_downloads", "SiteFileTests.Asks_for_the_six_digits_and_says_when_they_are_old", "SiteFileTests.Takes_the_cookie_in_place_of_the_password", "ProgramTests.Signs_in_with_the_form_of_the_site", "ProgramTests.Proves_the_password_without_sending_it", "ProgramTests.Stops_after_three_refusals", "ProgramTests.Gazelle_asks_for_the_code_on_a_page_of_its_own_and_stays_signed_in", "SearchTests.A_key_that_is_refused_is_not_tried_again"],
+  "cases": ["si-login", "si-cookie", "si-code", "si-account", "co-key"],
+  "browser": ["co-key", "si-account", "si-code", "si-cookie", "si-login"]
  },
  {
   "family": "indexers",
@@ -383,12 +383,24 @@
   "row": 9,
   "text": "A site file that anyone can write and share",
   "state": "part",
-  "why": "A site file can be written with the guide and added. The public list is built and tested with a made-up address, and stays hidden until the owner has a place for it.",
+  "why": "A site file can be written with the guide and added. A public list of movo's own files isn't there: the sites come from the list of the Prowlarr project since 28 December. The owner is asked whether movo still wants a list of its own.",
   "waits": "owner",
   "files": ["server/Movo.Indexers/FileSite.cs", "docs/site-files.md", "web/src/slices/indexers/AddSheet.tsx"],
-  "tests": ["SiteFileTests.Reads_the_example_of_the_guide", "SiteFileTests.Never_talks_to_another_site", "ListTests.Without_an_address_there_is_no_list_and_nothing_is_said_about_one", "ListTests.Reads_the_whole_list_once_a_day"],
+  "tests": ["SiteFileTests.Reads_the_example_of_the_guide", "SiteFileTests.Never_talks_to_another_site", "ListTests.Turned_off_there_is_no_list_and_nothing_is_said_about_one"],
   "cases": ["si-file"],
   "browser": ["si-file"]
+ },
+ {
+  "family": "indexers",
+  "row": 10,
+  "text": "Every site on the public list of the Prowlarr project",
+  "state": "part",
+  "why": "movo gets the list once a day, and has a way to ask 458 of the 468 sites with movies or series. The other 10 say why not. Every way in and every kind of answer was tried with made-up sites. None of the real ones was asked, because that needs somebody with an account there.",
+  "waits": "owner",
+  "files": ["server/Movo.Indexers/SiteList.cs", "server/Movo.Indexers/Recipe.cs", "server/Movo.Indexers/RecipeSite.cs", "web/src/slices/indexers/Browse.tsx", "web/src/slices/indexers/More.tsx"],
+  "tests": ["PublicListTests.Comes_with_the_public_list_and_asks_for_it_once_a_day", "PublicListTests.The_last_list_counts_when_nothing_answers_and_after_a_restart", "PublicListTests.Says_what_each_site_asks_for", "PublicListTests.Each_way_in_and_each_kind_of_answer_works", "PublicListTests.A_file_that_sends_the_password_elsewhere_is_never_used", "PublicListTests.What_was_typed_never_leaves_in_a_link_or_a_redirect"],
+  "cases": ["si-long", "si-more", "si-nolist", "si-list", "si-check"],
+  "browser": ["si-check", "si-list", "si-long", "si-more", "si-nolist"]
  },
  {
   "family": "indexers",
@@ -538,11 +550,11 @@
   "row": 10,
   "text": "Ask you to check what movo isn't sure about",
   "state": "works",
-  "why": "What doesn't fit waits with the question in words, and the answer files it.",
-  "files": ["server/Movo.Downloads/Doubts.cs", "web/src/slices/downloads/Checks.tsx"],
-  "tests": ["CheckTests.Asks_when_a_film_does_not_fit", "CheckTests.Two_films_and_the_right_one_is_suggested", "CheckTests.Asks_about_everything_or_about_nothing_when_the_owner_wants_it"],
-  "cases": ["fi-review", "me-unsure"],
-  "browser": ["fi-review", "me-unsure"]
+  "why": "What doesn't fit waits with the question in words, on the same page as unclear files. One press files it, with the tags and the folder somebody changed, and Undo takes it out again.",
+  "files": ["server/Movo.Downloads/Doubts.cs", "server/Movo.Downloads/Desk.cs", "web/src/slices/asks/Questions.tsx"],
+  "tests": ["CheckTests.Asks_when_a_film_does_not_fit", "CheckTests.Two_films_and_the_right_one_is_suggested", "CheckTests.Asks_about_everything_or_about_nothing_when_the_owner_wants_it", "UndoTests.Another_title_in_the_same_press_goes_back_with_it", "UndoTests.The_other_film_and_the_other_folder_go_back_too", "UndoTests.Looking_at_one_after_the_other_files_moves_and_removes_nothing"],
+  "cases": ["fi-review", "fi-hand", "me-unsure"],
+  "browser": ["fi-hand", "fi-review", "me-unsure"]
  },
  {
   "family": "import",
@@ -551,9 +563,9 @@
   "state": "works",
   "why": "Another title or other tags can be chosen for what was filed, and the files move there.",
   "files": ["server/Movo.Downloads/Desk.cs", "web/src/slices/downloads/FixSheet.tsx"],
-  "tests": ["CheckTests.A_corrected_tag_counts_for_this_title_from_then_on", "CheckTests.A_file_that_two_paths_lead_to_is_never_deleted", "CheckTests.A_power_cut_while_the_old_name_is_set_aside_leaves_one_file"],
-  "cases": ["fi-wrong"],
-  "browser": ["fi-wrong"]
+  "tests": ["CheckTests.A_corrected_tag_counts_for_this_title_from_then_on", "CheckTests.A_file_that_two_paths_lead_to_is_never_deleted", "CheckTests.A_power_cut_while_the_old_name_is_set_aside_leaves_one_file", "AskTests.A_wrong_title_is_corrected_later_and_that_goes_back_too"],
+  "cases": ["fi-wrong", "su-later"],
+  "browser": ["fi-wrong", "su-later"]
  },
  {
   "family": "playing",

@@ -35,12 +35,22 @@ public static partial class Names
 
     [GeneratedRegex(@"^(?:extras?|featurettes?|behind the scenes|deleted scenes|interviews?|scenes|shorts|trailers?|samples?|subs?|subtitles|bonus|other|proof|screens|screenshots|feliratok?|extrák)$", Any)] private static partial Regex ExtraFolder();
     [GeneratedRegex(@"(?:-(?:trailer|sample|behindthescenes|deleted|featurette|interview|scene|short|other)|(?:^|[ ._-])(?:sample|trailer))$|^sample[ ._-]", Any)] private static partial Regex ExtraFile();
+    // The.Quiet.Harbor.2021.Trailer.1080p. Before the year such a word can belong to the title: Trailer Park Boys
+    [GeneratedRegex(@"(?<!\d)(?:19|20)\d\d(?!\d).*[ ._-](?:sample|trailer|teaser|featurette)(?=[ ._-]|$)", Any)] private static partial Regex ExtraAfterYear();
 
     /// <summary>Folders in a title's own folder that hold no film or episode. A title may itself be called Extras, so its own folder doesn't count.</summary>
     public static bool IsExtraFolder(string name) => ExtraFolder().IsMatch(name);
 
     /// <summary>A sample is small. A film can have the word in its name.</summary>
-    public static bool IsExtra(string stem, long size) => size < 400_000_000 && ExtraFile().IsMatch(stem);
+    public static bool IsExtra(string stem, long size) => size < 400_000_000 && (ExtraFile().IsMatch(stem) || ExtraAfterYear().IsMatch(stem));
+
+    /// <summary>
+    /// Folders that tools make for themselves and fill with thousands of small files. movo doesn't go in. Only names nobody gives a film are here:
+    /// "build", "target" or "vendor" can be a title, so what lies in those is judged file by file.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ToolFolders = ["node_modules", "bower_components", "site-packages", "__pycache__"];
+
+    public static bool IsToolFolder(string name) => ToolFolders.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The number TMDB, IMDb or TheTVDB gives a title, when somebody wrote it into a name: "Dune (2021) {tmdb-438631}".</summary>
     public static (string At, string Number)? Number(string path) => Numbered().Match(path) is { Success: true } m ? (m.Groups["at"].Value.ToLowerInvariant(), m.Groups["id"].Value.ToLowerInvariant()) : null;

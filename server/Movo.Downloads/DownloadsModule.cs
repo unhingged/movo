@@ -16,6 +16,7 @@ public sealed class DownloadsModule : IModule
         services.TryAddSingleton<AppDoor>();
         services.TryAddSingleton<DiskNames>();
         services.AddSingleton<IDisks>(s => s.GetRequiredService<DiskNames>());
+        services.TryAddSingleton<ILengths, Lengths>();
         services.TryAddSingleton<Between>();
         services.AddHttpContextAccessor();
         services.AddSingleton<Apps>().AddSingleton<Turns>().AddSingleton<PlayerState>().AddSingleton<FileLoopNudge>();
@@ -151,10 +152,10 @@ public sealed class DownloadsModule : IModule
         });
 
         var checks = api.MapGroup("/checks").RunsMovo();
-        checks.MapGet("/", (Screens s, CancellationToken cancel) => s.Checks(cancel));
+        checks.MapGet("/", (int? take, string? first, string[]? without, Screens s, CancellationToken cancel) => s.Checks(cancel, take, first, [.. (without ?? []).Where(i => i.Length <= 40).TakeLast(400)]));
         checks.MapGet("/count", async (Db db, CancellationToken cancel) => new CheckCount(await db.Set<Job>().CountAsync(j => j.Stage == Stage.Checking, cancel)));
         checks.MapPatch("/{id}", (string id, CheckChange change, Desk d, CancellationToken cancel) => d.Change(id, change, cancel));
-        checks.MapPost("/{id}/yes", async (string id, CheckAnswer answer, Desk d, Caller by, CancellationToken cancel) => { await d.Yes(id, answer.Always, by, cancel, undo: true); return await d.Settle([id], cancel); });
+        checks.MapPost("/{id}/yes", async (string id, CheckAnswer answer, Desk d, Caller by, CancellationToken cancel) => { await d.Yes(id, answer.Always, by, cancel, undo: true, answer.Change); return await d.Settle([id], cancel); });
         checks.MapPost("/{id}/no", (string id, Desk d, CancellationToken cancel) => d.No(id, cancel));
         checks.MapPost("/{id}/leave", async (string id, Desk d, CancellationToken cancel) => { await d.Leave(id, cancel); return await d.Settle([id], cancel); });
 

@@ -15,7 +15,7 @@ using static Movo.Tests.World;
 
 namespace Movo.Tests;
 
-/// <summary>A public list of sites, which doesn't exist yet. Here it is made up, with the sites of the prototype.</summary>
+/// <summary>A list of sites in movo's own form, made up with the sites of the prototype. The public one is in <see cref="PublicListTests"/>.</summary>
 public class ListTests
 {
     static async Task<World> Made() { var w = await Start(made: true); await Refresh(w); return w; }
@@ -68,12 +68,12 @@ public class ListTests
     }
 
     [Fact]
-    public async Task Without_an_address_there_is_no_list_and_nothing_is_said_about_one()
+    public async Task Turned_off_there_is_no_list_and_nothing_is_said_about_one()
     {
         await using var w = await Start();
         var all = await Sites(w);
         Assert.Null(all.List);
-        Assert.Equal(["ncore", "archive"], all.Sites.Select(s => s.Id));
+        Assert.Equal(["ncore", "archive", .. BuiltIn.All.Select(b => b.View.Id)], all.Sites.Select(s => s.Id));
         await w.Round();
         Assert.Empty(w.Asked);
         Assert.Equal("missing", (await w.Nora.Send("POST", "/api/sites/refresh").Problem()).Code);
@@ -265,13 +265,16 @@ public class ListTests
     public async Task A_visit_of_your_own_opens_a_site_that_tests_browsers()
     {
         await using var w = await Made();
-        Assert.Equal("cookie", (await w.Nora.Send("POST", "/api/indexers", Draft("marmalade")).Problem()).Field);
+        // Many let movo in all the same, so it just tries
+        var shut = (await w.Try(Draft("marmalade"))).Problem!;
+        Assert.Equal(("cookie", "Marmalade Index wants to see a real browser", "It turned movo away. Show it your own visit, or let a helper program open it.", null), (shut.Code, shut.Title, shut.Text, shut.Field));
+        Assert.Equal((FixKind.Cookie, "Use your own visit"), (shut.Fix!.Kind, shut.Fix.Label));
         var no = await w.Try(Draft("marmalade", cookie: "visit=refused", agent: "Mozilla/5.0 (this one)"));
         Assert.Equal(("Marmalade Index turned movo away", null), (no.Problem!.Title, no.Problem.Field));
         var i = await w.Add(Draft("marmalade", cookie: "visit=abc", agent: "Mozilla/5.0 (this one)"));
         Assert.True(i.ByCookie);
         // A visit only counts from the browser it began in, so movo says it is that one. Only there
-        Assert.All(w.Sites.Seen("marmalade.example"), v => Assert.Equal("Mozilla/5.0 (this one)", v.Agent));
+        Assert.All(w.Sites.Seen("marmalade.example").Where(v => v.Cookie is not null), v => Assert.Equal("Mozilla/5.0 (this one)", v.Agent));
         var other = await w.Add(Draft("openframe"));
         Assert.DoesNotContain(w.Sites.Seen("openframe.example"), v => v.Agent?.Contains("this one") == true);
         Assert.NotEqual(i.Id, other.Id);

@@ -165,6 +165,9 @@ public sealed record Back(DateTimeOffset Until, Stage Stage, TitleInfo? Instead,
     public TagRules? Rules { get; init; }
     public DateTimeOffset? EndedAt { get; init; }
 
+    /// <summary>What movo read in the files, when the press said that they are another title.</summary>
+    public IReadOnlyList<Inside>? Files { get; init; }
+
     /// <summary>The library has it already.</summary>
     public bool Shown { get; init; }
 

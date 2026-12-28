@@ -23,6 +23,8 @@ export default async (t) => {
   const moves = async (name, run) => { await t.page.evaluate(RECORD); await run(); await t.page.waitForTimeout(700); t.looks[name] = [...new Set(await t.page.evaluate(() => window.moved))].filter((m) => !t.safari || m !== TILT).sort(); };
   await t.go('discover');
   await t.see('Popular this week');
+  // Chosen by hand, so the featured titles don't move on by themselves in between
+  await t.press('Show Shōgun');
   await t.page.evaluate(RECORD);
   const poster = t.page.locator(`${t.scope} .card .poster`).first();
   await poster.hover();

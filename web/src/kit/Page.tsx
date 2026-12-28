@@ -50,17 +50,25 @@ export function Page({ title, tools, art, wide, light, back, children }: PagePro
   const [lit, much] = Array.isArray(light) ? light : [light];
   useLight(lit, much);
 
-  // Going back returns to the same place on the page, going on starts at the top
+  // Going back returns to the same place on the page, going on starts at the top. What a page writes into its own address on the way moves nothing
+  const now = useRef(at.key), drawn = useRef(false);
+  now.current = at.key;
   useLayoutEffect(() => {
-    const e = main.current!, key = at.key, was = places.get(key), keep = () => places.set(key, { top: e.scrollTop, rows: rows(e).map((x) => x.scrollLeft) });
-    if (how === 'POP' && was) { e.scrollTop = was.top; rows(e).forEach((x, i) => { x.scrollLeft = was.rows[i] ?? 0; }); }
+    const e = main.current!, keep = () => places.set(now.current, { top: e.scrollTop, rows: rows(e).map((x) => x.scrollLeft) });
     // Scrolling in a row inside only gets here on the way down
     e.addEventListener('scroll', keep, { passive: true, capture: true });
-    // A screen reader follows to the new page, unless the page has put the cursor somewhere itself
-    if (at.key !== 'default' && !e.contains(document.activeElement)) e.focus({ preventScroll: true });
     return () => e.removeEventListener('scroll', keep, { capture: true });
     // The app draws a new Page for every path
   }, []);
+  useLayoutEffect(() => {
+    const e = main.current!, was = places.get(at.key);
+    if (drawn.current && how === 'REPLACE') { places.set(at.key, { top: e.scrollTop, rows: rows(e).map((x) => x.scrollLeft) }); return; }
+    drawn.current = true;
+    if (how === 'PUSH') e.scrollTop = 0;
+    if (how === 'POP' && was) { e.scrollTop = was.top; rows(e).forEach((x, i) => { x.scrollLeft = was.rows[i] ?? 0; }); }
+    // A screen reader follows to the new page, unless the page has put the cursor somewhere itself
+    if (at.key !== 'default' && !e.contains(document.activeElement)) e.focus({ preventScroll: true });
+  }, [at.key]);
 
   return (
     <main ref={main} data-scroll tabIndex={-1} aria-label={title}>

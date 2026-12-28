@@ -46,6 +46,7 @@ public sealed class RightsTests
         Signed GET /discover/filters
         Signed GET /discover/find
         Signed GET /discover/search
+        Signed GET /discover/known
         Signed GET /discover/people/{}
         Signed GET /titles/{}
         Signed GET /titles/{}/seasons/{}
@@ -53,6 +54,7 @@ public sealed class RightsTests
         Signed GET /titles/{}/play
         Signed GET /art/{}/poster
         Signed GET /art/{}/backdrop
+        Signed GET /art/{}/lettering
         Signed GET /art/{}/{}/{}
         Signed GET /library
         Signed GET /quality
@@ -128,6 +130,14 @@ public sealed class RightsTests
         Runs   GET /library/unsure
         Runs   PUT /library/unsure/{}
         Runs   DELETE /library/unsure/{}
+        Runs   GET /library/asks
+        Runs   GET /library/asks/clear
+        Runs   GET /library/asks/of/{}
+        Runs   POST /library/asks/answers
+        Runs   POST /library/asks/leave
+        Runs   POST /library/asks/undo/{}
+        Runs   GET /library/left
+        Runs   DELETE /library/left/{}
         Runs   GET /library/folders
         Runs   POST /library/folders
         Runs   PUT /library/folders/{}
@@ -137,6 +147,7 @@ public sealed class RightsTests
         Runs   POST /folders
         Runs   GET /sites
         Runs   GET /sites/how
+        Runs   POST /sites/look
         Runs   POST /sites/read
         Runs   POST /sites/refresh
         Runs   GET /indexers

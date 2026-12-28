@@ -35,10 +35,6 @@
     "control: 4K with HDR, from a streaming service: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found",
     "control: Full HD, from disc: the prototype's list suddenly has the good releases again after the small copy is taken, an oversight there. movo keeps showing the seven it found"
   ],
-  "fi-review/none": [
-    "control: Dune: the newest comes first. In the prototype no time passes between two presses, so all three are from the same moment and stay in the order they were asked for",
-    "control: Shōgun: the newest comes first. In the prototype no time passes between two presses, so all three are from the same moment and stay in the order they were asked for"
-  ],
   "first-setup/folders": [
     "text: /media/Movies: the prototype already shows a folder under Library. Here nobody has added one yet, so there is no path to show"
   ],

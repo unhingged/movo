@@ -8,7 +8,7 @@ public static partial class Contents
 {
     const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    static readonly HashSet<string> Video = Set("mkv mp4 m4v avi ts m2ts mov wmv mpg mpeg webm flv ogm ogv vob");
+    static readonly HashSet<string> Video = Set("mkv mp4 m4v avi ts mts m2ts mov wmv mpg mpeg webm flv ogm ogv vob");
     static readonly HashSet<string> Subtitles = Set("srt ass ssa sub idx vtt sup");
     static readonly HashSet<string> Programs = Set("exe msi bat cmd com scr lnk vbs vbe js jse wsf ps1 hta jar apk dmg pkg app deb rpm run sh reg cpl dll");
     static readonly HashSet<string> Archives = Set("rar zip 7z tar gz bz2 xz iso img nrg mdf ace cab 001");
@@ -51,7 +51,7 @@ public static partial class Contents
         {
             if (Within(root, file.Path) is not { } full || !File.Exists(full)) continue;
             var (stem, folders) = (Path.GetFileNameWithoutExtension(file.Path), file.Path.Split('/', '\\')[..^1]);
-            var kind = KindOf(full, file.Path);
+            var kind = KindOf(full, file);
             if (kind is InsideKind.Video && (Sample().IsMatch(stem) || folders.Any(f => Sample().IsMatch(f)))) kind = InsideKind.Junk;
             else if (kind is InsideKind.Video && (folders.Any(ExtraFolder().IsMatch) || ExtraName().IsMatch(stem) && !Names.Fits(read(stem).Title ?? stem, title))) kind = InsideKind.Extra;
 
@@ -85,33 +85,46 @@ public static partial class Contents
     }
 
     /// <summary>By its path inside a title's folder: a trailer, or the making of it.</summary>
-    public static bool IsExtra(string inside) => inside.Split('/', '\\')[..^1].Any(ExtraFolder().IsMatch) || Path.GetFileNameWithoutExtension(inside) is var stem && MayBeFilm(inside) && (stem.EndsWith("-trailer", StringComparison.OrdinalIgnoreCase) || stem.EndsWith("-featurette", StringComparison.OrdinalIgnoreCase));
+    public static bool IsExtra(string root, string inside) => inside.Split('/', '\\')[..^1].Any(ExtraFolder().IsMatch) || Path.GetFileNameWithoutExtension(inside) is var stem && (stem.EndsWith("-trailer", StringComparison.OrdinalIgnoreCase) || stem.EndsWith("-featurette", StringComparison.OrdinalIgnoreCase)) && MayBeFilm(Path.Combine(root, inside));
 
     public static bool IsSeason(string folder) => SeasonFolder().Match(folder) is { Success: true, Index: 0 } || folder.Equals("Specials", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>By its name alone: a video that isn't a sample.</summary>
-    public static bool MayBeFilm(string path) => Video.Contains(Path.GetExtension(path).TrimStart('.')) && !Sample().IsMatch(Path.GetFileNameWithoutExtension(path));
+    /// <summary>A video that isn't a sample. The name says so, and what is in the file when its ending says too little.</summary>
+    public static bool MayBeFilm(string full) => Video.Contains(Path.GetExtension(full).TrimStart('.')) && !Sample().IsMatch(Path.GetFileNameWithoutExtension(full)) && MayHold(full, full);
 
-    static InsideKind KindOf(string full, string path)
+    /// <summary>
+    /// False only when it is sure that no video is in it. A file movo can't read, or one that still has holes, may hold one: what isn't a video can be deleted with its download.
+    /// </summary>
+    /// <param name="whole">Nothing more comes, so an empty file stays empty.</param>
+    static bool MayHold(string full, string name, bool whole = false)
     {
+        if (!Head.IsUnclear(name)) return true;
+        try { return new FileInfo(full).Length is > 0 and var size ? Head.IsVideo(full, name, size, holes: true) is not false : !whole; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    static InsideKind KindOf(string full, AppFile file)
+    {
+        var path = file.Path;
         var end = Path.GetExtension(path).TrimStart('.');
         if (Disc().IsMatch(path)) return InsideKind.Archive;
         if (Programs.Contains(end)) return InsideKind.Program;
-        if (Archives.Contains(end) || Volume().IsMatch(end)) return InsideKind.Archive;
+        if (Archives.Contains(end) || Volume().IsMatch(end)) return MayHold(full, path, file.Size == 0) ? InsideKind.Archive : InsideKind.Junk;
         if (Subtitles.Contains(end)) return InsideKind.Subtitles;
         if (!Video.Contains(end)) return InsideKind.Junk;
 
         var start = new byte[8];
         try
         {
-            using var file = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            RandomAccess.Read(file, start, 0);
+            using var open = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            RandomAccess.Read(open, start, 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return InsideKind.Video; }
 
         ReadOnlySpan<byte> s = start;
         return s.StartsWith("MZ"u8) || s.StartsWith("\u007fELF"u8) || s.StartsWith("#!"u8) || s.StartsWith((ReadOnlySpan<byte>)[0xCF, 0xFA, 0xED, 0xFE]) || s.StartsWith((ReadOnlySpan<byte>)[0xCA, 0xFE, 0xBA, 0xBE]) ? InsideKind.Program
-            : s.StartsWith("Rar!"u8) || s.StartsWith("PK\u0003\u0004"u8) || s.StartsWith((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF]) ? InsideKind.Archive : InsideKind.Video;
+            : s.StartsWith("Rar!"u8) || s.StartsWith("PK\u0003\u0004"u8) || s.StartsWith((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF]) ? InsideKind.Archive
+            : MayHold(full, path, file.Size == 0) ? InsideKind.Video : InsideKind.Junk;
     }
 
     /// <summary>The episodes in one file. Its own name first, then the season of its folder, then the season of the release.</summary>

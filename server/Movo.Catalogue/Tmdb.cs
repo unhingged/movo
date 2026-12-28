@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -30,6 +31,10 @@ public sealed class Known
     public string? Poster { get; set; }
     public string? Backdrop { get; set; }
     public DateTimeOffset At { get; set; }
+
+    /// <summary>What else it is called, and how many people gave it a rating, as far as this answer says. The search keeps them in memory.</summary>
+    [NotMapped] public IReadOnlyList<string> Names { get; init; } = [];
+    [NotMapped] public int Votes { get; init; }
 }
 
 /// <summary>OldSince is set when TMDB couldn't be asked and this is what movo still had.</summary>
@@ -56,6 +61,8 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     /// <summary>Whether TMDB was asked since movo started. Until then State is only a hope.</summary>
     public bool Heard { get; private set; }
     public DateTimeOffset? AwaySince { get; private set; }
+    /// <summary>Hears about every title in a new answer.</summary>
+    public event Action<IReadOnlyCollection<Known>>? Learned;
     public bool Fixed => config["Outside:TmdbKey"] is { Length: > 0 };
 
     public void Dispose() => pace.Dispose();
@@ -190,7 +197,8 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     async Task Keep<T>(string path, T value, IEnumerable<Known> about, CancellationToken cancel)
     {
         var now = clock.GetUtcNow();
-        var titles = about.DistinctBy(k => k.Id).ToDictionary(k => k.Id);
+        var learned = about.DistinctBy(k => k.Id).ToList();
+        var titles = learned.ToDictionary(k => k.Id);
         await writing.WaitAsync(cancel);
         try
         {
@@ -207,6 +215,8 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
             await db.SaveChangesAsync(cancel);
         }
         finally { writing.Release(); }
+
+        Learned?.Invoke(learned);
     }
 
     /// <summary>Nothing from TMDB stays longer than it allows.</summary>
@@ -221,6 +231,22 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
             await db.Set<Known>().Where(a => a.At < limit).ExecuteDeleteAsync(cancel);
         }
         finally { writing.Release(); }
+    }
+
+    /// <summary>What movo looked up for names that turned out to be no films. A search is only good for a day anyway. A few at a time, so nobody has to wait.</summary>
+    public async Task ForgetSearches(CancellationToken cancel)
+    {
+        for (var gone = 1; gone > 0;)
+        {
+            await writing.WaitAsync(cancel);
+            try
+            {
+                await using var db = await dbs.CreateDbContextAsync(cancel);
+                gone = await db.Set<Answer>().Where(a => a.Key.CompareTo("search/") > 0 && a.Key.CompareTo("search0") < 0).OrderBy(a => a.Key).Take(200).ExecuteDeleteAsync(cancel);
+            }
+            finally { writing.Release(); }
+            await Task.Delay(gone > 0 ? 10 : 0, cancel);
+        }
     }
 
     // ---------- What movo asks ----------
@@ -245,7 +271,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public static string AboutPath(string titleId)
     {
         var (kind, id) = Read(titleId);
-        return $"{Kind(kind)}/{id}?{English}&append_to_response={(kind is TitleKind.Movie ? "credits" : "aggregate_credits")},videos,external_ids,alternative_titles,translations";
+        return $"{Kind(kind)}/{id}?{English}&append_to_response={(kind is TitleKind.Movie ? "credits" : "aggregate_credits")},videos,external_ids,alternative_titles,translations,images&include_image_language={string.Join(',', Pages.Languages.Keys)},null";
     }
 
     TimeSpan Fresh(Full f) => f.Running || f.Day(f.ReleaseDate ?? f.FirstAirDate) is not { } day || day > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime.AddDays(-60)) ? Day : 14 * Day;
@@ -253,13 +279,12 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public Task<Told<SeasonAnswer>?> Season(string titleId, int season, CancellationToken cancel) =>
         Get<SeasonAnswer>($"tv/{Read(titleId).Id}/season/{season}?{English}", _ => Day * 2, null, null, cancel);
 
-    public async Task<Told<List<Item>>> Search(TitleKind? kind, string words, int? year, int page, CancellationToken cancel) => List(await Get<PageAnswer>(
-        $"search/{(kind is { } k ? Kind(k) : "multi")}?{English}&include_adult=false&page={page}&query={Uri.EscapeDataString(words)}{(year is { } y ? kind is TitleKind.Series ? $"&first_air_date_year={y}" : $"&year={y}" : "")}",
-        _ => Day, p => p.Titles(kind), null, cancel));
+    public async Task<Told<List<Item>>> Search(TitleKind? kind, string words, int? year, int page, CancellationToken cancel) => List(await Look(kind is { } k ? Kind(k) : "multi", words, year, page, cancel));
 
-    /// <summary>The same as Search with no kind, with people and how many pages there are.</summary>
-    public async Task<Told<PageAnswer>> Everything(string words, int page, CancellationToken cancel) =>
-        await Get<PageAnswer>($"search/multi?{English}&include_adult=false&page={page}&query={Uri.EscapeDataString(words)}", _ => Day, p => p.Titles(null), null, cancel) ?? new(new(), null);
+    /// <summary>Where is "movie", "tv", "person", or "multi" for all of them.</summary>
+    public async Task<Told<PageAnswer>> Look(string where, string words, int? year, int page, CancellationToken cancel) => await Get<PageAnswer>(
+        $"search/{where}?{English}&include_adult=false&page={page}&query={Uri.EscapeDataString(words)}{(year is { } y ? where == "tv" ? $"&first_air_date_year={y}" : $"&year={y}" : "")}",
+        _ => Day, p => p.Titles(where switch { "movie" => TitleKind.Movie, "tv" => TitleKind.Series, _ => null }), null, cancel) ?? new(new(), null);
 
     public async Task<Told<PageAnswer>> Discover(TitleKind kind, string filters, CancellationToken cancel) =>
         await Get<PageAnswer>($"discover/{Kind(kind)}?{English}&include_adult=false{filters}", _ => Day, p => p.Titles(kind), null, cancel) ?? new(new(), null);
@@ -316,7 +341,8 @@ public sealed record Item(int Id)
 
     /// <summary>Null for a person, and for what movo doesn't show.</summary>
     public Known? Known(TitleKind? asked) => (asked ?? Kind) is { } kind && Id > 0 && Shown.Length > 0 && !Adult
-        ? new() { Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount), Genres = Genres.Names(GenreIds ?? []), Poster = PosterPath, Backdrop = BackdropPath } : null;
+        ? new() { Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount), Genres = Genres.Names(GenreIds ?? []), Poster = PosterPath, Backdrop = BackdropPath,
+            Names = (OriginalTitle ?? OriginalName) is { Length: > 0 } o && o != Shown ? [o] : [], Votes = VoteCount ?? 0 } : null;
 }
 
 public sealed record PageAnswer
@@ -350,6 +376,12 @@ public sealed record Videos(List<Video>? Results);
 public sealed record Elsewhere(string? ImdbId, int? TvdbId);
 public sealed record OtherName(string? Title);
 public sealed record OtherNames(List<OtherName>? Titles, List<OtherName>? Results);
+public sealed record Lettering(string? FilePath, [property: JsonPropertyName("iso_639_1")] string? Language, int Width, double VoteAverage, int VoteCount);
+public sealed record Letterings(List<Lettering>? Logos)
+{
+    /// <summary>One for each language. A PNG is shown as it is, a drawing has to be turned into one first.</summary>
+    public Letterings Trim() => new([.. (Logos ?? []).Where(l => l.FilePath is not null).GroupBy(l => l.Language).Select(g => g.OrderByDescending(l => l.FilePath!.EndsWith(".png", StringComparison.Ordinal)).ThenByDescending(l => l.VoteAverage).ThenByDescending(l => l.VoteCount).First())]);
+}
 public sealed record Translated(string? Title, string? Name);
 public sealed record Translation(Translated? Data);
 public sealed record Translations([property: JsonPropertyName("translations")] List<Translation>? All);
@@ -386,6 +418,7 @@ public sealed record Full(int Id)
     public Elsewhere? ExternalIds { get; init; }
     public OtherNames? AlternativeTitles { get; init; }
     public Translations? Translations { get; init; }
+    public Letterings? Images { get; init; }
 
     public string Shown => Title ?? Name ?? "";
     public string Original => OriginalTitle ?? OriginalName ?? Shown;
@@ -396,10 +429,13 @@ public sealed record Full(int Id)
     /// <summary>What it is called elsewhere. A file can have any of these names.</summary>
     public IReadOnlyList<string> Others => [.. (AlternativeTitles?.Titles ?? AlternativeTitles?.Results ?? []).Select(t => t.Title).Concat((Translations?.All ?? []).Select(t => t.Data?.Title ?? t.Data?.Name)).OfType<string>().Where(n => n.Length > 0 && n != Shown && n != Original).Distinct()];
 
+    /// <summary>Its name in its own lettering: in this language, or in English, or in the title's own, or in none.</summary>
+    public Lettering? Lettering(string language) => new[] { language, "en", OriginalLanguage, null }.Select(l => Images?.Logos?.FirstOrDefault(x => x.Language == l)).FirstOrDefault(x => x is not null);
+
     public Known Known(TitleKind kind) => new()
     {
         Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Released?.Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount),
-        Genres = Catalogue.Genres.Names((Genres ?? []).Select(g => g.Id)), Poster = PosterPath, Backdrop = BackdropPath,
+        Genres = Catalogue.Genres.Names((Genres ?? []).Select(g => g.Id)), Poster = PosterPath, Backdrop = BackdropPath, Names = [.. new[] { Original }.Concat(Others).Where(n => n != Shown)], Votes = VoteCount ?? 0,
     };
 
     /// <summary>A famous film has hundreds of names in its credits. movo shows a few.</summary>
@@ -407,7 +443,7 @@ public sealed record Full(int Id)
     {
         Credits = Few(Credits), AggregateCredits = Few(AggregateCredits),
         Videos = new((Videos?.Results ?? []).Where(v => v is { Site: "YouTube", Type: "Trailer" }).Take(3).ToList()),
-        AlternativeTitles = new([.. Others.Take(60).Select(n => new OtherName(n))], null), Translations = null,
+        AlternativeTitles = new([.. Others.Take(60).Select(n => new OtherName(n))], null), Translations = null, Images = Images?.Trim(),
     };
 
     static Credits? Few(Credits? c) => c is null ? null : new((c.Cast ?? []).OrderBy(p => p.Order ?? 999).Take(12).ToList(), (c.Crew ?? []).Where(p => p.Job == "Director").Take(6).ToList());

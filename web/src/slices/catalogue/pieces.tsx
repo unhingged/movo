@@ -1,8 +1,8 @@
-import { useRef, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { ApiProblem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { Standing, TitleCard, TitleKind } from '../../api/types';
-import { Button, Empty, Go, Icon, list, Load, many, Poster, say, Tag, type Said } from '../../kit';
+import { Button, Empty, Go, Icon, list, Load, many, Poster, say, type Said } from '../../kit';
 import { calm } from '../../theme';
 
 // ---------- Words ----------
@@ -41,19 +41,21 @@ export function where(s: Standing): Said {
 
 // ---------- Cards ----------
 
-export function Card({ of: t, sub }: { of: TitleCard; sub?: string }) {
+/** Sub stands in place of where the title is, or above it with `both`. Hit makes it a result the arrow keys go to. */
+export function Card({ of: t, sub, both, hit, onClick }: { of: TitleCard; sub?: string; both?: boolean; hit?: string; onClick?: () => void }) {
   const w = where(t.standing);
   return (
-    <Go className="card" to={`/title/${t.id}`} state={{ name: t.name, none: !t.hasPoster }}>
+    <Go className={hit ? 'card se-hit' : 'card'} data-hit={hit} to={`/title/${t.id}`} state={{ name: t.name, none: !t.hasPoster }} onClick={onClick}>
       <Poster id={t.id} title={t.name} quiet none={!t.hasPoster} />
       <b>{t.name}</b>
-      {sub === undefined ? <small className={`me-st ${w.tone}`}><Icon name={w.icon} /><span>{w.text}</span></small> : <small>{sub}</small>}
+      {sub !== undefined && <small>{sub}</small>}
+      {(sub === undefined || (both && t.standing.kind !== 'none')) && <small className={`me-st ${w.tone}`}><Icon name={w.icon} /><span>{w.text}</span></small>}
     </Go>
   );
 }
 
 /** A row of posters that slides. Past its end it starts again, so an arrow always does something. */
-export function Shelf({ k, head, all, titles }: { k: string; head: string; all?: string; titles: TitleCard[] }) {
+export function Shelf({ k, head, all, titles, hit }: { k: string; head: string; all?: string; titles: TitleCard[]; hit?: (id: string) => void }) {
   const shelf = useRef<HTMLDivElement>(null);
   const slide = (way: 1 | -1) => {
     const s = shelf.current!, end = s.scrollWidth - s.clientWidth, x = s.scrollLeft;
@@ -67,12 +69,10 @@ export function Shelf({ k, head, all, titles }: { k: string; head: string; all?:
         {all && <Button plain to={all}>Show all</Button>}
         <span className="me-arrows"><Button round icon="back" label={`${head}, back`} onClick={() => slide(-1)} /><Button round icon="next" label={`${head}, more`} onClick={() => slide(1)} /></span>
       </header>
-      <div className="me-shelf" data-shelf={k} ref={shelf}>{titles.map((t) => <Card key={t.id} of={t} />)}</div>
+      <div className="me-shelf" data-shelf={k} ref={shelf}>{titles.map((t) => <Card key={t.id} of={t} hit={hit && t.id} onClick={hit && (() => hit(t.id))} />)}</div>
     </section>
   );
 }
-
-export const StandingTag = ({ of }: { of: Standing }) => { const w = where(of); return of.kind === 'none' ? <span className="me-none">Not here yet</span> : <Tag tone={w.tone} icon={w.icon}>{w.text}</Tag>; };
 
 /** The poster in the room. What it throws on the wall behind it is the poster itself, out of focus. */
 export const Stand = ({ id, title, none, land }: { id: string; title: string; none?: boolean; land?: boolean }) => (
@@ -93,13 +93,14 @@ export const Pick = ({ label, value, items, onChange }: { label: string; value: 
   </span>
 );
 
-export function Find({ value, onChange, onEnter, onPress, input: given, autoFocus }: { value: string; onChange: (v: string) => void; onEnter?: () => void; onPress?: () => void; input?: RefObject<HTMLInputElement | null>; autoFocus?: boolean }) {
-  const own = useRef<HTMLInputElement>(null), input = given ?? own;
+/** Finds something on this page. The page Search has its own large field. */
+export function Find({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const input = useRef<HTMLInputElement>(null), clear = () => { onChange(''); input.current?.focus(); };
   return (
-    <span className="me-find" onClick={onPress}>
+    <span className="me-find">
       <Icon name="search" />
-      <input ref={input} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); if (e.key === 'Escape' && value) onChange(''); }} placeholder="Movies, series, people" aria-label="Search movies, series and people" autoComplete="off" spellCheck={false} enterKeyHint="search" autoFocus={autoFocus} />
-      {value && <button type="button" aria-label="Clear the search" onClick={(e) => { e.stopPropagation(); onChange(''); input.current?.focus(); }}><Icon name="close" /></button>}
+      <input ref={input} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.preventDefault(); clear(); } }} placeholder={label} aria-label={label} autoComplete="off" spellCheck={false} enterKeyHint="search" />
+      {value && <button type="button" aria-label="Clear the search" onClick={clear}><Icon name="close" /></button>}
     </span>
   );
 }

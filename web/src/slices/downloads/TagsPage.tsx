@@ -4,7 +4,7 @@ import { api } from '../../api/client';
 import type { RuleView, Settled, StraysView, TagsView, TitleKind } from '../../api/types';
 import { Button, Code, Group, Icon, Load, many, Note, Page, Row, Sheet, Slot, Toggle } from '../../kit';
 import { answered, at, parts, said, useSaid, useTags, useTagsChange } from './api';
-import { Asking } from './Checks';
+import { Asking } from '../asks/Asking';
 import { Small } from './pieces';
 import { RuleSheet } from './RuleSheet';
 

@@ -3,7 +3,7 @@
 (function () {
   const open = window.MovoOpen || { waiting: [], todo: [] };
   // The planning boards aren't part of the repository. Without them only the prototype is left
-  const BOARDS = !window.MovoOpen ? [['Try it', 'try.html']] : [['Overview', 'index.html'], ['Try it', 'try.html'], ['Features', 'features.html'], ['Indexers', 'indexers.html'], ['Competition', 'competition.html'], ['Stack', 'stack.html'], ['Platforms', 'platforms.html'], ['Waiting for you', 'waiting.html', open.waiting.length], ['To do', 'todo.html', open.todo.length]];
+  const BOARDS = !window.MovoOpen ? [['Try it', 'try.html']] : [['Overview', 'index.html'], ['Try it', 'try.html'], ['Phone', 'phone.html'], ['Features', 'features.html'], ['Indexers', 'indexers.html'], ['Subtitles', 'subtitles.html'], ['Competition', 'competition.html'], ['Stack', 'stack.html'], ['Platforms', 'platforms.html'], ['Waiting for you', 'waiting.html', open.waiting.length], ['To do', 'todo.html', open.todo.length]];
   const q = new URLSearchParams(location.search).get('theme'), sys = matchMedia('(prefers-color-scheme: dark)');
   let set = null; try { set = localStorage.getItem('movo-theme'); } catch (e) { /* private window */ }
   let forced = q;

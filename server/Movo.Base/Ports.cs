@@ -318,3 +318,9 @@ public interface IDisks
 
 /// <summary>Kind is "SSD", "hard disk" or "network disk". Null where the system doesn't say.</summary>
 public sealed record NamedDisk(string Path, string? Name, string? Kind);
+
+/// <summary>Looks into a video for how long it runs, without reading the film. Downloads knows how, and whoever compares a file with a title asks for it. Null when the file doesn't say.</summary>
+public interface ILengths
+{
+    int? Minutes(string path);
+}

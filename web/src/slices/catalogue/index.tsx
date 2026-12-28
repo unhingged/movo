@@ -7,7 +7,7 @@ import { useLibraryNeeds } from './needs';
 export default {
   routes: [
     { path: '/discover', element: () => import('./Discover') },
-    { path: '/search', element: () => import('./Search'), parent: '/discover' },
+    { path: '/search', element: () => import('./Search') },
     { path: '/title/:id', element: () => import('./Title'), parent: '/discover' },
     { path: '/library', element: () => import('./Library') },
     { path: '/settings/folders', element: () => import('./Folders'), roles: RUNS, parent: '/settings' },
@@ -15,6 +15,7 @@ export default {
   ],
   nav: [
     { path: '/discover', label: 'Discover', icon: 'discover', order: 10 },
+    { path: '/search', label: 'Search', icon: 'search', order: 15, key: '/' },
     { path: '/library', label: 'Library', icon: 'library', order: 30 },
   ],
   setup: [

@@ -102,7 +102,7 @@ public static class MadeUpList
     public static int Place(string host) => Of(host) is { } s ? All.ToList().IndexOf(s) : int.MaxValue;
     public static MadeUpProgram Program(string name) => Programs[name];
 
-    static MadeUpSite Site(string line)
+    internal static MadeUpSite Site(string line)
     {
         var p = line.Split('|');
         var extra = (p.ElementAtOrDefault(8) ?? "").Split(',');
@@ -138,13 +138,16 @@ public static class MadeUpList
     }
 
     /// <summary>The whole list as it would be fetched. changed: the programs that have a new look, so the list has a repair for them. moved: where a site is now.</summary>
-    public static string Json(DateTimeOffset now, Func<string, bool> changed, Func<string, string?> moved) => JsonSerializer.Serialize(new
+    public static string Json(DateTimeOffset now, Func<string, bool> changed, Func<string, string?> moved, IEnumerable<MoreSite>? more = null) => JsonSerializer.Serialize(new
     {
         version = now.ToString("yyyy.M.d"),
         write = $"https://{FakeSites.ListHost}/write",
         report = $"https://{FakeSites.ListHost}/report?site={{site}}",
         offer = $"https://{FakeSites.ListHost}/offer",
+        names = (more ?? []).Where(m => m.Not is "name" or "gazelle").Select(m => m.Not == "name" ? m.Site.Name : $"{m.Site.Name}: Gazelle"),
+        // The made-up list stands in for the public one, so it names the same makers
+        from = new { name = "Prowlarr", address = "https://github.com/Prowlarr/Indexers" },
         programs = Programs.ToDictionary(p => p.Key, p => $"search: {p.Value.Search}\n{Results(changed(p.Key))}wait: 0 seconds\n"),
-        sites = All.Select(s => new { s.Id, file = File(s, moved(s.Id)), repaired = !s.Standard && changed(s.Program) ? now.AddMinutes(-40) : (DateTimeOffset?)null }),
+        sites = All.Select(s => new { s.Id, file = File(s, moved(s.Id)), repaired = !s.Standard && changed(s.Program) ? now.AddMinutes(-40) : (DateTimeOffset?)null }).Concat((more ?? []).Where(m => m.Not is not ("name" or "gazelle")).Select(m => new { m.Site.Id, file = m.File, repaired = (DateTimeOffset?)null })),
     }, Movo.Json.Options);
 }

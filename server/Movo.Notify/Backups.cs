@@ -295,8 +295,8 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
     static Problem NotOurs() => new("file", "This isn't a backup from movo. Its name ends with .movo.");
 
     /// <summary>
-    /// Checks everything first, then replaces the database in one step that either happens or doesn't, even if the power fails. What was there before
-    /// is kept as a backup, and put back when the new one doesn't open.
+    /// Checks everything first, and brings a backup of an older movo to what this one needs. Then it replaces the database in one step that either happens or
+    /// doesn't, even if the power fails. What was there before is kept as a backup, and put back when the new one doesn't open.
     /// </summary>
     /// <param name="password">The owner's, from the day of the backup. Only looked at when this server can't open it by itself.</param>
     /// <param name="fresh">Somebody without an account does it, on a server where nobody has one yet.</param>
@@ -365,10 +365,13 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         using var file = Open(next);
         var (sessions, history) = (Table<Session>(db), Table<Happening>(db));
         Run(file, $"ATTACH '{before.Replace("'", "''")}' AS was");
-        Run(file, $"INSERT INTO \"{sessions}\" SELECT * FROM was.\"{sessions}\" WHERE \"PersonId\" IN (SELECT \"Id\" FROM \"{Table<Person>(db)}\")");
+        Run(file, $"INSERT INTO \"{sessions}\" ({Columns<Session>()}) SELECT {Columns<Session>()} FROM was.\"{sessions}\" WHERE \"PersonId\" IN (SELECT \"Id\" FROM \"{Table<Person>(db)}\")");
         Run(file, $"DELETE FROM \"{history}\"");
-        Run(file, $"INSERT INTO \"{history}\" SELECT * FROM was.\"{history}\"");
+        Run(file, $"INSERT INTO \"{history}\" ({Columns<Happening>()}) SELECT {Columns<Happening>()} FROM was.\"{history}\"");
         Run(file, "DETACH was");
+
+        // By name: a column that came with an update stands at the end of a table that was there before, and in its place in a new one
+        string Columns<T>() => string.Join(", ", db.Model.FindEntityType(typeof(T))!.GetProperties().Select(p => $"\"{p.GetColumnName()}\""));
     }
 
     async Task<RestoredView> WhatCameBack(DateTimeOffset madeAt, int people)
@@ -458,9 +461,19 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         {
             using var fresh = Open(path);
             if (Ask(fresh, "PRAGMA integrity_check") is not ["ok"] || Ask(fresh, "SELECT 1 FROM pragma_foreign_key_check LIMIT 1").Count > 0) throw Broken();
-            using (var now = Open(data.In("movo.db")))
-                if (!Ask(fresh, Schema).SequenceEqual(Ask(now, Schema))) throw new Problem("version", $"This backup comes from movo {inside.Version}, which keeps its data in another way than this one ({MovoHost.Version}). Use the same version of movo to restore it.");
             using var db = dbs.CreateDbContext();
+            db.Database.SetDbConnection(fresh);
+            try
+            {
+                if (Ask(fresh, "SELECT name FROM sqlite_master WHERE type NOT IN ('table', 'index') LIMIT 1").Count > 0) throw new Growth.Unfit("It holds something movo never puts in.");
+                Growth.Run(db);
+            }
+            catch (Exception e) when (e is Growth.Unfit or SqliteException { SqliteErrorCode: not (11 or 26) })
+            {
+                log.LogError(e, "A backup from movo {Version} doesn't fit this one", inside.Version);
+                throw new Problem("version", $"This backup comes from movo {inside.Version}, which keeps its data in another way than this one ({MovoHost.Version}). Use the same version of movo to restore it.");
+            }
+
             if (Ask(fresh, $"SELECT 1 FROM \"{Table<Person>(db)}\" WHERE \"Role\" = 'Owner'").Count == 0) throw Broken();
         }
         catch (SqliteException) { throw Broken(); }
@@ -471,9 +484,6 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         }
         catch (CryptographicException) { throw Broken(); }
     }
-
-    /// <summary>Tables and indexes as they were made. Anything else in there, such as a trigger, makes the two different.</summary>
-    const string Schema = "SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
 
     /// <summary>SQLite's own backup: a whole copy of one moment, while others go on writing.</summary>
     void CopyLive(string to)

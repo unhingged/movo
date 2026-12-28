@@ -70,7 +70,7 @@ window.MovoFeatures = [
     ['Sites that want a name and password, a key, a cookie or a two-step code', 'a', 'Added. Each with numbered steps.'],
     ['RSS feeds', 'a', 'Added.'],
     ['A site file that anyone can write and share', 'a', 'Added. A public list in the unhingged org, updated without a new version of movo.'],
-    ['Read site files made for other apps', 'n', 'Decided 27 December: movo reads only its own.'],
+    ['Every site on the public list of the Prowlarr project', 'a', 'Decided 28 December: movo reads its public site files, and nothing else from it.'],
     ['Order, daily limits and sharing rules per site', 'a', 'Added.'],
     ['Follow a site to its new address', 'a', 'Added.'],
     ['A proxy per site', 'b', 'Added.'],

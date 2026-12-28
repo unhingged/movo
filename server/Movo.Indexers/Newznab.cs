@@ -21,12 +21,33 @@ public sealed class Newznab(Web web, bool torrents, Caps? known) : ISite
     public int? Used { get; private set; }
     public int? Most { get; private set; }
 
+    /// <summary>Set by a first test when the site has neither standard but runs UNIT3D, so that nobody has to know what their site runs.</summary>
+    public Unit3d? Other { get; private set; }
+
     public async Task Test(Steps steps, CancellationToken cancel)
     {
         var started = web.Clock.GetTimestamp();
         var last = web.Secret.Key is null ? "Search for something" : "Check the key with a real search";
         steps.Plan("Reach the address", "Read what it can search", last);
-        var page = await steps.Do("Reach the address", () => Call([("t", "caps")], cancel), _ => $"{web.Home.Host} answers in {Say.Seconds(web.Clock.GetElapsedTime(started))}");
+        Page? other = null;
+        var page = await steps.Do("Reach the address", async () =>
+        {
+            try { return await Call([("t", "caps")], cancel); }
+            // A site that turns strangers away may still answer the question it was made for
+            catch (SiteTrouble e) when (Caps is null && (e.Kind is TroubleKind.Page || e.Title.EndsWith("turned movo away", StringComparison.Ordinal)))
+            {
+                other = await Unit3d.Knock(web, cancel);
+                if (other is not null) return other;
+                if (e.Fix is null && await Runs(cancel) is { } program) throw new SiteTrouble(TroubleKind.Page, $"{web.Name} has no key for apps", $"It runs {program}, so movo signs in there with your name and password.", "address", fix: new(FixKind.Account, "Use name and password"));
+                throw;
+            }
+        }, _ => $"{web.Home.Host} answers in {Say.Seconds(web.Clock.GetElapsedTime(started))}");
+        if (other is not null)
+        {
+            await (Other = new(web)).Finish(steps, other);
+            return;
+        }
+
         Caps = await steps.Do("Read what it can search", () => Task.FromResult(ReadCaps(page)), c => Abilities(c));
         await steps.Do(last, async () =>
         {
@@ -37,6 +58,12 @@ public sealed class Newznab(Web web, bool torrents, Caps? known) : ISite
             web.Found = answer.Items.Count;
             return answer.Total ?? answer.Items.Count;
         }, n => $"{(n == 0 ? $"It answers, with nothing for {Film}" : $"{Say.Many(n, "result")} for {Film}")}{(Most is { } m ? $". It allows {m:N0} searches a day" : "")}");
+    }
+
+    async Task<string?> Runs(CancellationToken cancel)
+    {
+        try { return await Programs.At(web, cancel); }
+        catch (SiteTrouble) { return null; }
     }
 
     string Film => Caps is { Movies: false } ? "Slow Horses" : "Arrival";

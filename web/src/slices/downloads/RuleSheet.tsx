@@ -2,10 +2,9 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import type { FitsView, FolderList, LibraryFolderView, RuleView, TagsView, TitleKind } from '../../api/types';
-import { Button, Group, Icon, many, Note, Poster, Row, Seg, Sheet, useToast } from '../../kit';
+import { arrows, Button, Group, Icon, many, Note, Poster, Row, Seg, Sheet, useToast } from '../../kit';
 import { useFolders } from '../catalogue/api';
 import { FolderPicker } from '../catalogue/FolderPicker';
-import { arrows } from '../catalogue/TitlePicker';
 import { above, parts, said, spot, usePlace, usePlaces } from './api';
 
 const RULES: Record<string, { name: string; folder: string; says: [movies: string, series: string] }> = {

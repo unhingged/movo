@@ -16,7 +16,7 @@ const browser = await pw.chromium.launch({ executablePath: shell }), page = awai
 await page.goto(`file://${root}prototype/try.html?still`);
 await page.waitForFunction(() => window.Movo?.cases?.length > 90);
 const all = await page.evaluate(() => {
-  const plain = (x) => JSON.parse(JSON.stringify(x)), out = { titles: plain(Movo.titles), episodes: plain(window.MovoEpisodes), worlds: {}, cases: {} };
+  const plain = (x) => JSON.parse(JSON.stringify(x)), out = { titles: plain(Movo.titles), episodes: plain(window.MovoEpisodes), worlds: {}, cases: {}, sites: window.MovoMoreSites || '' };
   for (const [id, make] of Object.entries(Movo.worlds)) out.worlds[id] = plain(make());
   for (const c of Movo.cases) {
     const world = c.world || 'home', W = Movo.worlds[world](); if (c.before) c.before(W);
@@ -28,10 +28,14 @@ const all = await page.evaluate(() => {
 await browser.close();
 
 mkdirSync(`${to}/pictures`, { recursive: true });
+// The long tail of the made-up list of sites, one per line, for the made-up outside
+writeFileSync(`${to}/more-sites.txt`, all.sites);
+delete all.sites;
 writeFileSync(`${to}/worlds.json`, JSON.stringify(all));
 // movo takes pictures as JPEG, and the prototype's episode pictures are WebP
 const demo = `${root}prototype/demo`, have = new Set(readdirSync(`${to}/pictures`));
 for (const f of readdirSync(`${demo}/posters`).filter((f) => f.endsWith('.jpg') && !have.has(f))) copyFileSync(`${demo}/posters/${f}`, `${to}/pictures/${f}`);
+for (const f of readdirSync(`${demo}/stills`).filter((f) => /\.(jpg|png)$/.test(f))) copyFileSync(`${demo}/stills/${f}`, `${to}/pictures/${f}`);
 const stills = readdirSync(`${demo}/stills`).filter((f) => f.endsWith('.webp') && !have.has(f.replace('.webp', '.jpg')));
 if (stills.length) execFileSync('sips', ['-s', 'format', 'jpeg', ...stills.map((f) => `${demo}/stills/${f}`), '--out', `${to}/pictures`], { stdio: 'ignore' });
 console.log(`${Object.keys(all.worlds).length} worlds, ${Object.values(all.cases).filter((c) => c.web).length} use cases with a web screen, ${readdirSync(`${to}/pictures`).length} pictures`);

@@ -6,10 +6,11 @@ namespace Movo.Catalogue;
 
 public sealed record Picture(string Path, string Type, string Mark);
 
-/// <summary>Posters, backdrops and pictures of episodes. Each one is fetched once and then comes from the data folder.</summary>
+/// <summary>Posters, wide pictures, the lettering of a title and pictures of episodes. Each one is fetched once and then comes from the data folder.</summary>
 public sealed partial class Art(IHttpClientFactory http, IConfiguration config, DataFolder data, Tmdb tmdb, Titles titles, TimeProvider clock, ILogger<Art> log)
 {
     public const string Poster = "w500";
+    const string Wide = "w1280", Whole = "original";
     const int MostBytes = 6_000_000;
     readonly long room = config.GetValue("Pictures:MegaBytes", 1000L) * 1_000_000;
     readonly Uri at = new(config["Outside:TmdbImages"] ?? "https://image.tmdb.org/");
@@ -20,7 +21,8 @@ public sealed partial class Art(IHttpClientFactory http, IConfiguration config, 
 
     [GeneratedRegex(@"^/[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png)$")] private static partial Regex Name();
 
-    public async Task<Picture?> Of(string titleId, bool wide, CancellationToken cancel)
+    /// <summary>Large is as TMDB has it, for a picture that fills a whole screen. When that is more than movo takes, it is the smaller one.</summary>
+    public async Task<Picture?> Of(string titleId, bool wide, CancellationToken cancel, bool large = false)
     {
         Tmdb.Read(titleId);
         var known = (await titles.Known([titleId], cancel)).GetValueOrDefault(titleId);
@@ -30,7 +32,15 @@ public sealed partial class Art(IHttpClientFactory http, IConfiguration config, 
             known = (await titles.Known([titleId], cancel)).GetValueOrDefault(titleId);
         }
 
-        return await Get(wide ? known?.Backdrop : known?.Poster, wide ? "w1280" : Poster, cancel);
+        return (wide && large ? await Get(known?.Backdrop, Whole, cancel) : null) ?? await Get(wide ? known?.Backdrop : known?.Poster, wide ? Wide : Poster, cancel);
+    }
+
+    public async Task<Picture?> Lettering(string titleId, string language, CancellationToken cancel)
+    {
+        if ((await tmdb.About(titleId, cancel)).Value.Lettering(language) is not { } found) return null;
+        // TMDB also gives a drawing (SVG) as a PNG, under the same name
+        var name = Path.ChangeExtension(found.FilePath, ".png");
+        return (name == found.FilePath && found.Width <= 2400 ? await Get(name, Whole, cancel) : null) ?? await Get(name, "w500", cancel);
     }
 
     public async Task<Picture?> Of(string titleId, int season, int number, CancellationToken cancel) =>

@@ -6,7 +6,7 @@ using Movo.Contracts;
 namespace Movo.Catalogue;
 
 /// <summary>Puts together what the screens show: titles from TMDB, with where each one stands in this household.</summary>
-public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, TimeProvider clock)
+public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, TimeProvider clock)
 {
     DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
@@ -19,7 +19,7 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
         return [.. all.Select(k => Card(k, stand[k.Id]))];
     }
 
-    public static TitleCard Card(Known k, Standing standing) => new(k.Id, k.Kind, k.Name, k.Year, k.Overview, k.Rating, k.Genres, standing) { HasPoster = k.Poster is not null };
+    public static TitleCard Card(Known k, Standing standing) => new(k.Id, k.Kind, k.Name, k.Year, k.Overview, k.Rating, k.Genres, standing) { HasPoster = k.Poster is not null, HasBackdrop = k.Backdrop is not null };
 
     public async Task<Dictionary<string, Standing>> Standings(IReadOnlyCollection<string> ids, Caller who, CancellationToken cancel)
     {
@@ -39,7 +39,7 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
 
     // ---------- Discover ----------
 
-    public async Task<DiscoverView> Discover(Caller who, CancellationToken cancel)
+    public async Task<DiscoverView> Discover(Caller who, string language, CancellationToken cancel)
     {
         var region = await tmdb.Region(cancel);
         // From Monday on, so the answer is one for the whole week and there is something to show when TMDB is away
@@ -62,12 +62,17 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
             ("soon", "Coming soon", Row(3, TitleKind.Movie, r => Dates.Of(r.ReleaseDate) > Today)),
         }.Where(r => r.Titles.Count > 0).ToList();
         var cards = (await Cards(rows.SelectMany(r => r.Titles).Concat(lead), who, cancel)).ToDictionary(c => c.Id);
-        var sizes = await Task.WhenAll(lead.Select(async k =>
+        // What can't be had is left out, and the page still comes
+        var leads = await Task.WhenAll(lead.Select(async k =>
         {
-            try { return (await tmdb.About(k.Id, cancel)).Value; }
-            catch (Problem) { return null; }
+            try
+            {
+                var f = (await tmdb.About(k.Id, cancel)).Value;
+                return cards[k.Id] with { Minutes = Titles.Minutes(f), Seasons = k.Kind is TitleKind.Series ? Titles.Seasons(f).Count(s => s.SeasonNumber > 0) : null, HasLettering = f.Lettering(language) is not null };
+            }
+            catch (Problem) { return cards[k.Id]; }
         }));
-        return new([.. lead.Select((k, i) => cards[k.Id] with { Minutes = sizes[i] is { } f ? Titles.Minutes(f) : null, Seasons = k.Kind is TitleKind.Series && sizes[i] is { } s ? Titles.Seasons(s).Count(x => x.SeasonNumber > 0) : null })], [.. rows.Select(r => new DiscoverRow(r.Key, r.Name, [.. r.Titles.DistinctBy(k => k.Id).Select(k => cards[k.Id])]))], Enumerable.Range(0, 4).Select(i => Got(i)?.OldSince).Min());
+        return new(leads, [.. rows.Select(r => new DiscoverRow(r.Key, r.Name, [.. r.Titles.DistinctBy(k => k.Id).Select(k => cards[k.Id])]))], Enumerable.Range(0, 4).Select(i => Got(i)?.OldSince).Min());
     }
 
     async Task<List<Known>> Newest(int count, CancellationToken cancel)
@@ -107,46 +112,62 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
         return new(await Cards(all, who, cancel), page, Math.Min(500, found.Select(b => b.Told!.Value.TotalPages).DefaultIfEmpty().Max()), found.Sum(b => b.Told!.Value.TotalResults), found.Select(b => b.Told!.OldSince).DefaultIfEmpty().Min());
     }
 
-    public async Task<SearchView> Search(string words, TitleKind? kind, int page, Caller who, CancellationToken cancel)
+    /// <summary>Here looks only through the library. Exact takes the words as they are, and doesn't try others.</summary>
+    public async Task<SearchView> Search(string words, FindIn where, bool here, bool exact, int page, Caller who, CancellationToken cancel)
     {
-        words = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (words.Length == 0) return new([], [], 1, 0, null);
-        if (words.Length > 120) throw new Problem("long", "That is too long. A few words of the title are enough.");
+        var typed = Typed.Read(words, Today.Year);
+        // Only signs, and TMDB would answer with anything
+        if (Titles.Fold(typed.Words).Length == 0) return new([], [], 1, 0, null);
+        if (typed.Words.Length > 120 && typed.Imdb is null && typed.Number is null) throw new Problem("long", "That is too long. A few words of the title are enough.");
         page = Math.Clamp(page, 1, 500);
-        try
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var held = await db.Set<HeldTitle>().Where(t => t.GoneAt == null).ToDictionaryAsync(t => t.TitleId, t => t.Name, cancel);
+        var (own, guess) = await finder.Own(typed, held, exact, cancel);
+        async Task<List<Known>> Kept(IReadOnlyList<string> ids) => [.. (await db.Set<Known>().AsNoTracking().Where(k => ids.Contains(k.Id)).ToListAsync(cancel)).OrderBy(k => ids.ToList().IndexOf(k.Id))];
+        if (here)
         {
-            if (kind is { } one)
-            {
-                var (list, since) = await tmdb.Search(one, words, null, page, cancel);
-                return new(await Cards(list.Select(i => i.Known(one)).OfType<Known>(), who, cancel), [], page, list.Count < 20 ? page : page + 1, since);
-            }
-
-            var (answer, old) = await tmdb.Everything(words, page, cancel);
-            var people = (answer.Results ?? []).Where(r => r is { MediaType: "person", Name.Length: > 0, Adult: false }).Take(5).ToList();
-            var made = await Task.WhenAll(people.Select(async p =>
-            {
-                try { return (await tmdb.Maker(p.Id, cancel)).Value.Titles().Select(i => i.Known(null)!).ToList(); }
-                catch (Problem) { return null; }
-            }));
-            var titles = answer.Titles(null).ToList();
-            var same = people.Where(p => Titles.Fold(p.Name!) == Titles.Fold(words)).ToList();
-            // One whole name: everything with that person. Otherwise what each of them is known for
-            IEnumerable<Known> With(int i) => same.Count != 1 ? (people[i].KnownFor ?? []).Select(k => k.Known(null)).OfType<Known>() : people[i] == same[0] ? made[i] ?? [] : [];
-            var with = Enumerable.Range(0, people.Count).SelectMany(i => With(i).Select(k => (Known: k, Name: people[i].Name!)))
-                .Where(x => titles.All(t => t.Id != x.Known.Id)).GroupBy(x => x.Known.Id).ToDictionary(g => g.First().Known, g => g.Select(x => x.Name).Distinct().ToList());
-            var cards = (await Cards(titles.Concat(with.Keys), who, cancel)).ToDictionary(c => c.Id);
-            return new([.. titles.Select(t => t.Id).Distinct().Select(id => cards[id])], [.. people.Select((p, i) => new MakerView(p.Id, p.Name!, string.Join(", ", (p.KnownFor ?? []).Select(k => k.Shown).Where(n => n.Length > 0).Take(2))) { Titles = made[i]?.Count })],
-                page, Math.Min(500, answer.TotalPages), old) { With = [.. with.Select(w => new TitleWith(cards[w.Key.Id], w.Value))], Exactly = same.Count == 1 ? same[0].Name : null };
+            string[] ids = [.. own.OrderByDescending(o => o.Value).Select(o => o.Key)];
+            var kept = (await Kept(ids)).ToDictionary(k => k.Id);
+            return new(await Cards(ids.Select(id => kept.GetValueOrDefault(id) ?? new() { Id = id, Kind = Tmdb.Read(id).Kind, Name = held[id] }), who, cancel), [], 1, 1, null) { Here = own.Count, Total = own.Count, Season = typed.Season, Instead = guess };
         }
+
+        Finding f;
+        try { f = await finder.Find(typed, where, exact, page, held.Keys.ToHashSet(), cancel); }
         catch (Problem p) when (p.Code is "away" or "no-key" or "key-refused")
         {
             // What movo has seen before can still be found
-            var asked = Titles.Fold(words);
-            await using var db = await dbs.CreateDbContextAsync(cancel);
-            var mine = (await db.Set<Known>().AsNoTracking().Where(k => kind == null || k.Kind == kind).ToListAsync(cancel)).Where(k => Titles.Fold(k.Name).Contains(asked, StringComparison.Ordinal)).Take(40).ToList();
-            if (mine.Count == 0) throw;
-            return new(await Cards(mine, who, cancel), [], 1, 1, mine.Min(k => k.At));
+            var mine = await Kept(await finder.Remember(typed, where switch { FindIn.Movies => TitleKind.Movie, FindIn.Series => TitleKind.Series, _ => null }, cancel));
+            if (mine.Count == 0 || where is FindIn.People) throw;
+            return new(await Cards(mine, who, cancel), [], 1, 1, mine.Min(k => k.At)) { Here = own.Count, Total = mine.Count, Season = typed.Season };
         }
+
+        // One whole name: everything with that person. Otherwise what each of them is known for
+        var made = new List<(Known Title, string Name)>();
+        int? count = null;
+        if (f.Exactly is { } name)
+        {
+            try { made = [.. (await tmdb.Maker(f.People[0].Id, cancel)).Value.Titles().Select(i => (i.Known(null)!, name))]; count = made.Count; }
+            catch (Problem) { /* The person is still found */ }
+        }
+        else if (page == 1 && where is FindIn.All) made = [.. f.People.Take(5).SelectMany(p => (p.KnownFor ?? []).Select(k => k.Known(null)).OfType<Known>().Select(k => (k, p.Name!)))];
+        var with = made.Where(x => f.Titles.All(t => t.Id != x.Title.Id)).GroupBy(x => x.Title.Id).ToDictionary(g => g.First().Title, g => g.Select(x => x.Name).Distinct().ToList());
+        var near = await Kept(f.Near);
+        var cards = (await Cards(f.Titles.Concat(with.Keys).Concat(near), who, cancel)).ToDictionary(c => c.Id);
+        var titles = f.Titles.Select(t => t.Id).Distinct().ToList();
+        return new([.. titles.Select(id => cards[id])], [.. f.People.Select((p, i) => new MakerView(p.Id, p.Name!, string.Join(", ", (p.KnownFor ?? []).Select(k => k.Shown).Where(n => n.Length > 0).Take(2))) { Titles = i == 0 ? count : null })], page, Math.Min(500, f.Pages), f.OldSince)
+        {
+            With = [.. with.Select(w => new TitleWith(cards[w.Key.Id], w.Value))], Exactly = f.Exactly, Instead = f.Instead, Meant = f.Meant, Called = f.Called, Near = [.. near.Select(k => cards[k.Id])],
+            Here = own.Count, Total = f.Pages <= 1 ? titles.Count + f.People.Count : null, Season = f.Titles is [{ Kind: TitleKind.Series }, ..] ? typed.Season : null,
+        };
+    }
+
+    /// <summary>What movo can find without asking anybody, for the browser to look through while somebody types.</summary>
+    public async Task<IReadOnlyList<KnownTitle>> Known(Caller who, CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var famous = await finder.Famous(1200, (await db.Set<HeldTitle>().Where(t => t.GoneAt == null).Select(t => t.TitleId).ToListAsync(cancel)).ToHashSet(), cancel);
+        var ids = famous.Keys.ToList();
+        return [.. (await Cards(await db.Set<Known>().AsNoTracking().Where(k => ids.Contains(k.Id)).ToListAsync(cancel), who, cancel)).Select(c => new KnownTitle(c with { Overview = "" }, famous[c.Id].Votes, famous[c.Id].Names)).OrderByDescending(k => k.Votes)];
     }
 
     public async Task<MakerTitles> Maker(int id, Caller who, CancellationToken cancel)
@@ -264,7 +285,7 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
 
     // ---------- The library ----------
 
-    public async Task<LibraryView> Held(TitleKind? kind, string? genre, bool gaps, string? sort, int skip, int take, Caller who, CancellationToken cancel)
+    public async Task<LibraryView> Held(string? words, TitleKind? kind, string? genre, bool gaps, string? sort, int skip, int take, Caller who, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var all = await db.Set<HeldTitle>().AsNoTracking().ToListAsync(cancel);
@@ -272,8 +293,18 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
         var rows = all.Select(t => (Held: t, Known: known.GetValueOrDefault(t.TitleId) ?? new() { Id = t.TitleId, Kind = t.Kind, Name = t.Name })).ToList();
         var genres = rows.SelectMany(r => r.Known.Genres).Distinct().Order(StringComparer.Ordinal).ToList();
         var fit = rows.Where(r => (kind is null || r.Held.Kind == kind) && (genre is null || r.Known.Genres.Contains(genre)) && (!gaps || r.Held.EpisodesMissing > 0 || r.Held.GoneAt is not null));
+        string? instead = null;
+        if (!string.IsNullOrWhiteSpace(words))
+        {
+            (var fits, instead) = await finder.Own(Typed.Read(words.Length > 120 ? words[..120] : words, Today.Year), all.ToDictionary(t => t.TitleId, t => t.Name), false, cancel);
+            fit = fit.Where(r => fits.ContainsKey(r.Held.TitleId)).OrderByDescending(r => fits[r.Held.TitleId]);
+            // The best match first, unless somebody chose an order
+            sort ??= "fit";
+        }
+
         fit = sort switch
         {
+            "fit" => fit,
             "name" => fit.OrderBy(r => SortName(r.Known.Name), StringComparer.Ordinal),
             "year" => fit.OrderByDescending(r => r.Known.Year ?? 0).ThenBy(r => r.Known.Name, StringComparer.Ordinal),
             "size" => fit.OrderByDescending(r => r.Held.Size),
@@ -287,6 +318,7 @@ public sealed partial class Pages(Tmdb tmdb, Library library, IDbContextFactory<
         return new([.. page.Select(r => new LibraryTitle(Card(r.Known, stand[r.Held.TitleId]), r.Held.Resolution, r.Held.Size, r.Held.AddedAt, r.Held.EpisodesMissing, r.Held.GoneAt) { Seasons = [.. parts[r.Held.TitleId].SelectMany(e => e).Select(e => e.Season).Where(s => s > 0).Distinct().Order()] })], shown.Count, shown.Sum(r => r.Held.Size), genres)
         {
             Newest = rows.Where(r => r.Known.Poster is not null && r.Held.GoneAt is null).OrderByDescending(r => r.Held.AddedAt).ThenBy(r => r.Held.TitleId, StringComparer.Ordinal).FirstOrDefault().Known?.Id,
+            Instead = shown.Count > 0 ? instead : null,
         };
     }
 

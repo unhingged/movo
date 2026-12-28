@@ -6,7 +6,7 @@ using Movo.Fakes;
 
 namespace Movo.Whole.Tests;
 
-/// <summary>Ten thousand titles, as somebody has who collected for years.</summary>
+/// <summary>Ten thousand titles, as somebody has who collected for years, and five thousand files movo isn't sure about.</summary>
 public sealed class LargeTests
 {
     const int Titles = 10_000;
@@ -30,6 +30,12 @@ public sealed class LargeTests
                     db.Add(new HeldRow { FolderId = show ? shows.Id : folder.Id, Path = show ? $"{h.Series}/Title number {i}/Season 01/S01E{e:00}.mkv" : $"{h.Movies}/Title number {i}/film.mkv", SetId = $"set-{i}", Size = 4_000_000_000, ChangedAt = at, AddedAt = at, State = FileState.Held, TitleId = id, Facts = facts, Episodes = show ? [new(1, e)] : [] });
             }
 
+            for (var i = 0; i < 5000; i++)
+            {
+                db.Add(new HeldRow { FolderId = folder.Id, Path = $"{h.Movies}/unsorted {i % 90}/name{i}.mkv", SetId = $"ask-{i}", Size = 3_000_000_000, ChangedAt = DateTimeOffset.UtcNow, AddedAt = DateTimeOffset.UtcNow, State = FileState.Unsure, Facts = facts, Episodes = [] });
+                db.Add(new FileSet { Id = $"ask-{i}", FolderId = folder.Id, Read = $"Title number {i}", Guesses = i % 4 == 0 ? [] : [$"{(i % 5 == 0 ? "s" : "m")}-{500_000 + i}"] });
+            }
+
             return await db.SaveChangesAsync();
         });
     }
@@ -41,8 +47,8 @@ public sealed class LargeTests
         await h.SetUp();
         await Fill(h);
         List<string> slow = [], times = [];
-        foreach (var path in new[] { "/api/library", "/api/library?sort=name", "/api/library?kind=series&gaps=true", "/api/library?genre=Drama", "/api/library?skip=9900", "/api/library/scan", "/api/library/folders", "/api/library/unsure", "/api/discover", "/api/discover/search?q=quiet", "/api/titles/m-101", "/api/overview",
-            "/api/health", "/api/downloads", "/api/checks", "/api/tags", "/api/tags/fits?kind=movie&tag=family", "/api/files/places", "/api/requests", "/api/requests/counts", "/api/requests/title/m-101", "/api/quality", "/api/notes", "/api/people", "/api/server", "/api/me" })
+        foreach (var path in new[] { "/api/library", "/api/library?sort=name", "/api/library?kind=series&gaps=true", "/api/library?genre=Drama", "/api/library?skip=9900", "/api/library/scan", "/api/library/folders", "/api/library/unsure", "/api/library/asks?take=6", "/api/library/asks?take=1&without=ask-1&without=ask-2&first=ask-4000", "/api/library/asks/clear", "/api/library/left", "/api/discover", "/api/discover/search?q=quiet", "/api/titles/m-101", "/api/overview",
+            "/api/health", "/api/downloads", "/api/checks", "/api/checks?take=40", "/api/tags", "/api/tags/fits?kind=movie&tag=family", "/api/files/places", "/api/requests", "/api/requests/counts", "/api/requests/title/m-101", "/api/quality", "/api/notes", "/api/people", "/api/server", "/api/me" })
         {
             // The first time may take longer, and never so long that somebody gives up
             var nora = h.Nora;

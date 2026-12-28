@@ -9,6 +9,10 @@
 - `motion.js`: how things move. A screen is redrawn by patching the page, so it notes where things were before and animates after.
 - `title.js`: the page of a movie or a series, for web and phone. `episodes.js` has the episodes (TVmaze, CC BY-SA), `stills/` their pictures (out of git).
 - `request.js`: everything a request can do. `request-page.js` draws its page (`rb-`). `dropped/` has the two designs that were not chosen.
+- `search.js`: finding a title in spite of typing mistakes, for web and phone, and the page Search (`se-`).
+- `sure.js`: "movo asks", the questions about files and downloads movo isn't sure about (`as-`).
+- `sites.js`, `sites-more.js`: the made-up list of sites, and what each of them asks for.
+- `phone-home.js`, `phone-states.js`, `phone-cases.js`, `phone-more.css`: the rest of the phone app. `subtitles.js` (`sb-`) is a proposal that isn't built.
 - One part per file, each with its own CSS file and class prefix: `setup` (`su-`), `connect` (`co-`), `admin` (`ad-`), `member` (`me-`), `phone` (`ph-`), `files` (`fi-`, folders, tags, checks), `notify` (`no-`, email and notifications), `door` (`do-`, getting in on the phone), `sites` (`si-`, every kind of indexer).
 
 An outside service always gets `Movo.guide(steps)`: numbered steps with the real link, what to copy, and a field to paste each value into.

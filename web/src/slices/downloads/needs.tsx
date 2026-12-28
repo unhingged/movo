@@ -1,10 +1,9 @@
-import { useMutation } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import type { AppView, CheckView } from '../../api/types';
-import { Button, gb, list, many } from '../../kit';
+import type { AppView } from '../../api/types';
+import { Button, gb, many } from '../../kit';
 import type { Need } from '../../slice';
 import { useFolders } from '../catalogue/api';
-import { answered, faults, host, isFull, useApps, useChecks, useDownloads, useNoRoom, usePlaces, usePlayer, useRequests, useRuns, useSaid, useTestApp, waitsForApp, yes } from './api';
+import { faults, host, isFull, useApps, useDownloads, useNoRoom, usePlaces, usePlayer, useRequests, useRuns, useTestApp, waitsForApp } from './api';
 
 const PlaceSheet = lazy(() => import('./PlaceSheet').then((m) => ({ default: m.PlaceSheet }))), SpaceSheet = lazy(() => import('./SpaceSheet').then((m) => ({ default: m.SpaceSheet }))), RoomSheet = lazy(() => import('./RoomSheet'));
 const LOW = 100e9, HARDLY = 30e9;
@@ -24,9 +23,9 @@ export function NeedWindow() {
   return now ? <Suspense>{now(close)}</Suspense> : null;
 }
 
-/** Download apps, room, folders on the way, downloads to check, and Jellyfin. */
+/** Download apps, room, folders on the way, and Jellyfin. */
 export function useDownloadNeeds(): Need[] {
-  const on = useRuns(), apps = useApps().data, places = usePlaces().data, player = usePlayer().data, folders = useFolders().data, all = useDownloads(on).data?.now, checks = useChecks(on).data ?? [], waiting = waitsForApp(useRequests(on)), short = useNoRoom(on).length;
+  const on = useRuns(), apps = useApps().data, places = usePlaces().data, player = usePlayer().data, folders = useFolders().data, all = useDownloads(on).data?.now, waiting = waitsForApp(useRequests(on)), short = useNoRoom(on).length;
   if (!on) return [];
   const known = folders?.filter((f) => f.free != null).map((f) => f.free!) ?? [], free = known.length ? Math.min(...known) : Infinity;
   return [
@@ -35,15 +34,8 @@ export function useDownloadNeeds(): Need[] {
     ...(free < LOW ? [{ id: 'space', order: 50, tone: free < HARDLY ? 'fail' : 'need', icon: 'disk', title: `${gb(free)} left for movies and series`, text: short ? `${many(short, 'title')} ${short === 1 ? 'needs' : 'need'} more than that and ${short === 1 ? 'waits' : 'wait'} until there is room.` : 'Enough for a title or two. After that, downloads wait.', acts: <Opens label="Make room" sheet={(close) => <RoomSheet onClose={close} />} /> } satisfies Need] : []),
     ...faults(places).map(([what, f]): Need => ({ id: `place-${what}`, order: 60, tone: 'need', icon: 'folder', title: f.title, text: f.text, acts: <Opens label="Choose another folder" sheet={(close) => <PlaceSheet what={what} onClose={close} />} /> })),
     ...(all ?? []).filter(isFull).map((d): Need => ({ id: `full-${d.id}`, order: 70, poster: { id: d.title.id, name: d.title.name }, title: `No room to download ${d.title.name}`, text: d.stuck!.text, acts: <Opens label="See options" says={`See options for ${d.title.name}`} sheet={(close) => <SpaceSheet of={d} onClose={close} />} />, requestIds: d.requestId ? [d.requestId] : [] })),
-    ...(checks.length === 1 ? checks.map((c): Need => ({ id: `check-${c.id}`, order: 80, poster: { id: c.title.id, name: c.title.name }, title: `Is this right? ${c.title.name}`, text: c.why, acts: <><Button to={`/checks?id=${c.id}`} label={`Look at ${c.title.name}`}>Look</Button>{c.canFile && <Right of={c} />}</>, requestIds: c.requestId ? [c.requestId] : [] })) : []),
-    ...(checks.length > 1 ? [{ id: 'check', order: 80, tone: 'need', icon: 'eye', title: `${checks.length} downloads to check`, text: `movo isn't sure about ${list(checks.map((c) => c.title.name))}.`, acts: <Button to="/checks">Check</Button>, requestIds: checks.flatMap((c) => c.requestId ?? []) } satisfies Need] : []),
     ...(player?.connected && !player.answers ? [{ id: 'player', order: 110, tone: 'need', icon: 'play', title: "Jellyfin doesn't answer", text: "People can't open titles from movo until it does.", acts: <Button to="/settings/jellyfin">Open Jellyfin settings</Button> } satisfies Need] : []),
   ];
-}
-
-function Right({ of: c }: { of: CheckView }) {
-  const say = useSaid(), right = useMutation({ mutationFn: () => yes(c.id), onSuccess: (s) => say(s, `${c.title.name} is in the library`, `${c.title.name} goes into the library`), onSettled: answered });
-  return <Button icon="check" busy={right.isPending} label={`${c.title.name} looks right`} onClick={() => right.mutate()}>Looks right</Button>;
 }
 
 export function TestApp({ of: a, waiting }: { of: AppView; waiting: number }) {

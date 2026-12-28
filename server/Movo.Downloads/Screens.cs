@@ -47,9 +47,12 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
 
     // ---------- Checks ----------
 
-    public async Task<IReadOnlyList<CheckView>> Checks(CancellationToken cancel)
+    /// <summary>The newest first. With take only so many of them, and First leads when somebody comes for that one. Without are the ones to leave out.</summary>
+    public async Task<IReadOnlyList<CheckView>> Checks(CancellationToken cancel, int? take = null, string? first = null, IReadOnlyCollection<string>? without = null)
     {
-        var waiting = await Jobs.AsNoTracking().Where(j => j.Stage == Stage.Checking).OrderByDescending(j => j.At).ToListAsync(cancel);
+        without ??= [];
+        var asks = Jobs.AsNoTracking().Where(j => j.Stage == Stage.Checking && !without.Contains(j.Id)).OrderByDescending(j => j.Id == first).ThenByDescending(j => j.At).ThenBy(j => j.Id);
+        var waiting = await (take is { } few ? asks.Take(Math.Clamp(few, 1, 200)) : asks).ToListAsync(cancel);
         if (waiting.Count == 0) return [];
         var folders = await where.Folders(cancel);
         var asked = await requests.Open([.. waiting.Select(j => j.Title.Id).Distinct()], cancel);

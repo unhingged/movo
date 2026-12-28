@@ -321,7 +321,7 @@ public sealed class StateTests
         await h.Say(new CheckNeeded(h.Downloads.Started.Single().Id, id, "c1", why));
         await h.Run();
         var n = Assert.Single(h.Told(NoteKind.Check));
-        Assert.Equal(("Is this right? Past Lives", why, why, "nora"), (n.Text, n.More, n.Short, Assert.Single(n.To)));
+        Assert.Equal(("movo asks about Past Lives", why, why, "nora"), (n.Text, n.More, n.Short, Assert.Single(n.To)));
         // Aron hears nothing yet, and then the usual words
         Assert.Empty(h.Told(NoteKind.Ready));
         await h.Land(h.Downloads.Started.Single());

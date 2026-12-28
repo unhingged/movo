@@ -266,6 +266,61 @@ public sealed class Library(IDbContextFactory<Db> dbs, Titles titles, Tmdb tmdb,
         public void Dispose() { if (Interlocked.Exchange(ref over, 1) == 0) one.Release(); }
     }
 
+    /// <summary>A saved file that never was a film or an episode.</summary>
+    public sealed record Wrong(long Id, string FolderId, string SetId, string? TitleId);
+
+    /// <summary>
+    /// Forgets files that never were a film, with everything movo made up from them: titles, questions and guesses. A title that also has a real file keeps it.
+    /// The titles go first, so nobody sees them any longer, and when movo is stopped in the middle the files are still there to tell it the rest. Everything goes in
+    /// small steps, because only one can write to the database at a time. Returns the titles it was about, and the sets that also hold real files.
+    /// </summary>
+    public async Task<(IReadOnlyList<string> Titles, IReadOnlyList<string> Shared)> Never(IReadOnlyCollection<Wrong> wrong, CancellationToken cancel)
+    {
+        var ids = wrong.Select(w => w.Id).ToHashSet();
+        var titles = wrong.Select(w => w.TitleId).OfType<string>().Distinct().ToList();
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        await counting.WaitAsync(cancel);
+        try
+        {
+            foreach (var some in titles.Chunk(500))
+            {
+                var real = (await db.Set<HeldRow>().Where(r => r.State == FileState.Held && some.Contains(r.TitleId!)).Select(r => new { r.Id, r.TitleId }).ToListAsync(cancel)).Where(r => !ids.Contains(r.Id)).Select(r => r.TitleId!).ToHashSet();
+                var invented = some.Where(t => !real.Contains(t)).ToList();
+                await db.Set<HeldTitle>().Where(t => invented.Contains(t.TitleId)).ExecuteDeleteAsync(cancel);
+            }
+
+            // Such files come and go while somebody works on them, and what they were taken for stayed behind as "its files vanished". Nothing says any more which file a
+            // title had. In a folder that holds mostly such files it was one of them, unless its name spoke of a resolution
+            foreach (var here in wrong.GroupBy(w => w.FolderId))
+                if (await db.Set<HeldRow>().CountAsync(r => r.FolderId == here.Key, cancel) < here.Count() * 2 && await db.Set<Folder>().AsNoTracking().FirstOrDefaultAsync(f => f.Id == here.Key, cancel) is { } folder)
+                    await db.Set<HeldTitle>().Where(t => t.GoneAt != null && t.Resolution == null && t.Kind == folder.Kind && t.FoundAt >= folder.AddedAt).ExecuteDeleteAsync(cancel);
+        }
+        finally { counting.Release(); }
+
+        await live.Changed("library", "titles");
+        if (wrong.Count >= 100) await tmdb.ForgetSearches(cancel);
+
+        foreach (var some in ids.Chunk(1000))
+        {
+            await db.Set<HeldRow>().Where(r => some.Contains(r.Id)).ExecuteDeleteAsync(cancel);
+            await Breathe();
+        }
+
+        var shared = new List<string>();
+        foreach (var some in wrong.Select(w => w.SetId).Distinct().Chunk(1000))
+        {
+            shared.AddRange(await db.Set<HeldRow>().Where(r => some.Contains(r.SetId)).Select(r => r.SetId).Distinct().ToListAsync(cancel));
+            await db.Set<FileSet>().Where(s => some.Contains(s.Id) && !db.Set<HeldRow>().Any(r => r.SetId == s.Id)).ExecuteDeleteAsync(cancel);
+            await Breathe();
+        }
+
+        foreach (var some in titles.Chunk(200)) await Count(some, cancel, onPurpose: true, say: false);
+        return (titles, shared);
+
+        // Whoever waits for the database asks for it again and again, and has to find it free sometimes
+        Task Breathe() => ids.Count > 1000 ? Task.Delay(10, cancel) : Task.CompletedTask;
+    }
+
     /// <summary>A title whose files vanished doesn't have to be shown any more.</summary>
     public async Task Forget(string titleId, CancellationToken cancel)
     {

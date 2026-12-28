@@ -2,7 +2,7 @@
 
 People at home ask for a movie or a series. movo finds it, downloads it, puts it in the right folder and tells everybody when it can be watched. It is one program, it runs at home, and it is free and open source.
 
-**This is an early version, for trying out.** Its web app and server are finished and tested. There is no phone app yet, nobody has run it on Windows or for a long time, and a newer version may still need an empty start.
+**This is an early version, for trying out.** Its web app and server are finished and tested. There is no phone app yet, and nobody has run it on Windows or for a long time. An update keeps your data, and movo makes a copy of it first.
 
 ## Try it on Windows
 
@@ -189,6 +189,14 @@ Docker's clock runs on UTC. If movo should mean your hours when it says "tonight
       TZ: Europe/London
 ```
 
+## Where it looks for films
+
+You add the sites you use under **Indexers**. movo knows some by itself, such as the Internet Archive with films that are free to share, and it takes any address for Newznab or Torznab with its key.
+
+For the others it gets the [public site files of the Prowlarr project](https://github.com/Prowlarr/Indexers), at most once a day and as one whole list, so nobody learns which sites you use. They aren't part of movo, and movo isn't connected to that project. Thank you to everybody who keeps them up to date. movo has read every one of these files, but nobody has tried every site, so some won't work. To do without the list, add `SiteList: "off"` under `environment` in your compose file.
+
+What you type for a site is kept encrypted on your computer and goes only to that site. Please keep to the rules of each site, and to the law where you live.
+
 ## Update
 
 The Server page says when there is a newer movo, and has this command to copy. Type it in the folder with your compose file:
@@ -197,7 +205,7 @@ The Server page says when there is a newer movo, and has this command to copy. T
 docker compose pull && docker compose up -d
 ```
 
-To go back, write the older number in place of `latest`, such as `movo:0.1.0`, and run `docker compose up -d`. movo then takes its data from before the update again. What was new since then is kept in the folder `movo/after`.
+To go back, write the older number in place of `latest`, such as `movo:0.1.1`, and run `docker compose up -d`. movo then takes its data from before the update again. What was new since then is kept in the folder `movo/after`.
 
 ## A new password for the owner
 

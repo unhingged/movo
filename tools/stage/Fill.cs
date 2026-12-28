@@ -26,6 +26,10 @@ public sealed class Fill(World w)
 
     /// <summary>The first setup looks through the same folders, so what lies in them is the same.</summary>
     JsonObject Have => s["have"]!.AsObject() is { Count: > 0 } have ? have : Worlds.World("home")!["have"]!.AsObject();
+    /// <summary>Folders movo was told to leave out, and what lies in them.</summary>
+    IEnumerable<JsonObject> Left => s.Each("left").SelectMany(l => l.Each("l"));
+    /// <summary>What is in the library under a title that isn't its own.</summary>
+    IEnumerable<(string Path, string Title)> Wrong => s["have"]!.AsObject().Where(h => h.Value?.AsObject().Text("file") is not null).Select(h => ($"/media/{h.Value!.AsObject().Text("file")}", Worlds.Title(h.Key).MovoId));
     IEnumerable<JsonObject> Unmatched => s["have"]!.AsObject().Count > 0 ? s.Each("unmatched") : Worlds.World("home")!.Each("unmatched");
 
     public async Task Run()
@@ -134,6 +138,8 @@ public sealed class Fill(World w)
             // movo reads the languages from the names, and the prototype's rule for them is this one
             string first = title.Language, sound = string.Join(' ', (h.Texts("sound") is { Length: > 0 } said ? said : id.Length % 2 == 1 ? ["English", "Hungarian"] : ["English"]).Select(l => l == "English" ? first : l).Distinct());
             string[] subs = h.Texts("subs") is { Length: > 0 } read ? read : ["English", "Hungarian"];
+            // One that movo took for this title, and that is another one
+            if (h.Text("file") is { } wrong) { Put($"/media/{wrong}", size, q, added, h.Number("min") ?? 155); continue; }
             if (title.Kind is TitleKind.Movie) { Put($"{folder}/{name} {q} {sound}.mkv", size, q, added, title.Minutes, subs); continue; }
 
             // What isn't out yet can't be here
@@ -143,11 +149,11 @@ public sealed class Fill(World w)
             foreach (var e in all) Put($"{folder}/Season {e.Season:00}/{show} S{e.Season:00}E{e.Number:00} {q} {sound}.mkv", size / all.Count, q, added, title.Seasons[e.Season - 1][e.Number - 1].Minutes, subs);
         }
 
-        foreach (var u in Unmatched) Put($"/media/{u.Text("file")}", 8_000_000_000, "1080p", now.AddDays(-20), 116);
+        foreach (var u in Unmatched.Concat(Left)) Put($"/media/{u.Text("file")}", (long)((u.Number("size") ?? 8) * 1e9), u.Text("file")!.Contains("2160p") ? "2160p" : u.Text("file")!.Contains("720p") ? "720p" : "1080p", now.AddDays(-20), u.Number("min") is { } min and > 0 ? min : 34);
 
         static void Put(string path, long size, string q, DateTimeOffset at, double minutes, params string[] subs)
         {
-            Programs.File(path, size, q == "2160p" ? 2160 : 1080, minutes: minutes);
+            Programs.File(path, size, q == "2160p" ? 2160 : q == "720p" ? 720 : 1080, minutes: minutes);
             File.SetLastWriteTimeUtc(path, at.UtcDateTime);
             foreach (var l in subs) File.WriteAllText(Path.ChangeExtension(path, $"{(l == "Hungarian" ? "hu" : "en")}.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
         }
@@ -344,6 +350,9 @@ public sealed class Fill(World w)
         });
     }
 
+    /// <summary>What movo reads in the name of a file that it asks about.</summary>
+    string Said(string path) => Movo.Catalogue.Names.Title(Path.GetFileNameWithoutExtension(path), path.StartsWith("/media/Series", StringComparison.Ordinal) ? TitleKind.Series : TitleKind.Movie, w.Host.Services.GetRequiredService<IReleases>().Read, now.Year)?.Name ?? Path.GetFileNameWithoutExtension(path);
+
     async Task Read()
     {
         if (!s.Each("folders").Any()) return;
@@ -351,8 +360,9 @@ public sealed class Fill(World w)
         await Door();
         await w.Use<Db>(async db =>
         {
-            // movo recognises more by itself than the prototype. These are the ones it isn't sure about there
-            foreach (var u in s.Each("unmatched"))
+            // movo recognises more by itself than the prototype. These are the ones it isn't sure about there, and it has to have heard of what it guesses
+            foreach (var g in s.Each("unmatched").Concat(Left).SelectMany(u => u.Texts("guess")).Distinct()) await w.Host.Services.GetRequiredService<ICatalogue>().Title(Worlds.Title(g).MovoId);
+            foreach (var u in s.Each("unmatched").Concat(Left))
             {
                 var path = $"/media/{u.Text("file")}";
                 var row = await db.Set<HeldRow>().FirstAsync(r => r.Path == path);
@@ -360,10 +370,18 @@ public sealed class Fill(World w)
                 (row.State, row.TitleId) = (FileState.Unsure, null);
                 if (await db.Set<FileSet>().FindAsync(row.SetId) is not { } set) db.Add(set = new() { Id = row.SetId, FolderId = row.FolderId });
                 (set.Guesses, set.TitleId, set.Said) = ([.. u.Texts("guess").Select(g => Worlds.Title(g).MovoId)], null, false);
-                if (set.Read.Length == 0) set.Read = Path.GetFileNameWithoutExtension(path);
+                set.Read = Said(path);
             }
 
             await db.SaveChangesAsync();
+            foreach (var l in s.Each("left")) await w.Use<Asks>(a => a.Leave(l.Text("path")!, default));
+            foreach (var (path, title) in Wrong)
+            {
+                var row = await db.Set<HeldRow>().AsNoTracking().FirstAsync(r => r.Path == path);
+                await w.Use<Asks>(a => a.Answer([new([row.SetId], title, row.TitleId)], default));
+                await db.Set<FileSet>().Where(f => f.Id == row.SetId).ExecuteUpdateAsync(u => u.SetProperty(f => f.Read, Said(path)));
+            }
+
             // movo takes the date of a file only when it reads a folder for the first time, and the past has been in these
             // In the prototype a file is new when somebody says what it is, and the one that was first stays first
             foreach (var (path, added) in Unmatched.Select((u, i) => ($"/media/{u.Text("file")}", now.AddMinutes(-1 - i)))) await db.Set<HeldRow>().Where(r => r.Path == path).ExecuteUpdateAsync(u => u.SetProperty(r => r.AddedAt, added));
@@ -383,7 +401,8 @@ public sealed class Fill(World w)
         if (!Ready) return;
         // A ready request brought its title as well. What lies there now is the prototype's file, so that is what movo has to know
         var landed = await w.Use<Db, List<Job>>(db => db.Set<Job>().AsNoTracking().Where(j => j.Stage == Stage.Landed).ToListAsync());
-        var mine = s["have"]!.AsObject().Where(h => h.Value is not null).OrderByDescending(h => h.Value.Number("added")).ToList();
+        // What movo took for another title was there before movo
+        var mine = s["have"]!.AsObject().Where(h => h.Value is not null && h.Value.AsObject().Text("file") is null).OrderByDescending(h => h.Value.Number("added")).ToList();
         foreach (var (id, h) in mine)
         {
             var (title, at) = (await w.Host.Services.GetRequiredService<ICatalogue>().Title(Worlds.Title(id).MovoId), h.Moment("added")!.Value);

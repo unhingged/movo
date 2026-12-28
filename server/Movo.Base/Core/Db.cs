@@ -43,12 +43,15 @@ public sealed class Setting
 }
 
 /// <summary>
-/// The one database, a SQLite file. Each module adds its own tables. Until the first release the tables are made in one go, with no migrations:
-/// after a change to a table, delete the file.
+/// The one database, a SQLite file. Each module adds its own tables. A changed table needs nothing more: <see cref="Growth"/> brings the database of an older movo
+/// to it. Only a new name, another meaning or a stricter rule needs a <see cref="HandStep"/>, and StoredTests says when.
 /// </summary>
 public sealed class Db(DbContextOptions<Db> options, IEnumerable<IModule> modules) : DbContext(options)
 {
     internal string Parts { get; } = string.Join(' ', modules.Select(m => m.GetType().FullName));
+
+    internal static void At(DataFolder data, DbContextOptionsBuilder to, bool alone = false) =>
+        to.UseSqlite($"Data Source={data.In("movo.db")};Default Timeout=15{(alone ? ";Pooling=False" : "")}").ReplaceService<IModelCacheKeyFactory, PartsKey>();
 
     public DbSet<Person> People => Set<Person>();
     public DbSet<Session> Sessions => Set<Session>();

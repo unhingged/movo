@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../api/client';
+import { api, queries } from '../../api/client';
 import type { IndexerView, TestFix } from '../../api/types';
 import { Button, Code, Field, Group, Icon, many, Note, Row, Sheet, useToast } from '../../kit';
 import { usePickFile, useSiteFile } from './AddSheet';
@@ -23,27 +23,27 @@ interface EditProps {
 
 /** One indexer's way in: the key, password, cookie or address, and what to do when it stops. */
 export function EditSheet({ of: x, onClose, onRemove, onTry, onReport, to, now }: EditProps) {
-  const s = x.site, t = x.trouble?.kind === 'limit' ? null : x.trouble, standard = s.how === 'newznab' || s.how === 'torznab', feed = s.how === 'feed', was: By = x.helper ? 'helper' : x.byCookie && (s.way === 'login' || s.checks) ? 'cookie' : '';
+  const s = x.site, t = x.trouble?.kind === 'limit' ? null : x.trouble, standard = s.how === 'newznab' || s.how === 'torznab', feed = s.how === 'feed', was: By = x.helper ? 'helper' : x.byCookie && s.way !== 'cookie' ? 'cookie' : '';
   // When it works the trouble is over, and what the sheet was for stays in view until it closes
   const [renew, setRenew] = useState(t?.kind === 'code'), [asked] = useState(t?.kind), move = to ?? x.trouble?.movedTo ?? null;
-  const [typed, setTyped] = useState<Typed>({ ...BLANK, name: x.name, address: x.address, user: x.signedInAs ?? '', helper: x.helper ?? '' }), [by, setBy] = useState<By>(was), [code, setCode] = useState(renew), [unlock, setUnlock] = useState(false), [file, setFile] = useState<string | null>(null), [fine, setFine] = useState(false);
+  const [typed, setTyped] = useState<Typed>({ ...BLANK, name: x.name, address: x.address, user: x.signedInAs ?? '', helper: x.helper ?? '' }), [by, setBy] = useState<By>(was), [code, setCode] = useState(renew), [more, setMore] = useState(false), [unlock, setUnlock] = useState(false), [file, setFile] = useState<string | null>(null), [fine, setFine] = useState(false);
   const top = useRef<HTMLDivElement>(null), test = useTest(typed), toast = useToast(), set = (more: Partial<Typed>) => setTyped((f) => ({ ...f, ...more }));
   useReveal(top, test);
 
-  const sign = { site: s, typed, set, test, by, setBy: (b: By) => { setBy(b); setRenew(false); test.clear(); }, code, renew, saved: true, askCode: () => { setCode(true); test.setFail(null); }, onFix: fix };
-  const secret = !!(typed.key || typed.password || digits(typed.code) || typed.cookie), other = !move && typed.address !== x.address, need = !!t && ['key', 'cookie', 'code', 'locked', 'signIn'].includes(t.kind) && !feed || by !== was;
+  const sign = { site: s, typed, set, test, by, setBy: (b: By) => { setBy(b); setRenew(false); test.clear(); }, more, setMore, code, renew, saved: true, values: x.fields, askCode: () => { setCode(true); test.setFail(null); }, onFix: fix };
+  const secret = !!(typed.key || typed.password || digits(typed.code) || typed.cookie), told = s.fields?.some((f) => typed.fields[f.id] !== undefined && typed.fields[f.id] !== (x.fields?.[f.id] ?? f.start ?? '')), other = !move && typed.address !== x.address, need = !!t && ['key', 'cookie', 'code', 'locked', 'signIn'].includes(t.kind) && !feed || by !== was;
   const again = feed && t?.kind === 'key', repair = !!t?.repair, unread = t?.kind === 'page' && !repair, own = s.how === 'file';
-  const ok = !!typed.name.trim() && !!read(typed.address) && (secret || need ? filled(sign) : !!move || other || !!file || typed.name !== x.name || triesAgain(x));
-  const tests = secret || need || !!move || other || !!file || !!t;
+  const ok = !!typed.name.trim() && !!read(typed.address) && (secret || need ? filled(sign) : !!move || other || told || !!file || typed.name !== x.name || triesAgain(x));
+  const tests = secret || need || !!move || other || told || !!file || !!t;
 
   async function run(more: { unlock?: boolean } = {}, f = typed) {
     const typedNow = !!(f.key || f.password || digits(f.code) || f.cookie) || by !== was, way = secrets(s, by, f);
-    const r = await test.run(`/indexers/${x.id}/test`, { ...EMPTY, name: f.name, address: move ?? (f.address !== x.address ? f.address : null), file, ...(typedNow ? { ...way, user: way.password ? way.user : null } : {}), unlock, ...more });
+    const r = await test.run(`/indexers/${x.id}/test`, { ...EMPTY, name: f.name, address: move ?? (f.address !== x.address ? f.address : null), file, fields: told ? f.fields : null, ...(typedNow ? { ...way, user: way.password ? way.user : null } : {}), unlock, ...more });
     if (r?.problem?.field === 'code') setCode(true);
     if (r?.indexer) setFine(true);
   }
   const mend = async () => { if ((await test.run(`/indexers/${x.id}/repair`, {}))?.indexer) setFine(true); };
-  const save = useMutation({ mutationFn: () => api('PATCH', `/indexers/${x.id}`, { name: typed.name }), onSuccess: () => { toast(`${typed.name.trim()} saved`); onClose(); }, onError: (e) => toast(e.message) });
+  const save = useMutation({ mutationFn: () => api('PATCH', `/indexers/${x.id}`, { name: typed.name }), onSuccess: async () => { await queries.invalidateQueries({ queryKey: ['indexers'] }); toast(`${typed.name.trim()} saved`); onClose(); }, onError: (e) => toast(e.message) });
   function fix(f: TestFix) {
     if (f.kind === 'cookie') return sign.setBy('cookie');
     if (f.kind === 'unlock') { setUnlock(true); set({ password: '' }); return test.clear(); }
@@ -71,7 +71,7 @@ export function EditSheet({ of: x, onClose, onRemove, onTry, onReport, to, now }
           <>
             {about}
             <div className="si-move"><div><small>Until now</small><Code>{host(x.address)}</Code></div><Icon name="next" /><div className="on"><small>New</small><Code>{host(move)}</Code></div></div>
-            <p className="soft co-gap">{own ? 'The new address comes from its site file.' : /^The list/.test(t?.text ?? '') || to ? `The new address comes from movo's own public list, where people who use ${x.name} check it.` : `${x.name} itself sent movo there.`} {s.way === 'nothing' ? 'movo tests it first.' : "movo tests it first, with the sign-in it already has. If you aren't sure, look at the site yourself before you do this."}</p>
+            <p className="soft co-gap">{own ? 'The new address comes from its site file.' : /^The list/.test(t?.text ?? '') || to ? 'The new address comes from the list of sites, which other people keep.' : `${x.name} itself sent movo there.`} {s.way !== 'nothing' && "movo hasn't sent your sign-in there yet. "}{s.way === 'nothing' ? 'movo tests it first.' : "movo tests it first, with the sign-in it already has. If you aren't sure, look at the site yourself before you do this."}</p>
             <p className="co-gap"><Button icon="open" href={move}>Open the new address</Button></p>
             <Steps of={test} />
             <Failed of={test} onFix={fix} />

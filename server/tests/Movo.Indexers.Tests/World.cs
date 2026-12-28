@@ -30,20 +30,25 @@ public sealed class World : IAsyncDisposable
     /// <summary>All the sites of the prototype, for a movo that starts with made: true. There every address that isn't on this computer is one of these.</summary>
     public FakeSites Sites { get; private init; } = new() { Quick = true };
     public FakeNCore MadeNCore { get; private init; } = new();
+    public FakeUnit3d Unit3d { get; private init; } = new();
+    public OtherPrograms Programs { get; private init; } = new();
     public List<(string Door, string At, string Cookies)> Asked { get; } = [];
 
     World(bool owns) => ownsOutside = owns;
 
-    /// <summary>after: the same folder, sites and clock again, which is a restart.</summary>
-    public static async Task<World> Start(World? after = null, bool made = false)
+    /// <summary>The files of the public list, and the sites in it.</summary>
+    public FileSites Files => Sites.Files;
+
+    /// <summary>after: the same folder, sites and clock again, which is a restart. open: with the public list, as movo comes, and its made-up archive.</summary>
+    public static async Task<World> Start(World? after = null, bool made = false, bool open = false)
     {
-        var w = after is null ? new World(true) : new World(false) { Clock = after.Clock, Tidepool = after.Tidepool, Archive = after.Archive, Feed = after.Feed, Sites = after.Sites, MadeNCore = after.MadeNCore, outside = after.outside };
+        var w = after is null ? new World(true) : new World(false) { Clock = after.Clock, Tidepool = after.Tidepool, Archive = after.Archive, Feed = after.Feed, Sites = after.Sites, MadeNCore = after.MadeNCore, Unit3d = after.Unit3d, Programs = after.Programs, outside = after.outside };
         if (after is null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
             w.outside = builder.Build();
-            foreach (var o in new IOutside[] { new FakeNewznab(), new FakeTorznab(), w.Feed, w.Tidepool, w.Archive, w.Sites, w.MadeNCore }) o.Map(w.outside.MapGroup($"/{o.Name}"));
+            foreach (var o in new IOutside[] { new FakeNewznab(), new FakeTorznab(), w.Feed, w.Tidepool, w.Archive, w.Sites, w.MadeNCore, w.Unit3d, w.Programs }) o.Map(w.outside.MapGroup($"/{o.Name}"));
             w.Sites.Clock = w.Clock;
             await w.outside.StartAsync();
         }
@@ -54,7 +59,7 @@ public sealed class World : IAsyncDisposable
             s.AddSingleton<IHandle<Reachable>>(w.Ears);
             foreach (var door in new[] { Lines.AtHome, Lines.Away }) s.AddHttpClient(door).ConfigurePrimaryHttpMessageHandler(() => new Notes(w, door, w.outside.GetTestServer().CreateHandler()));
             s.AddSingleton(p => new NCore(w.outside.GetTestServer().CreateHandler(), TimeSpan.Zero, new("http://localhost/ncore/"), p.GetRequiredService<DataFolder>().In(NCore.Kept), w.Clock));
-        }, [.. after is null ? (string[])[] : ["--data", Path.Combine(after.App.Folder, "data")], .. made ? (string[])["--Outside:Sites", "http://localhost/sites/", "--SiteList", $"https://{FakeSites.ListHost}/list.json"] : ["--Outside:Archive", "http://localhost/archive/"]]);
+        }, [.. after is null ? (string[])[] : ["--data", Path.Combine(after.App.Folder, "data")], .. open ? (string[])["--Outside:Sites", "http://localhost/sites/"] : made ? ["--Outside:Sites", "http://localhost/sites/", "--SiteList", $"https://{FakeSites.ListHost}/list.json"] : ["--Outside:Archive", "http://localhost/archive/"]]);
         w.Nora = await w.App.SignIn("Nora", Role.Owner);
         return w;
     }
@@ -92,8 +97,8 @@ public sealed class World : IAsyncDisposable
     public Task Round() => App.With(async s => { await ActivatorUtilities.CreateInstance<Rounds>(s).Once(s, default); return 0; });
     public IReadOnlyList<string> To(string part) { lock (Asked) return [.. Asked.Select(a => a.At).Where(a => a.Contains(part))]; }
 
-    public static IndexerDraft Draft(string site, string? address = null, string? key = null, string? user = null, string? password = null, string? code = null, string? cookie = null, string? file = null, string? name = null, bool anyWay = false, string? agent = null, string? helper = null, bool unlock = false) =>
-        new(site, name, address, file, key, user, password, code, cookie, anyWay, agent, helper, unlock);
+    public static IndexerDraft Draft(string site, string? address = null, string? key = null, string? user = null, string? password = null, string? code = null, string? cookie = null, string? file = null, string? name = null, bool anyWay = false, string? agent = null, string? helper = null, bool unlock = false, Dictionary<string, string>? fields = null) =>
+        new(site, name, address, file, key, user, password, code, cookie, anyWay, agent, helper, unlock, fields);
 
     public Task<TestResult> Try(IndexerDraft draft) => Nora.Send("POST", "/api/indexers", draft).Read<TestResult>();
 

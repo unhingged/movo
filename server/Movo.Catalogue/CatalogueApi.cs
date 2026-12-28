@@ -28,10 +28,12 @@ static class CatalogueApi
         });
 
         var discover = api.MapGroup("/discover");
-        discover.MapGet("", (Pages pages, Caller who, CancellationToken cancel) => pages.Discover(who, cancel));
+        discover.MapGet("", (Pages pages, Caller who, HttpContext c, CancellationToken cancel) => pages.Discover(who, Speaks(c), cancel));
         discover.MapGet("/filters", (Pages pages, CancellationToken cancel) => pages.Filters(cancel));
         discover.MapGet("/find", (string? kind, string? genre, int? year, double? rating, string? language, string? service, string? sort, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Find(Kind(kind), genre, year, rating, language, service, sort == "rating", page ?? 1, who, cancel));
-        discover.MapGet("/search", (string? q, string? kind, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Search(q ?? "", Kind(kind), page ?? 1, who, cancel));
+        discover.MapGet("/search", (string? q, string? kind, string? only, bool? exact, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Search(q ?? "",
+            only == "people" ? FindIn.People : Kind(kind) switch { TitleKind.Movie => FindIn.Movies, TitleKind.Series => FindIn.Series, _ => FindIn.All }, only == "library", exact is true, page ?? 1, who, cancel));
+        discover.MapGet("/known", (Pages pages, Caller who, CancellationToken cancel) => pages.Known(who, cancel));
         discover.MapGet("/people/{id:int}", (int id, Pages pages, Caller who, CancellationToken cancel) => pages.Maker(id, who, cancel));
 
         var titles = api.MapGroup("/titles/{id}");
@@ -45,12 +47,16 @@ static class CatalogueApi
         api.MapGet("/art/{id}/poster", async (string id, Art art, DoorWall wall, HttpContext c) => Caller.Of(c.User) is null
             ? Show(await wall.Of(id, c.RequestAborted) ?? throw new Problem("signed-out", "Sign in first.", status: 401), c)
             : Show(await Try(() => art.Of(id, false, c.RequestAborted)), c)).AllowAnonymous();
-        api.MapGet("/art/{id}/backdrop", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, c.RequestAborted)), c));
+        api.MapGet("/art/{id}/backdrop", async (string id, string? size, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, c.RequestAborted, size == "large")), c));
+        api.MapGet("/art/{id}/lettering", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Lettering(id, Speaks(c), c.RequestAborted)), c));
         api.MapGet("/art/{id}/{season:int}/{number:int}", async (string id, int season, int number, Art art, HttpContext c) => Show(await Try(() => art.Of(id, season, number, c.RequestAborted)), c));
     }
 
     /// <summary>An address says "series", as the contracts do. The framework would only take "Series".</summary>
     public static TitleKind? Kind(string? text) => text switch { null or "" => null, "movie" => TitleKind.Movie, "series" => TitleKind.Series, _ => throw new Problem("filter", "movo only knows movies and series.") };
+
+    /// <summary>The language the browser asks for first, as TMDB writes it.</summary>
+    static string Speaks(HttpContext c) => c.Request.GetTypedHeaders().AcceptLanguage.OrderByDescending(l => l.Quality ?? 1).FirstOrDefault()?.Value.Value?.Split('-')[0].ToLowerInvariant() switch { null => "en", "nb" or "nn" => "no", var l => l };
 
     static async Task<CatalogueView> View(Tmdb tmdb, CancellationToken cancel)
     {

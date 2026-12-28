@@ -12,11 +12,15 @@ public sealed record Standing(StandingKind Kind, string? RequestId, RequestState
     public bool Paused { get; init; }
 }
 
-/// <summary>Id is "m-603" for a movie and "s-1399" for a series. The poster is at /api/art/{id}/poster, the wide picture at /api/art/{id}/backdrop.</summary>
+/// <summary>Id is "m-603" for a movie and "s-1399" for a series. The poster is at /api/art/{id}/poster, the wide picture at /api/art/{id}/backdrop, and with ?size=large as large as there is.</summary>
 public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year, string Overview, double? Rating, IReadOnlyList<string> Genres, Standing Standing)
 {
     /// <summary>Whether there is a poster at all. When there isn't, don't ask for it: movo draws its own cover.</summary>
     public bool HasPoster { get; init; }
+    public bool HasBackdrop { get; init; }
+
+    /// <summary>Only on the titles that lead Discover: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in the language of the browser when there is one.</summary>
+    public bool HasLettering { get; init; }
 
     /// <summary>Only on the titles that lead Discover: how long the movie is, or how many seasons the series has.</summary>
     public int? Minutes { get; init; }
@@ -52,7 +56,25 @@ public sealed record SearchView(IReadOnlyList<TitleCard> Titles, IReadOnlyList<M
     /// <summary>Titles with the people who were found. All of them when somebody typed one whole name, which Exactly then gives. Otherwise what they are known for.</summary>
     public IReadOnlyList<TitleWith> With { get; init; } = [];
     public string? Exactly { get; init; }
+
+    /// <summary>The words as they were typed found nothing, and these are the results for this name. Asking with exact=true takes the words as they are.</summary>
+    public string? Instead { get; init; }
+    /// <summary>The words found something, and yet this name may have been meant.</summary>
+    public string? Meant { get; init; }
+    /// <summary>What the first title is called elsewhere, when that is why it was found.</summary>
+    public string? Called { get; init; }
+    /// <summary>When nothing was found: the titles that come nearest.</summary>
+    public IReadOnlyList<TitleCard> Near { get; init; } = [];
+    /// <summary>The season somebody typed after the name of a series.</summary>
+    public int? Season { get; init; }
+    /// <summary>How many titles and people there are. Null while there are more pages, because then nobody can tell.</summary>
+    public int? Total { get; init; }
+    /// <summary>How many of them only=library would give.</summary>
+    public int Here { get; init; }
 }
+
+/// <summary>A title movo has heard of, for the browser to find while somebody types. The card has no overview. Names is its own name, when that is another one.</summary>
+public sealed record KnownTitle(TitleCard Title, int Votes, IReadOnlyList<string> Names);
 
 public sealed record MakerTitles(int Id, string Name, IReadOnlyList<TitleCard> Titles);
 

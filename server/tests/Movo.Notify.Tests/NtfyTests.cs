@@ -149,7 +149,7 @@ public class NtfyTests
     [InlineData(NoteKind.Answer, "Lili says: the first", "Past Lives", "Lili says: the first", "Somebody asks for something")]
     [InlineData(NoteKind.Problem, "Lili says it has no sound", "Past Lives", "Lili says it has no sound", "Something needs a look")]
     [InlineData(NoteKind.Stuck, "Nothing good enough for Past Lives yet", "Nothing good enough for Past Lives yet", "Past Lives", "Something needs a look")]
-    [InlineData(NoteKind.Check, "Is this right? Past Lives", "Is this right? Past Lives", "Past Lives", "Something needs a look")]
+    [InlineData(NoteKind.Check, "movo asks about Past Lives", "movo asks about Past Lives", "Past Lives", "Something needs a look")]
     [InlineData(NoteKind.System, "The disk with Past Lives is full", "The disk with Past Lives is full", "Past Lives", "Something needs a look")]
     public async Task Every_kind_on_a_phone_with_titles_and_without(NoteKind kind, string text, string title, string under, string quiet)
     {

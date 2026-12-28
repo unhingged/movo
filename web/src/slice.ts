@@ -12,6 +12,8 @@ export interface SliceRoute {
   roles?: Role[];
   /** The path of the sidebar entry this page belongs to. The page then has a back button. */
   parent?: `/${string}`;
+  /** For a page that several entries lead to: the one somebody came from, by what the address asks. */
+  under?: (asked: URLSearchParams) => `/${string}` | undefined;
 }
 
 export interface SliceNav {
@@ -25,6 +27,8 @@ export interface SliceNav {
   roles?: Role[];
   /** How many wait for this person. A hook, so it may use useQuery. */
   badge?: () => number;
+  /** A key that leads here from every page, as Ctrl or Cmd plus K does then. So only one entry has it: the search. */
+  key?: string;
 }
 
 export interface Slice {
@@ -49,6 +53,8 @@ export interface Need {
   poster?: { id: string; name: string };
   title: string;
   text: string;
+  /** Where its title leads. */
+  to?: string;
   acts?: ReactNode;
   /** Requests this line speaks for, so they aren't also shown as on their way. */
   requestIds?: string[];

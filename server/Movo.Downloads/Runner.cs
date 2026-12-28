@@ -611,9 +611,12 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
         }
 
         if (was.Rules is { } rules) await settings.Save(rules, cancel);
+        var tags = job.Tags;
         (job.Stage, job.Instead, job.FolderId, job.Film, job.Tags, job.Plan, job.Doubt, job.EndedAt) = (was.Stage, was.Instead, was.FolderId, was.Film, was.Tags, was.Plan, was.Doubt, was.EndedAt);
+        if (was.Files is { } files) job.Files = files;
         (job.Before, job.Back, job.Trouble, job.Stayed) = (null, null, null, null);
         if (was.Stage is Stage.Checking) (job.CheckedBy, job.Detail) = (null, "Complete");
+        await SameTags(job, tags, cancel);
     }
 
     /// <summary>Somebody pressed Undo. Throws when it is too late.</summary>
@@ -715,7 +718,7 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
     async Task Ask(Job job, CancellationToken cancel)
     {
         string[] who = [.. (await people.All(cancel)).Where(p => p.Role is Role.Owner or Role.Admin).Select(p => p.Id)];
-        if (who.Length > 0) await notify.Tell(new(NoteKind.Check, who, job.From is not null ? $"{job.Real.Name}: {char.ToLowerInvariant(job.Doubt!.Why[0])}{job.Doubt.Why[1..^1]}" : $"Is this right? {job.Real.Name}", job.Real.Id.Length > 0 ? job.Real.Id : null, null, $"/checks?id={job.Id}"), cancel);
+        if (who.Length > 0) await notify.Tell(new(NoteKind.Check, who, job.From is not null ? $"{job.Real.Name}: {char.ToLowerInvariant(job.Doubt!.Why[0])}{job.Doubt.Why[1..^1]}" : $"movo asks about {job.Real.Name}", job.Real.Id.Length > 0 ? job.Real.Id : null, null, $"/checks?id={job.Id}"), cancel);
     }
 }
 

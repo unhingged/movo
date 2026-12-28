@@ -55,9 +55,10 @@ server() {
   rsync -rlc --delete --exclude bin --exclude obj --exclude wwwroot --exclude tests "$root/server" "$C/src/"
   rsync -rlc --delete "$here" "$C/src/tools/"
   cp "$root"/Directory.* "$C/src/"; for f in global.json .globalconfig .editorconfig; do [ -f "$root/$f" ] && cp "$root/$f" "$C/src/"; done
+  # The prototype's movo is 0.1.0, whatever the real one has become
   for try in 1 2 3; do
     rm -rf "$C/app.new"
-    out=$(cd "$C/src/tools/stage" && dotnet publish . -c Release "-p:Without=$without" -p:TreatWarningsAsErrors=false --artifacts-path "$C/build" -o "$C/app.new" -v q -nologo 2>&1) && break
+    out=$(cd "$C/src/tools/stage" && dotnet publish . -c Release -p:Version=0.1.0 "-p:Without=$without" -p:TreatWarningsAsErrors=false --artifacts-path "$C/build" -o "$C/app.new" -v q -nologo 2>&1) && break
     bad=$(echo "$out" | grep -E "error (CS|NU|MSB)" | grep -o "server/Movo\.[A-Za-z]*" | sort -u)
     echo "$out" | grep -E "error" | sort -u | sed "s/ \[.*//; s|$C/src/||" | cut -c1-220 | head -2
     [ -z "$bad" ] || [ $try = 3 ] && return 1

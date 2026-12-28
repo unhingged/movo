@@ -26,9 +26,9 @@ export default async (t) => {
   await t.look('check');
   await t.press('Open the request');
   await t.look('request');
-  await t.press('Check it');
+  await t.press('Answer');
   await t.see('The file is called "Dune Part One"');
-  await t.press('Looks right');
+  await t.press('Yes');
   await t.go('title', { id: 'dune' });
   await t.until('Ready to watch', 90);
   await t.see('Your copy');

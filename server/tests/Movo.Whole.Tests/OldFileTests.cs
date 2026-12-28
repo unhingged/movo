@@ -16,6 +16,8 @@ public sealed class OldFileTests
         {
             var folder = Directory.CreateDirectory(Path.Combine(h.Movies, "The Quiet Harbor (2021)")).FullName;
             await File.WriteAllBytesAsync(Path.Combine(folder, "The.Quiet.Harbor.2021.720p.WEB-DL.H.264-OLD.mkv"), FakeFilm.Matroska(118, ["eng"]));
+            // As large as a film: movo asks about one of a few kilobytes
+            using (var film = File.OpenWrite(Path.Combine(folder, "The.Quiet.Harbor.2021.720p.WEB-DL.H.264-OLD.mkv"))) film.SetLength(900_000_000);
             await h.Until(async () => (await h.Nora.Send("GET", "/api/titles/m-101").Json()).GetProperty("standing").Text("kind") == "here");
         }
         else await h.Until((await h.Nora.Send("POST", "/api/requests", new { titleId = "m-101" }).Json()).Text("requestId")!, "ready");

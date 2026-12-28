@@ -20,6 +20,8 @@ public sealed class FakeTmdb : IOutside
     public bool Refuses { get; set; }
     /// <summary>Runs before each answer, with the question. A test can hold one back with it.</summary>
     public Func<string, Task> Before { get; set; } = _ => Task.CompletedTask;
+    /// <summary>Only the last word may be unfinished. Nobody has told how the real one does it, so the search has to work both ways.</summary>
+    public bool WholeWords { get; set; }
     /// <summary>How many of the next questions get "too many requests".</summary>
     public int Busy;
     /// <summary>What it was asked, without the key.</summary>
@@ -121,7 +123,8 @@ public sealed class FakeTmdb : IOutside
     public void Map(IEndpointRouteBuilder at)
     {
         at.MapGet("/switch", (bool? down, bool? refuses) => { (Down, Refuses) = (down ?? Down, refuses ?? Refuses); return $"down: {Down}, refuses: {Refuses}"; });
-        at.MapGet("/t/p/{size}/{file}", (string size, string file) => Down ? Results.StatusCode(503) : Paint(file) is { } png ? Results.Bytes(png, "image/png") : Results.NotFound());
+        // Movie 102 has a wide picture that is larger than movo takes
+        at.MapGet("/t/p/{size}/{file}", (string size, string file) => Down ? Results.StatusCode(503) : (size, file) is ("original", "b-102.png") ? Results.Bytes(new byte[7_000_000], "image/png") : Paint(file) is { } png ? Results.Bytes(png, "image/png") : Results.NotFound());
         var api = at.MapGroup("/3");
         api.AddEndpointFilter(async (c, next) =>
         {
@@ -137,15 +140,16 @@ public sealed class FakeTmdb : IOutside
         api.MapGet("/trending/all/week", () => Page(All.Where(t => t.Date <= Today && t.Votes > 1000).OrderByDescending(t => t.Date).Select(t => Card(t, true)), 1));
         api.MapGet("/{kind:regex(^(movie|tv)$)}/popular", (string kind) => Page(Some(kind).Where(t => t.Votes > 500).OrderByDescending(t => t.Popularity).Select(t => Card(t)), 1));
         api.MapGet("/discover/{kind:regex(^(movie|tv)$)}", (string kind, HttpContext c, int? page) => Page(Filter(Some(kind), c.Request.Query).OrderByDescending(t => c.Request.Query["sort_by"] == "vote_average.desc" ? t.Rating : t.Popularity).Select(t => Card(t)), page ?? 1));
-        api.MapGet("/search/{kind:regex(^(movie|tv|multi)$)}", (string kind, string query, int? year, int? first_air_date_year, int? page) =>
+        api.MapGet("/search/{kind:regex(^(movie|tv|multi|person)$)}", (string kind, string query, int? year, int? first_air_date_year, int? page) =>
         {
             var words = Fold(query);
-            var hits = Some(kind).Where(t => t.Others.Append(t.Name).Append(t.Original).Any(n => words.All(w => Fold(n).Any(x => x.StartsWith(w, StringComparison.Ordinal)))));
+            bool Fits(string name) => Fold(name) is var parts && words.Select((w, i) => WholeWords && i < words.Length - 1 ? parts.Contains(w) : parts.Any(x => x.StartsWith(w, StringComparison.Ordinal))).All(x => x);
+            var hits = kind == "person" ? [] : Some(kind).Where(t => t.Others.Append(t.Name).Append(t.Original).Any(Fits));
             if ((year ?? first_air_date_year) is { } y) hits = hits.Where(t => t.Date.Year == y);
             var titles = hits.OrderByDescending(t => t.Votes).Select(t => Card(t, kind == "multi"));
-            return Page(kind == "multi" ? titles.Concat(People.Where(p => words.All(w => Fold(p).Any(x => x.StartsWith(w, StringComparison.Ordinal)))).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
+            return Page(kind is "multi" or "person" ? titles.Concat(People.Where(Fits).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
         });
-        api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}", (string kind, int id) => Find(kind, id) is { } t ? Say(Whole(t)) : None);
+        api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}", (string kind, int id, string? include_image_language) => Find(kind, id) is { } t ? Say(Whole(t, include_image_language)) : None);
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}/recommendations", (string kind, int id) => Find(kind, id) is { } t ? Page(Some(kind).Where(o => o != t && o.Votes > 100 && o.Genres.Intersect(t.Genres).Any()).OrderByDescending(o => o.Genres.Intersect(t.Genres).Count()).Select(o => Card(o)), 1) : None);
         api.MapGet("/tv/{id:int}/season/{n:int}", (int id, int n) => Find("tv", id) is { } t && t.Seasons.FirstOrDefault(s => s.Number == n) is { } s ? Say(new { SeasonNumber = n, Episodes = Enumerable.Range(1, s.Episodes).Select(e => Episode(t, s, e)) }) : None);
         api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, CombinedCredits = new { Cast = Of(p).Where(t => t.By != p).Select(t => Card(t, true)), Crew = Of(p).Where(t => t.By == p).Select(t => Card(t, true)) } }) : None);
@@ -194,6 +198,10 @@ public sealed class FakeTmdb : IOutside
         ["vote_count"] = t.Votes, ["popularity"] = t.Popularity, ["genre_ids"] = t.Genres, ["poster_path"] = Pic(t, 'p'), ["backdrop_path"] = Pic(t, 'b'), ["adult"] = false, ["media_type"] = mixed ? t.Movie ? "movie" : "tv" : null,
     };
 
+    /// <summary>Lettering in English, in the title's own language, and in Hungarian when it has a Hungarian name. Every fifth title has only a drawing, every seventh nothing, and that of title 104 was made for white paper.</summary>
+    static IEnumerable<Logo> Logos(Title t) => t.Id % 7 == 0 || t.NoPoster ? [] : new[] { "en", t.Lang, t.Others.Length > 0 ? "hu" : "en" }.Distinct().SelectMany(l => new[] { new Logo($"/l-{t.Id}-{l}-drawn.svg", l, 900, 8), new Logo($"/l-{t.Id}-{l}.png", l, 900, 5), new Logo($"/l-{t.Id}-{l}-old.png", l, 900, 2) }.Take(t.Id % 5 == 0 ? 1 : 3));
+    sealed record Logo(string FilePath, string? Iso_639_1, int Width, double VoteAverage, int Height = 240, int VoteCount = 4);
+
     static object Episode(Title t, Season s, int n) => new
     {
         SeasonNumber = s.Number, EpisodeNumber = n, Name = s.Number == 0 ? $"Extra {n}" : Names[(t.Id * 7 + s.Number * 13 + n * 5) % Names.Length], AirDate = Iso(s.Starts.AddDays((n - 1) * s.Apart)), Runtime = t.Minutes + (n % 3), Overview = "",
@@ -202,7 +210,7 @@ public sealed class FakeTmdb : IOutside
 
     static readonly string[] Names = ["The First Light", "Salt", "Nobody's Dog", "A Door in the Wall", "What the Water Said", "Old Friends", "The Second Key", "Fever", "Paper Trail", "The Visitor", "Half a Map", "Good Morning", "Everything Must Go", "The Longest Day", "Quiet", "Rust", "The Price of Bread", "Homecoming", "Signals", "Under the Bridge", "Winter Coats", "The Wrong House", "Last Orders"];
 
-    static object Whole(Title t)
+    static object Whole(Title t, string? pictures)
     {
         var cast = t.Cast.Select((n, i) => (Name: n, Order: i)).ToList();
         var whole = (Dictionary<string, object?>)Card(t);
@@ -212,6 +220,7 @@ public sealed class FakeTmdb : IOutside
         var others = t.Others.Select(o => new { Iso_3166_1 = "HU", Title = o });
         whole["alternative_titles"] = t.Movie ? new { Titles = others } : new { Results = others };
         whole["translations"] = new { Translations = Array.Empty<object>() };
+        whole["images"] = new { Logos = Logos(t).Where(l => (pictures ?? "en").Split(',').Contains(l.Iso_639_1 ?? "null")) };
         if (t.Movie)
         {
             whole["runtime"] = t.Minutes;
@@ -237,6 +246,7 @@ public sealed class FakeTmdb : IOutside
     static byte[]? Paint(string file)
     {
         if (!file.EndsWith(".png", StringComparison.Ordinal)) return null;
+        if (file[0] == 'l') return Letters(file);
         var (wide, high) = file[0] switch { 'p' => (320, 480), 'b' => (960, 540), 's' => (300, 169), _ => (0, 0) };
         if (wide == 0) return null;
         var seed = file[..^4].Aggregate(17, (a, c) => a * 31 + c) & 0xFFFFFF;
@@ -260,20 +270,33 @@ public sealed class FakeTmdb : IOutside
         return Png(wide, high, raw);
     }
 
+    /// <summary>A name in nobody's alphabet: a bar for each letter, on nothing.</summary>
+    static byte[] Letters(string file)
+    {
+        var (wide, high, ink) = (900, 240, file.StartsWith("l-104", StringComparison.Ordinal) ? (byte)20 : (byte)244);
+        var raw = new byte[(wide * 4 + 1) * high];
+        for (var y = 0; y < high; y++)
+            for (var x = 0; x < wide; x++)
+                if (x % 100 < 74 && (x % 100 < 26 || (y + x / 100 * file[2..].Length * 40) % 240 < 60)) raw.AsSpan(y * (wide * 4 + 1) + 1 + x * 4, 4).Fill(ink);
+                else continue;
+        for (var i = 0; i < raw.Length; i++) if (i % (wide * 4 + 1) is > 0 and var n && n % 4 == 0 && raw[i] > 0) raw[i] = 255;
+        return Png(wide, high, raw, alpha: true);
+    }
+
     static (byte, byte, byte) Rgb(double h, double s, double l)
     {
         double F(double n) { var k = (n + h / 30) % 12; return l - s * Math.Min(l, 1 - l) * Math.Max(-1, Math.Min(k - 3, Math.Min(9 - k, 1))); }
         return ((byte)(F(0) * 255), (byte)(F(8) * 255), (byte)(F(4) * 255));
     }
 
-    public static byte[] Png(int wide, int high, byte[] raw)
+    public static byte[] Png(int wide, int high, byte[] raw, bool alpha = false)
     {
         using var file = new MemoryStream();
         file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         var head = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(head, wide);
         BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(4), high);
-        (head[8], head[9]) = (8, 2);
+        (head[8], head[9]) = (8, (byte)(alpha ? 6 : 2));
         Part("IHDR"u8, head);
         using var packed = new MemoryStream();
         using (var zip = new ZLibStream(packed, CompressionLevel.Fastest, true)) zip.Write(raw);

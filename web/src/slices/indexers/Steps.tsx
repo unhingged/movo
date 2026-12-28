@@ -5,18 +5,20 @@ import { Button, Icon, Note } from '../../kit';
 import { follow } from './api';
 
 /** What somebody typed in one of the forms. */
-export const BLANK = { key: '', user: '', password: '', code: '', cookie: '', address: '', helper: '', name: '' };
+export const BLANK = { key: '', user: '', password: '', code: '', cookie: '', address: '', helper: '', name: '', fields: {} as Record<string, string> };
 export type Typed = typeof BLANK;
+/** What is in a field, by the name the server has for it: one of movo's own, or one only this site asks for. */
+const inside = (typed: Typed, at: string) => (at in BLANK ? typed[at as Exclude<keyof Typed, 'fields'>] : typed.fields[at] ?? '');
 
 /** What went wrong. It belongs to one field while its text is unchanged, otherwise to the whole form. ask: nothing is wrong, the site wants something more. stopped: movo sends nothing any more, to keep the account safe. */
-export interface Fail { at: keyof Typed | null; was: string; title: string; text: string; tone: 'fail' | 'need'; fix: TestFix | null; ask: boolean; stopped: boolean; sent: Typed }
+export interface Fail { at: string | null; was: string; title: string; text: string; tone: 'fail' | 'need'; fix: TestFix | null; ask: boolean; stopped: boolean; sent: Typed }
 
 /** A test that shows what it does, one step after another, and what went wrong. */
 export function useTest(typed: Typed) {
   const [steps, setSteps] = useState<TestStep[]>([]), [fail, setFail] = useState<Fail | null>(null), [busy, setBusy] = useState(false), off = useRef<AbortController>(undefined);
   useEffect(() => () => off.current?.abort(), []);
   const clear = () => { setSteps([]); setFail(null); };
-  const field = (name: string | null) => (name && name in BLANK ? (name as keyof Typed) : null), was = (at: keyof Typed | null) => (at ? typed[at] : '');
+  const field = (name: string | null) => (name && (name in BLANK || name in typed.fields) ? name : null), was = (at: string | null) => (at ? inside(typed, at) : '');
   async function run(path: `/${string}`, body: unknown): Promise<TestResult | null> {
     const my = (off.current = new AbortController());
     clear();
@@ -35,8 +37,8 @@ export function useTest(typed: Typed) {
     }
   }
   /** The words for a field, while what is wrong with it is still in it. */
-  const about = (at: keyof Typed): ReactNode => fail?.at === at && fail.was === typed[at] ? <>{fail.title && <b>{fail.title}. </b>}{fail.text}</> : undefined;
-  const bad = (at: keyof Typed) => (fail?.ask ? undefined : about(at));
+  const about = (at: string): ReactNode => fail?.at === at && fail.was === inside(typed, at) ? <>{fail.title && <b>{fail.title}. </b>}{fail.text}</> : undefined;
+  const bad = (at: string) => (fail?.ask ? undefined : about(at));
   return { steps, fail, busy, run, clear, setFail, about, bad };
 }
 export type Test = ReturnType<typeof useTest>;
@@ -54,8 +56,8 @@ export const Steps = ({ of: { steps, fail } }: { of: Test }) => (steps.length ==
 ));
 
 /** Under a field: the button that mends what is wrong with it. */
-export const Fix = ({ of: t, at, typed, onFix }: { of: Test; at: keyof Typed; typed: Typed; onFix: (fix: TestFix) => void }) => (
-  t.fail?.at === at && t.fail.fix && t.fail.was === typed[at] ? <div className="co-fix"><Button icon={t.fail.fix.kind === 'cookie' ? 'cookie' : 'wand'} onClick={() => onFix(t.fail!.fix!)}>{t.fail.fix.label}</Button></div> : null
+export const Fix = ({ of: t, at, typed, onFix }: { of: Test; at: string; typed: Typed; onFix: (fix: TestFix) => void }) => (
+  t.fail?.at === at && t.fail.fix && t.fail.was === inside(typed, at) ? <div className="co-fix"><Button icon={t.fail.fix.kind === 'cookie' ? 'cookie' : 'wand'} onClick={() => onFix(t.fail!.fix!)}>{t.fail.fix.label}</Button></div> : null
 );
 
 /** What went wrong and belongs to no field. */
@@ -78,6 +80,6 @@ export function useReveal(top: RefObject<HTMLElement | null>, { fail }: Test) {
 }
 
 /** Names the field for useReveal. */
-export const At = ({ name, children }: { name: keyof Typed; children: ReactNode }) => <div data-at={name} className="si-at">{children}</div>;
+export const At = ({ name, children }: { name: string; children: ReactNode }) => <div data-at={name} className="si-at">{children}</div>;
 
 export const Asking = ({ children }: { children: ReactNode }) => <div className="co-wait" role="status"><i />{children}</div>;

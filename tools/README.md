@@ -58,7 +58,7 @@ Everybody who opens a world gets one of their own, held by a cookie. 6700 has up
 
 `world` and `case` open the page with GET, and answer `{ "path": "/requests/r1" }` with POST.
 
-What can break: `qbittorrent`, `sabnzbd`, `jellyfin`, `tmdb`, `mail` (no emails left today), `sharing` (nobody shares the downloads), `disk` (full, with `?path=/ssd&free=0.5`), `gone` (a disk that isn't there, with `?path=/ssd`), `site` and `key` (an indexer that is silent or refuses the key, with `?path=northlight.example`). `/stage/mend/data` belongs to the use case `data-folder`.
+What can break: `qbittorrent`, `sabnzbd`, `jellyfin`, `tmdb`, `slow` (its answers take 400 ms, or `?free=800`), `mail` (no emails left today), `sharing` (nobody shares the downloads), `disk` (full, with `?path=/ssd&free=0.5`), `gone` (a disk that isn't there, with `?path=/ssd`), `site` and `key` (an indexer that is silent or refuses the key, with `?path=northlight.example`). `/stage/mend/data` belongs to the use case `data-folder`.
 
 ## Good to know
 

@@ -1,0 +1,39 @@
+# Sites that people look for and movo can't use yet, because nothing public says how they work. Only their names, one on each line,
+# and after a colon the program of a site that movo can read by its address.
+# movo shows one only to somebody who types it, and never when the list of sites or movo itself knows a site by that name.
+AlphaRatio: Gazelle
+Anidex
+Anidub
+AnimeBytes
+AnimeZ
+AvistaZ
+BakaBT
+BeyondHD
+BIT-HDTV
+CinemaZ
+FileList
+GreatPosterWall: Gazelle
+HDBao
+HDBits
+ImmortalSeed
+IPTorrents
+M-Team
+Nebulance
+NorBits
+NZBIndex
+PassThePopcorn
+PiXELHD
+PreToMe
+PrivateHD
+RevolutionTT
+RuTracker
+SceneHD
+Shazbat
+SpeedCD
+Toloka
+TorrentByte
+TorrentBytes
+TorrentDay
+TorrentSyndikat
+UniOtaku
+XSpeeds

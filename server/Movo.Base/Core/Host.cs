@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -53,7 +52,7 @@ public static class MovoHost
 
         var services = builder.Services;
         services.AddSingleton(data).AddSingleton(_ => gate).AddSingleton<Ending>();
-        services.AddDbContextFactory<Db>(o => o.UseSqlite($"Data Source={data.In("movo.db")};Default Timeout=15").ReplaceService<IModelCacheKeyFactory, PartsKey>());
+        services.AddDbContextFactory<Db>(o => Db.At(data, o));
         services.AddDataProtection().SetApplicationName("movo").PersistKeysToFileSystem(new(data.In("keys")));
         services.AddAuthentication("session").AddScheme<AuthenticationSchemeOptions, SessionAuth>("session", null);
         services.AddAuthorization(Access.Policies);
@@ -72,9 +71,9 @@ public static class MovoHost
         }
 
         change?.Invoke(builder);
-        gate.Look(services);
+        gate.Look(services, modules);
         var app = builder.Build();
-        await gate.Prepare(app.Services);
+        gate.Prepare(app.Services);
 
         app.UseForwardedHeaders(Proxies(settings["proxy"]));
         app.Use(Guard);

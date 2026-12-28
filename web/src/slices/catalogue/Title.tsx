@@ -1,13 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { useLocation, useParams, useSearchParams } from 'react-router';
 import { api, ApiProblem, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
-import type { Credit, TitleCard, TitleView, UnsureView } from '../../api/types';
-import { ago, Button, Code, Empty, Frames, gb, Go, Group, hasSlot, Icon, list, many, Note, Page, Row, Sheet, Slot, useAsk, useToast, Waiting } from '../../kit';
+import type { Credit, TitleView } from '../../api/types';
+import { ago, Button, Empty, Frames, gb, Go, Group, Icon, list, many, Note, Page, Row, Slot, useAsk, useToast, Waiting } from '../../kit';
 import { answer, held, real } from './answer';
 import { titleQuery, useAsked, useLike, useQualities, useTitleView } from './api';
-import { MatchSheet } from './MatchSheet';
 import { FromDatabase, length, Old, Rating, res, Shelf, Stand } from './pieces';
 import { Seasons, start } from './Seasons';
 import { Watch } from './Watch';
@@ -70,7 +69,7 @@ const Names = ({ head, of }: { head: string; of: Credit[] }) => (
 );
 
 function Below({ of: t }: { of: TitleView }) {
-  const me = usePerson(), like = useLike(t.id).data, [picked, setPicked] = useState<number | null>(null), season = picked ?? start(t);
+  const me = usePerson(), like = useLike(t.id).data, [picked, setPicked] = useState<number | null>(null), typed = Number(useSearchParams()[0].get('season')), season = picked ?? (t.seasons.some((s) => s.number === typed) ? typed : start(t));
   return (
     <>
       <div className="ti-below">
@@ -125,7 +124,7 @@ function Gone({ of: t }: { of: TitleView }) {
 
 /** For people who run movo. Its rows come from three parts. */
 function Care({ of: t, season }: { of: TitleView; season: number }) {
-  const files = t.files!, ask = useAsk(), remove = useRemove(), client = useQueryClient(), [open, setOpen] = useState(false), size = sizeOf(t), path = folderOf(files[0]!.path);
+  const files = t.files!, ask = useAsk(), remove = useRemove(), client = useQueryClient(), size = sizeOf(t), path = folderOf(files[0]!.path);
   const drop = async (now = t, again = '') => {
     if (!await ask({ title: `Remove ${now.name}?`, text: `${again}This deletes ${gb(sizeOf(now))} from the disk. It can't be undone, but anyone can ask for it again.`, ok: 'Remove', danger: true })) return;
     remove.mutate(now, {
@@ -141,33 +140,11 @@ function Care({ of: t, season }: { of: TitleView; season: number }) {
   return (
     <>
       <Group head="Looking after it" foot="Only people who run movo see this.">
-        {hasSlot('title-files') ? <Slot name="title-files" titleId={t.id} path={path} /> : <Row icon="folder" title="Folder and tags" sub={<span className="ti-path">{path}</span>} onClick={() => setOpen(true)} />}
+        <Slot name="title-files" titleId={t.id} path={path} />
         <Slot name="title-wrong" titleId={t.id} season={t.kind === 'series' ? season : undefined} />
         <Row icon="trash" title="Remove from the library" sub={`${t.frees === 0 ? 'Frees nothing while the download app shares it' : `Frees ${gb(t.frees ?? size)}`}. Added ${ago(t.addedAt!).toLowerCase()}`} onClick={() => void drop()} />
       </Group>
       {problem(remove.error) && <Note tone="fail" title="Not everything was removed">{problem(remove.error)}</Note>}
-      {open && <Files of={t} onClose={() => setOpen(false)} />}
     </>
-  );
-}
-
-/** Every file, and the way out when movo took it for the wrong title. Only until the part that knows folders and tags has its own row. */
-function Files({ of: t, onClose }: { of: TitleView; onClose: () => void }) {
-  const files = t.files!, sets = [...new Set(files.map((f) => f.set))], [other, setOther] = useState<UnsureView | null>(null);
-  if (other) return <MatchSheet of={other} was={t.name} onClose={() => { setOther(null); onClose(); }} />;
-  return (
-    <Sheet title={files.length === 1 ? 'The file' : 'The files'} onClose={onClose}>
-      {sets.map((set) => {
-        const some = files.filter((f) => f.set === set);
-        return (
-          <section className="group" key={set}>
-            <div className="rows">
-              {some.map((f) => <Row key={f.path} title={<Code>{f.path.slice(folderOf(f.path).length + 1)}</Code>} sub={[f.episodes.map((e) => `S${e.season} E${e.number}`).join(', '), gb(f.size), res(f.facts.resolution), f.facts.source].filter(Boolean).join(', ')} />)}
-              <Row icon="film" title={some.length === 1 ? 'This is another title' : 'These are another title'} sub={<span className="ti-path">{folderOf(some[0]!.path)}</span>} onClick={() => setOther({ id: set, file: some[0]!.path, files: some.length, size: some.reduce((n, f) => n + f.size, 0), kind: t.kind, read: '', guesses: [] as TitleCard[] })} />
-            </div>
-          </section>
-        );
-      })}
-    </Sheet>
   );
 }

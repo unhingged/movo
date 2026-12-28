@@ -32,25 +32,47 @@ public enum SiteAccess { Open, Free, Members }
 /// <summary>What a site asks for before somebody stops sharing: a ratio, or a number of days, whichever comes first.</summary>
 public sealed record ShareRule(double? Ratio, double? Days);
 
+public enum FieldKind { Text, Secret, Switch, Choice, Note }
+
+public sealed record FieldChoice(string Id, string Label);
+
+/// <summary>
+/// What a site of the public list asks for besides name, password, key and cookie. Start: what it holds until somebody changes it, "true" or "false" for a
+/// switch, the id of a choice, and null for a note. Main: needed to sign in. The others have a good start value and sit behind "More for this site". Text: what a note says.
+/// </summary>
+public sealed record SiteField(string Id, string Label, FieldKind Kind, string? Start, IReadOnlyList<FieldChoice>? Choices, bool Main, string? Text = null);
+
 /// <summary>
 /// A site movo can be connected to. NotReady says what movo can't do there yet. Checks: it wants to see a real browser. Lasts: how long a cookie from
 /// there usually works, such as "30 days". Alike: how many other sites in the list run the same program.
+/// Fields: what else it asks for, null when nothing. Addresses: all it has, the usual one first, null when there is only one.
+/// NameOnly: movo knows nothing but the name, so it has no address, isn't counted, and is only for somebody who types it.
 /// </summary>
 public sealed record SiteView(
     string Id, string Name, string Text, string Address, SiteHow How, SiteWay Way, SiteAccess Access, Protocol Protocol, bool Movies, bool Series,
-    string? Language, bool AsksCode, ShareRule? Rule, string? NotReady, bool Checks = false, string? Lasts = null, int Alike = 0);
+    string? Language, bool AsksCode, ShareRule? Rule, string? NotReady, bool Checks = false, string? Lasts = null, int Alike = 0,
+    IReadOnlyList<SiteField>? Fields = null, IReadOnlyList<string>? Addresses = null, bool NameOnly = false);
 
-/// <summary>The public list of sites, when movo has an address for one. Report has {site} in it. At is null as long as it was never read.</summary>
-public sealed record SiteListView(DateTimeOffset? At, string? Version, string? Write, string? Report, string? Offer);
+/// <summary>Whoever makes the list, for the credit on the screens.</summary>
+public sealed record SiteListFrom(string Name, string Address);
 
-/// <summary>Every site movo knows. List is null when no list is set up, and then only the sites that come with movo are here.</summary>
-public sealed record SitesView(IReadOnlyList<SiteView> Sites, SiteListView? List);
+/// <summary>The public list of sites, unless it is turned off. Report has {site} in it. At is null as long as it was never read. Problem: why the last try didn't work, a whole sentence or two, null when it did.</summary>
+public sealed record SiteListView(DateTimeOffset? At, string? Version, string? Write, string? Report, string? Offer, SiteListFrom? From = null, string? Problem = null);
+
+/// <summary>Every site movo knows. List is null when no list is set up, and then only the sites that come with movo are here. Programs: what many sites run and movo can read, so that an address is enough.</summary>
+public sealed record SitesView(IReadOnlyList<SiteView> Sites, SiteListView? List, IReadOnlyList<string>? Programs = null);
 
 /// <summary>Mended: names of the indexers that can be read again with the new list.</summary>
 public sealed record ListRefreshed(IReadOnlyList<string> Mended);
 
 /// <summary>A site file somebody chose: what it says, and the site it describes.</summary>
 public sealed record SiteFile(string Text);
+
+/// <summary>An address of a site somebody has an account at. Program: what runs there, when the site doesn't let movo look.</summary>
+public sealed record SiteLook(string Address, string? Program = null);
+
+/// <summary>What runs there. File is the site file movo made of it, to add it with. A site with a key has none, and one of the list comes with its own id.</summary>
+public sealed record SiteLooked(SiteView Site, string? File, string Runs);
 
 /// <summary>What a site file says, or why movo doesn't use it.</summary>
 public sealed record SiteFileRead(SiteView? Site, string? Problem);
@@ -77,11 +99,11 @@ public enum AskWhen { First, Normal, Last }
 
 public enum ShareHow { Site, Longer, Own }
 
-/// <summary>Cap is what movo allows itself per day, SiteCap what the site allows. SignedInAs is a name there, never a secret. Helper is the address of the helper program that opens the site.</summary>
+/// <summary>Cap is what movo allows itself per day, SiteCap what the site allows. SignedInAs is a name there, never a secret. Helper is the address of the helper program that opens the site. Fields are the values of its fields, without the secret ones.</summary>
 public sealed record IndexerView(
     string Id, string Name, SiteView Site, string Address, bool On, IndexerTrouble? Trouble, int? Milliseconds, int AskedToday, int? Cap, int? SiteCap,
     bool Movies, bool Series, AskWhen When, int LeastSeeds, ShareHow Share, ShareRule Goal, IReadOnlyList<int> SkippedCategories, int EveryMinutes,
-    string? SignedInAs, bool ByCookie, DateTimeOffset? SecretAt, DateTimeOffset AddedAt, IReadOnlyList<string> OtherAddresses, bool Slow, string? Helper, ProxyView? Proxy);
+    string? SignedInAs, bool ByCookie, DateTimeOffset? SecretAt, DateTimeOffset AddedAt, IReadOnlyList<string> OtherAddresses, bool Slow, string? Helper, ProxyView? Proxy, IReadOnlyDictionary<string, string>? Fields = null);
 
 public sealed record IndexerDay(DateOnly Day, int Asked, int Found, int Taken);
 
@@ -92,18 +114,19 @@ public sealed record IndexerPage(IndexerView Indexer, IReadOnlyList<IndexerDay> 
 /// Adds a site, or signs in again at one that is there. Site is the id of a known site, or "newznab", "torznab", "feed" or "file".
 /// What is left out of a secret keeps the saved one. movo tests first, and saves only what works. Agent: the browser the cookie was copied from.
 /// Helper: the address of a program that opens the site in a real browser. Unlock: the person can sign in there again, so movo may try again too.
+/// Fields: field id to value. One that is left out keeps the saved value, or its start.
 /// </summary>
 public sealed record IndexerDraft(
     string? Site, string? Name, string? Address, string? File, string? Key, string? User, string? Password, string? Code, string? Cookie, bool AnyWay,
-    string? Agent = null, string? Helper = null, bool Unlock = false);
+    string? Agent = null, string? Helper = null, bool Unlock = false, IReadOnlyDictionary<string, string>? Fields = null);
 
 /// <summary>Ask: the site wants something more there, such as a code.</summary>
 public enum StepState { Wait, Run, Ok, Bad, Ask }
 
 public sealed record TestStep(string Title, string? Text, StepState State);
 
-/// <summary>What the button under a failure does. Address: test again with Value. Cookie: sign in with a cookie. Unlock: try the password again. AnyWay: add it although it doesn't answer now.</summary>
-public enum FixKind { Address, Cookie, Unlock, AnyWay }
+/// <summary>What the button under a failure does. Address: test again with Value. Cookie: sign in with a cookie. Unlock: try the password again. AnyWay: add it although it doesn't answer now. Account: the site has no key, so sign in there.</summary>
+public enum FixKind { Address, Cookie, Unlock, AnyWay, Account }
 
 public sealed record TestFix(FixKind Kind, string Label, string? Value = null);
 

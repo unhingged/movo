@@ -32,7 +32,7 @@ function Body({ of: o }: { of: OverviewView }) {
 }
 
 const One = ({ of: n }: { of: Need }) => (
-  <Line k={n.poster && n.requestIds?.length === 1 ? n.requestIds[0]! : n.id} img={n.poster ? <Small id={n.poster.id} title={n.poster.name} /> : <span className={`glyph ${n.tone ?? ''}`}><Icon name={n.icon ?? 'warn'} /></span>} title={n.title} sub={n.text} acts={n.acts} />
+  <Line k={n.poster && n.requestIds?.length === 1 ? n.requestIds[0]! : n.id} img={n.poster ? <Small id={n.poster.id} title={n.poster.name} /> : <span className={`glyph ${n.tone ?? ''}`}><Icon name={n.icon ?? 'warn'} /></span>} title={n.title} sub={n.text} to={n.to} acts={n.acts} />
 );
 
 const LOW = 100e9;

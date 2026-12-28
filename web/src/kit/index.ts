@@ -1,3 +1,4 @@
+export { arrows } from './arrows';
 export { Button, Field, Group, Row, Seg, Toggle } from './controls';
 export { Go } from './Go';
 export { CopyLine, Guide, type GuideStep } from './Guide';

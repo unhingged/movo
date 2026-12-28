@@ -10,6 +10,8 @@ export default async (t) => {
   await t.look('sheet');
   await t.press('Report it');
   await t.see('The results come back, but without names and sizes');
+  await t.see('This opens a public page at GitHub');
+  await t.see('Everybody there can see which site you use.');
   await t.see("It doesn't hold your name, your sign-in there, or anything you searched for.");
   await t.look('report');
   await t.press('Done');
@@ -21,7 +23,7 @@ export default async (t) => {
   await t.look('works');
   await t.press('Done');
   await t.gone('Low Tide changed its pages');
-  await t.press('Check now');
+  await t.press('Get the newest list');
   await t.see('The list is up to date');
   await t.look('mended');
   if (t.real) {

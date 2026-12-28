@@ -73,7 +73,7 @@ static class Doors
             return new { link, code };
         });
 
-        at.MapGet("/state", () => new { what = w.What, now = w.Clock.GetUtcNow(), database = File.Exists($"{World.Data}/movo.db"), torrents = w.Outside.Programs.Torrents.Select(t => new { t.Name, t.Done, t.Folder, t.Tags }), jobs = w.Outside.Programs.Jobs.Select(t => new { t.Name, t.Done }) });
+        at.MapGet("/state", () => new { what = w.What, asked = w.Outside.Movies.Asked, now = w.Clock.GetUtcNow(), database = File.Exists($"{World.Data}/movo.db"), torrents = w.Outside.Programs.Torrents.Select(t => new { t.Name, t.Done, t.Folder, t.Tags }), jobs = w.Outside.Programs.Jobs.Select(t => new { t.Name, t.Done }) });
         at.MapGet("/files", (string? path) => Directory.Exists(path ?? "/media") ? Directory.EnumerateFileSystemEntries(path ?? "/media", "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Take(5000).Select(f => new { path = f, id = File.Exists(f) ? Movo.Downloads.Disk.Number(f) : null, size = File.Exists(f) ? new FileInfo(f).Length : (long?)null }) : []);
         at.MapFallback(() => Results.NotFound("The stage has nothing at this address. tools/README.md lists them.\n"));
     }
@@ -131,6 +131,7 @@ static class Doors
             case "sabnzbd": o.Programs.SabnzbdDown = on; break;
             case "jellyfin": o.Player.Down = on; break;
             case "tmdb": o.Movies.Down = on; break;
+            case "slow": o.Movies.Slow = on ? (int)(free ?? 400) : 0; break;
             case "mail": o.Resend.UsedToday = on ? 100 : 3; break;
             case "sharing": foreach (var t in o.Programs.Torrents) t.Alone = on; break;
             case "disk": Machine.Room(path ?? "/media", free ?? (on ? 0.5 : 1840), path == "/ssd" ? 1000 : 8000); break;
@@ -138,7 +139,7 @@ static class Doors
             case "data": if (on) throw new KeyNotFoundException("Only the use case data-folder begins with it."); await w.Unlock(); return new { what, on };
             case "site": o.Web.Set(path ?? "northlight.example", new(Out: on)); break;
             case "key": o.Web.Set(path ?? "northlight.example", new(Wrong: on)); break;
-            default: throw new KeyNotFoundException($"The stage can't break \"{what}\". It knows qbittorrent, sabnzbd, jellyfin, tmdb, mail, sharing, disk, gone, site and key.");
+            default: throw new KeyNotFoundException($"The stage can't break \"{what}\". It knows qbittorrent, sabnzbd, jellyfin, tmdb, slow, mail, sharing, disk, gone, site and key.");
         }
 
         if (settle) await w.Rounds.Settle();

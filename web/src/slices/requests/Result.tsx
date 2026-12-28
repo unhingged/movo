@@ -97,7 +97,7 @@ export function Progress(v: View) {
     const again = press('again', 'Try again'), ways: Record<string, ReactNode> = {
       client: r.stuck.missing ? <Button main to="/settings/downloads">Connect one</Button> : <TestApp id={r.id} kind={x?.protocol === 'usenet' ? 'usenet' : 'torrent'} />, stalled: <>{press('next', 'Take the next best now', true)}{press('wait', 'Keep waiting')}</>, space: <Slot name="request-space" requestId={r.id} main><Room main />{again}</Slot>,
       sites: <><Button main to="/indexers">See the indexers</Button>{again}</>, nothing: press('again', 'Look again now', true), // One question at a time. The next one follows when this one is answered
-      check: <Button main to={`/checks?id=${p.parts.find((x) => x.checkId)?.checkId ?? ''}`}>Check it</Button>,
+      check: <Button main to={`/checks?id=${p.parts.find((x) => x.checkId)?.checkId ?? ''}`}>Answer</Button>,
     };
     return (
       <Box head={st.text} acts={admin && <>{ways[r.stuck.code]}<Cancel {...v} /></>}>

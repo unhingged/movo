@@ -23,10 +23,12 @@ sealed class Questions : ILoggerProvider, ILogger
 {
     int count;
     public int Count => count;
+    /// <summary>Hears every question after it was answered. A test can stop movo at one.</summary>
+    public Action<string>? Heard { get; set; }
     public ILogger CreateLogger(string category) => this;
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
     public bool IsEnabled(LogLevel level) => true;
-    public void Log<TState>(LogLevel level, EventId what, TState state, Exception? e, Func<TState, Exception?, string> say) { if (what.Id == RelationalEventId.CommandExecuted.Id) Interlocked.Increment(ref count); }
+    public void Log<TState>(LogLevel level, EventId what, TState state, Exception? e, Func<TState, Exception?, string> say) { if (what.Id != RelationalEventId.CommandExecuted.Id) return; Interlocked.Increment(ref count); Heard?.Invoke(say(state, e)); }
     public void Dispose() { }
 }
 
@@ -87,6 +89,13 @@ sealed class TestDisks : IDisks
     public IReadOnlyList<NamedDisk> Named() => All;
 }
 
+/// <summary>How long the videos run, as Downloads would read it from the files. A film nobody gave a length doesn't say.</summary>
+sealed class TestLengths : ILengths
+{
+    public Dictionary<string, int> All { get; } = [];
+    public int? Minutes(string path) => All.TryGetValue(path, out var m) ? m : null;
+}
+
 /// <summary>movo with the real Catalogue, an invented TMDB, and a folder for films. Restart keeps the data and the films.</summary>
 sealed class Home : IAsyncDisposable
 {
@@ -101,6 +110,7 @@ sealed class Home : IAsyncDisposable
     public Questions Questions { get; } = new();
     public TestDisk Disk { get; } = new();
     public TestDisks Disks { get; } = new();
+    public TestLengths Lengths { get; } = new();
     public IReleases Names { get; } = DispatchProxy.Create<IReleases, Reader>();
     public TestApp App { get; private set; } = null!;
     public string Movies => Path.Combine(folder, "Movies");
@@ -130,7 +140,7 @@ sealed class Home : IAsyncDisposable
     {
         s.AddHttpClient(Catalogue.Tmdb.Client).ConfigurePrimaryHttpMessageHandler(() => outside.GetTestServer().CreateHandler());
         s.AddLogging(l => l.AddProvider(Questions).AddFilter<Questions>("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information));
-        s.AddSingleton<TimeProvider>(Clock).AddSingleton<IHandle<LibraryChanged>>(Ears).AddSingleton<IHandle<Reachable>>(Ears).AddSingleton<Disk>(Disk).AddSingleton(Names).AddSingleton<IDisks>(Disks);
+        s.AddSingleton<TimeProvider>(Clock).AddSingleton<IHandle<LibraryChanged>>(Ears).AddSingleton<IHandle<Reachable>>(Ears).AddSingleton<Disk>(Disk).AddSingleton(Names).AddSingleton<IDisks>(Disks).AddSingleton<ILengths>(Lengths);
     }, [$"--data={Path.Combine(folder, "data")}", "--Outside:Tmdb=http://localhost/tmdb/", "--Outside:TmdbImages=http://localhost/tmdb/", .. settings]);
 
     public async Task Restart()
@@ -145,6 +155,15 @@ sealed class Home : IAsyncDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using (var f = System.IO.File.Create(path)) f.SetLength((long)(gb * 1e9));
         System.IO.File.SetLastWriteTimeUtc(path, at ?? new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+        return path;
+    }
+
+    /// <summary>A file that begins with these bytes, and is as large as it has to be without taking the room.</summary>
+    public static string File(string path, byte[] start, double mb)
+    {
+        File(path, mb / 1000);
+        using (var f = System.IO.File.OpenWrite(path)) f.Write(start);
+        System.IO.File.SetLastWriteTimeUtc(path, new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc));
         return path;
     }
 

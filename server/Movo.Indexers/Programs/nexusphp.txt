@@ -1,0 +1,24 @@
+# NexusPHP: torrent sites with an account, most of them Chinese. Written from its public source, github.com/xiaomlove/nexusphp, and tried on the real program.
+# Sites change how it looks, so this goes by where the links lead and not by colors and class names.
+program: NexusPHP
+known-by: meta[name=generator][content*=NexusPHP], form[action*="takelogin.php"]
+lets-in: name and password
+sign-in: login.php
+  form: form[action*="takelogin.php"]
+  code: two_step_code
+  # A picture with letters to type
+  person: [name=imagestring]
+  proof: api/challenge
+  signed-in: a[href*="logout.php"], a[href*="usercp.php"]
+# It looks at three words at most, so the season comes first
+search: torrents.php?incldead=1&spstate=0&search_area=0&search_mode=0&sort=7&type=desc&pageSize=100&search={part}+{title}
+  by-imdb: torrents.php?incldead=1&spstate=0&search_area=4&search_mode=0&sort=7&type=desc&pageSize=100&search={imdb}
+each-result: table:has(> * > tr > * > a[href*="sort=5"]) > tbody > tr:has(a[href*="details.php?id="])
+  name: a[title][href*="details.php?id="]@title or a[href*="details.php?id="]
+  link: a[href*="download.php?"]
+  page: a[href*="details.php?id="]
+  size: under a[href*="sort=5"]
+  sharing: under a[href*="sort=7"]
+  added: under a[href*="sort=4"] then [title]@title or under a[href*="sort=4"]
+nothing-found: body:not(:has(a[href*="download.php?"])) [name=search]
+download-link: a[href*="download.php?"]

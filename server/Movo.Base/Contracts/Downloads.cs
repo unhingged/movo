@@ -86,7 +86,8 @@ public sealed record CheckView(
 /// <summary>A change to what movo would do. Null leaves it as it is. An empty FolderId goes back to the tags.</summary>
 public sealed record CheckChange(string? TitleId, IReadOnlyList<string>? Tags, string? FolderId, string? Film);
 
-public sealed record CheckAnswer(bool Always);
+/// <summary>Yes, as it stands, or with a change that is part of the same press: another title, another file or another folder. Undo then takes both back.</summary>
+public sealed record CheckAnswer(bool Always, CheckChange? Change = null);
 
 /// <summary>What putting it right would do. Busy: movo is working on the files right now, so this is how it stands, and nothing can be changed yet.</summary>
 public sealed record FixView(string Id, TitleRef Title, long Size, string Path, IReadOnlyList<TagView> Tags, string? FolderId, string? ByTags, IReadOnlyList<PlaceChoice> Folders, string Goes, bool Moves, bool OneDisk, bool Changed, string Says, bool Busy = false);

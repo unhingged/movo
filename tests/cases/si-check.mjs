@@ -1,16 +1,22 @@
 import { finds, indexer, pick } from './_indexers.mjs';
 
-// A site that turns programs away: with somebody's own visit, and with a helper program
+// A site that turns programs away: just trying, then with somebody's own visit, and with a helper program
 export default async (t) => {
   await pick(t, 'Marmalade Index');
+  await t.see('Marmalade Index may want to see a real browser');
+  await t.see("It may let movo in all the same, so just try. If it doesn't, there are two more ways. The site decides who it lets in.");
+  await t.look('try');
+  await t.press('Test and add');
   await t.see('Marmalade Index wants to see a real browser');
-  await t.see('There are two ways to try. Neither is certain, because the site decides who it lets in.');
+  await t.see('It turned movo away. Show it your own visit, or let a helper program open it.');
+  await t.look('turned away');
+  await t.press('Use your own visit');
   await t.look('visit');
   await t.type('Cookie', 'visit=refused');
   await t.press('Test and add');
   await t.see('Marmalade Index turned movo away');
   await t.look('away');
-  await t.press('With a helper program');
+  await t.press('A helper program');
   await t.see('It opens the site in a real browser on your own server and hands the page to movo.');
   await t.look('helper');
   await t.type('Address of the helper', 'http://nowhere.example:8191');
@@ -38,6 +44,7 @@ export default async (t) => {
   await t.press('Add an indexer');
   await t.type('Find a site', 'Marmalade');
   await t.press('Marmalade Index');
+  await t.press('Your own visit');
   await t.type('Cookie', 'visit=abc');
   await t.press('Test and add');
   await t.see('Marmalade Index works and is added');

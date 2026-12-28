@@ -1,0 +1,20 @@
+# TBDev and what grew out of it: TBSource, U-232 and many sites that were built on them. Written from their public source: github.com/tbdevnet/tbdev,
+# github.com/tiev0li/tbsource, github.com/yunasc/tbdev and github.com/Bigjoos/U-232-V5.
+# The headings are links in some and only words in others, so a column is found by the links in it, and the size and the day by what they look like.
+program: TBDev
+known-by: meta[name=generator][content*=TBDev], form[action*="takelogin.php"]
+lets-in: name and password
+sign-in: login.php
+  form: form[action*="takelogin.php"]
+  person: [name=captcha], [name=captchaSelection], #captchalogin
+  signed-in: a[href*="logout.php"]
+search: browse.php?search={title}+{part}&searchin=title&incldead=1
+each-result: tr:not(:has(tr)):has(> td:nth-child(5)):has(a[href*="details.php?id="])
+  name: a[title][href*="details.php?id="]@title or a[href*="details.php?id="]
+  link: a[href*="download.php"]
+  page: a[href*="details.php?id="]
+  size: under a[href*="sort=5"] or td:not(:has(a))
+  sharing: under a[href*="seeders"] or under a[href*="sort=7"]
+  added: under a[href*="sort=4"] then i or under a[href*="sort=4"] or td:not(:has(a)):contains(":")
+nothing-found: body:not(:has(a[href*="details.php?id="])) [name=search]
+download-link: a[href*="download.php"]

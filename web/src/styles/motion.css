@@ -11,8 +11,8 @@
 .mv .mo-beam { overflow: hidden; border-radius: 12px; } .mv .mo-beam i { position: absolute; inset: 0 auto 0 0; width: 50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .9), transparent); } .mv .mo-bloom { position: absolute; inset: 0; background: radial-gradient(75% 60% at 34% 22%, oklch(.8 calc(var(--c1) * 1.3) var(--h1) / .5), transparent), radial-gradient(60% 50% at 90% 10%, oklch(.8 calc(var(--c2) * 1.3) var(--h2) / .4), transparent); }
 
 /* Presses answer at once and let go on a spring */
-:root[data-motion="on"] .mv :is(.b, .me-tick, .toggle, .me-thumb) { transition: background-color .18s, scale .36s var(--mo-snap); }
-:root[data-motion="on"] .mv :is(.b, .me-thumb):active:not(:disabled) { scale: .955; transition-duration: .18s, .07s; }
+:root[data-motion="on"] .mv :is(.b, .me-tick, .toggle) { transition: background-color .18s, scale .36s var(--mo-snap); }
+:root[data-motion="on"] .mv :is(.b):active:not(:disabled) { scale: .955; transition-duration: .18s, .07s; }
 :root[data-motion="on"] .mv .b.round:active:not(:disabled) { scale: .9; }
 :root[data-motion="on"] .mv :is(.card, .me-way) { transition: scale .4s var(--mo-snap), background-color .2s; }
 :root[data-motion="on"] .mv :is(.card, .me-way):active { scale: .97; transition-duration: .08s; }

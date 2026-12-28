@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Movo.Contracts;
 
@@ -23,8 +24,14 @@ public static class Sets
     public static readonly ReleaseFacts Nothing = new(null, null, null, null, null, false, false, null, [], [], [], null, false);
 }
 
+/// <summary>Which rules for taking a title without asking everything in the library went through.</summary>
+public sealed class LibraryRules
+{
+    public int Passed { get; set; }
+}
+
 /// <summary>
-/// Keeps the library the same as the disk. First every folder is read: only names, sizes and dates, and nothing is ever changed there. Then each new
+/// Keeps the library the same as the disk. First every folder is read: names, sizes and dates, and a few bytes where a name says too little. Nothing is ever changed there. Then each new
 /// file gets its title. What is found is saved at once, so after a restart movo goes on where it was. A disk that isn't there empties nothing.
 /// </summary>
 public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, Disk disk, Tmdb tmdb, Titles titles, Library library, Art art, Bus bus, Live live, TimeProvider clock, ILogger<Scan> log)
@@ -32,6 +39,13 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
     const int AtOnce = 12;
     /// <summary>In Folder.Vanished: somebody said that the files are really gone.</summary>
     public const int ReallyGone = -1;
+    /// <summary>Goes up when movo becomes more careful, so what it took before is looked at once more.</summary>
+    const int Rules = 1;
+    /// <summary>A film or an episode is hardly ever smaller, so below this its name has to say more.</summary>
+    internal const long Small = 100_000_000;
+    /// <summary>With fewer votes at TMDB, a film whose name is one common word is a coincidence more often than not.</summary>
+    const int WellKnown = 500;
+    readonly ConcurrentDictionary<string, Looked> looked = new(StringComparer.Ordinal);
     readonly SemaphoreSlim one = new(1);
     readonly HashSet<string> touched = [];
     readonly Queue<string> older = new();
@@ -81,7 +95,9 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         {
             Running = true;
             asked = false;
+            await Clean(cancel);
             if (!tmdb.Heard) await tmdb.Try(cancel);
+            await Doubt(cancel);
             var read = new HashSet<string>();
             for (var crossed = 0; ;)
             {
@@ -119,6 +135,112 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         return await db.Set<Folder>().AsNoTracking().OrderBy(f => f.AddedAt).ToListAsync(cancel);
     }
 
+    // ---------- What movo took for a film before ----------
+
+    /// <summary>
+    /// An older movo took source code for films, because .ts is also TypeScript. A name and a size are enough to know most of it, so this asks no disk and nobody
+    /// else, and comes first.
+    /// </summary>
+    async Task Clean(CancellationToken cancel)
+    {
+        List<Library.Wrong> wrong;
+        await using (var db = await dbs.CreateDbContextAsync(cancel))
+        {
+            var folders = await db.Set<Folder>().ToDictionaryAsync(f => f.Id, f => f.Path, cancel);
+            wrong = [.. (await db.Set<HeldRow>().Where(r => r.Size < Head.Least || Names.ToolFolders.Any(n => r.Path.Contains(n))).Select(r => new { r.Id, r.FolderId, r.SetId, r.TitleId, r.Path, r.Size }).ToListAsync(cancel))
+                .Where(r => folders.TryGetValue(r.FolderId, out var root) && Walk.Never(root, r.Path, r.Size)).Select(r => new Library.Wrong(r.Id, r.FolderId, r.SetId, r.TitleId))];
+        }
+
+        await Drop(wrong, cancel);
+    }
+
+    async Task Drop(IReadOnlyCollection<Library.Wrong> wrong, CancellationToken cancel)
+    {
+        if (wrong.Count == 0) return;
+        var (titles, shared) = await library.Never(wrong, cancel);
+        touched.UnionWith(titles);
+        log.LogInformation("{Files} files that hold no video left the library. They had become {Titles} titles", wrong.Count, titles.Count);
+        if (shared.Count > 0) await Again(shared, cancel);
+        await Say(cancel, first: true);
+    }
+
+    /// <summary>Real files that were one set with them may have got their title from the name of such a file. When it doesn't fit their own names, movo looks it up again.</summary>
+    async Task Again(IReadOnlyCollection<string> sets, CancellationToken cancel)
+    {
+        var folders = (await Folders(cancel)).ToDictionary(f => f.Id);
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        await using var scope = scopes.CreateAsyncScope();
+        var facts = scope.ServiceProvider.GetRequiredService<IReleases>().Read;
+        foreach (var id in sets)
+        {
+            var rows = await db.Set<HeldRow>().AsNoTracking().Where(r => r.SetId == id).ToListAsync(cancel);
+            if (rows.Count == 0 || !folders.TryGetValue(rows[0].FolderId, out var folder) || await db.Set<FileSet>().AnyAsync(s => s.Id == id && s.Said, cancel)) continue;
+            var title = rows.FirstOrDefault(r => r.State is FileState.Held)?.TitleId;
+            if (title is not null && await Fits(folder, rows, title, facts, cancel)) continue;
+            await db.Set<HeldRow>().Where(r => r.SetId == id && (r.State == FileState.Held && r.TitleId == title || r.State == FileState.Unsure)).ExecuteUpdateAsync(u => u.SetProperty(r => r.State, FileState.New).SetProperty(r => r.TitleId, (string?)null), cancel);
+            if (title is null) continue;
+            await library.Count([title], cancel, onPurpose: true, say: false);
+            touched.Add(title);
+        }
+    }
+
+    async Task<bool> Fits(Folder folder, IReadOnlyList<HeldRow> rows, string title, Func<string, ReleaseFacts> facts, CancellationToken cancel)
+    {
+        if (Names.Number(Path.GetRelativePath(folder.Path, rows[0].Path)) is not null) return true;
+        try
+        {
+            var full = (await tmdb.About(title, cancel)).Value;
+            string[] called = [full.Shown, full.Original, .. full.Others];
+            return Candidates(folder, rows, facts).SelectMany(c => c.Name.Split(" aka ", StringSplitOptions.TrimEntries).Append($"{c.Name} {c.Year}")).Any(n => called.Any(c => Titles.Alike(n, c) >= .9));
+        }
+        // Nobody can tell now, so it stays
+        catch (Movo.Problem) { return true; }
+    }
+
+    /// <summary>
+    /// Once, after the update that made movo more careful: what it took for a title by itself, and wouldn't take any more, goes to the list of questions. An answer
+    /// somebody gave stays. A folder that was never read has only what movo put there itself.
+    /// </summary>
+    async Task Doubt(CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var settings = new Settings(db);
+        if ((await settings.Get<LibraryRules>(cancel)).Passed >= Rules) return;
+        var folders = (await Folders(cancel)).Where(f => f.ReadAt is not null).ToDictionary(f => f.Id);
+        var said = await db.Set<FileSet>().Where(s => s.Said).Select(s => s.Id).ToHashSetAsync(cancel);
+        var sets = (await db.Set<HeldRow>().AsNoTracking().Where(r => r.State == FileState.Held).OrderBy(r => r.Id).ToListAsync(cancel)).Where(r => folders.ContainsKey(r.FolderId) && !said.Contains(r.SetId)).GroupBy(r => (r.SetId, r.TitleId)).ToList();
+        var known = await titles.Known([.. sets.Select(s => s.Key.TitleId!).Distinct()], cancel);
+        await using var scope = scopes.CreateAsyncScope();
+        var facts = scope.ServiceProvider.GetRequiredService<IReleases>().Read;
+        var (changed, all) = (new HashSet<string>(), true);
+        foreach (var set in sets)
+        {
+            var (rows, title, folder) = (set.ToList(), set.Key.TitleId!, folders[set.First().FolderId]);
+            var names = Candidates(folder, rows, facts);
+            var year = known.GetValueOrDefault(title)?.Year;
+            try
+            {
+                var by = names.FirstOrDefault(n => n.Year is { } y && (year is null || Math.Abs(y - year.Value) <= 1)) ?? names.FirstOrDefault(n => n.Year is null);
+                if (await Enough(folder, rows, title, by, facts, cancel)) rows.RemoveAll(r => r.Size >= Head.Least);
+            }
+            catch (Movo.Problem) { all = false; continue; }
+            if (rows.Count == 0) continue;
+            var ids = rows.ConvertAll(r => r.Id);
+            await db.Set<HeldRow>().Where(r => ids.Contains(r.Id) && r.State == FileState.Held && r.TitleId == title).ExecuteUpdateAsync(u => u.SetProperty(r => r.State, FileState.Unsure).SetProperty(r => r.TitleId, (string?)null).SetProperty(r => r.Episodes, Array.Empty<EpisodeRef>()), cancel);
+            if (await db.Set<FileSet>().FindAsync([set.Key.SetId], cancel) is not { } question) db.Add(question = new() { Id = set.Key.SetId, FolderId = folder.Id });
+            (question.Guesses, question.Read) = ([title], names.FirstOrDefault()?.Name ?? Disc.Stem(rows[0].Path));
+            changed.Add(title);
+            // Somebody answered at the same moment. Then there is nothing left to ask
+            try { await db.SaveChangesAsync(cancel); }
+            catch (DbUpdateException) { db.ChangeTracker.Clear(); }
+        }
+
+        foreach (var some in changed.Chunk(200)) await library.Count(some, cancel, onPurpose: true, say: false);
+        touched.UnionWith(changed);
+        if (all) await settings.Save(new LibraryRules { Passed = Rules }, cancel);
+        if (changed.Count > 0) await Say(cancel, first: true);
+    }
+
     // ---------- What is on the disk ----------
 
     public async Task Read(Folder folder, CancellationToken cancel)
@@ -127,15 +249,20 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         await Say(cancel, first: folder.ReadAt is null);
         await using var db = await dbs.CreateDbContextAsync(cancel);
         db.ChangeTracker.AutoDetectChangesEnabled = false;
-        var known = (await db.Set<HeldRow>().AsNoTracking().Where(r => r.FolderId == folder.Id).Select(r => new { r.Id, r.Path, r.Size, r.ChangedAt, r.TitleId, r.Subtitles }).ToListAsync(cancel)).ToDictionary(r => r.Path, StringComparer.Ordinal);
+        var known = (await db.Set<HeldRow>().AsNoTracking().Where(r => r.FolderId == folder.Id).Select(r => new { r.Id, r.Path, r.SetId, r.Size, r.ChangedAt, r.State, r.TitleId, r.Subtitles }).ToListAsync(cancel)).ToDictionary(r => r.Path, StringComparer.Ordinal);
         var room = disk.Room(folder.Path);
         var state = disk.State(folder.Path);
         if (state is FolderState.Gone or FolderState.NoRead) { await Save(folder, f => f.State = state, cancel); return; }
 
         var others = (await Folders(cancel)).Where(f => f.Id != folder.Id).Select(f => f.Path).ToHashSet(Disk.Same);
-        var walk = new Walk(folder.Path, others);
+        var walk = new Walk(folder.Path, others, looked);
         await Task.Run(() => walk.Go(at => Reading = at, cancel), cancel);
         if (walk.Blind.Contains(folder.Path)) { await Save(folder, f => f.State = FolderState.NoRead, cancel); return; }
+
+        // These are there, and movo looked into them: they never were films. They aren't lost, so they say nothing about whether the disk is connected
+        var never = known.Values.Where(r => walk.NoVideo.Contains(r.Path)).ToList();
+        foreach (var n in never) known.Remove(n.Path);
+        await Drop([.. never.Select(n => new Library.Wrong(n.Id, folder.Id, n.SetId, n.TitleId))], cancel);
 
         // Walking takes a while. A film that came or was deleted meanwhile, through movo, is neither new nor lost
         var now = await db.Set<HeldRow>().AsNoTracking().Where(r => r.FolderId == folder.Id).Select(r => r.Path).ToHashSetAsync(StringComparer.Ordinal, cancel);
@@ -190,6 +317,8 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
             {
                 var read = Facts(f.Path, facts);
                 await db.Set<HeldRow>().Where(x => x.Id == k.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Size, f.Size).SetProperty(x => x.ChangedAt, f.ChangedAt).SetProperty(x => x.Subtitles, f.Subtitles).SetProperty(x => x.Facts, read), cancel);
+                // It was still being copied when movo asked about it
+                if (k.State is FileState.Unsure && k.Size < Small && f.Size > k.Size) await db.Set<HeldRow>().Where(x => x.Id == k.Id && x.State == FileState.Unsure).ExecuteUpdateAsync(u => u.SetProperty(x => x.State, FileState.New), cancel);
                 if (k.TitleId is not null) changed.Add(k.TitleId);
             }
 
@@ -200,6 +329,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
             changed.UnionWith(some.Select(l => l.TitleId).OfType<string>());
         }
 
+        await LeftOut.Apply(db, folder, cancel);
         await Save(folder, f =>
         {
             (f.State, f.ReadAt) = (state, clock.GetUtcNow());
@@ -209,7 +339,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
     }
 
     /// <summary>What the file's name leaves out is often in the name of its folder.</summary>
-    static ReleaseFacts Facts(string path, Func<string, ReleaseFacts> read)
+    internal static ReleaseFacts Facts(string path, Func<string, ReleaseFacts> read)
     {
         var file = read(Disc.Stem(path));
         if (file.Resolution is not null) return file;
@@ -229,6 +359,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         change(row);
         await db.SaveChangesAsync(cancel);
         await Say(cancel);
+        if (was != row.State) await live.Changed("health");
         if (Back(was, row.State)) await bus.Say(new Reachable(ReachableKind.Folder), cancel);
     }
 
@@ -265,10 +396,13 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
 
         foreach (var d in all)
         {
-            foreach (var r in rows[d.SetId].Where(r => r.State is FileState.New)) (r.State, r.TitleId) = (d.TitleId is not null ? FileState.Held : d.Out ? FileState.Out : FileState.Unsure, d.TitleId);
-            if (d.TitleId is not null || d.Out) continue;
-            if (!sets.TryGetValue(d.SetId, out var set)) db.Add(set = new() { Id = d.SetId, FolderId = rows[d.SetId].First().FolderId });
-            (set.Guesses, set.Read) = (d.Guesses, d.Read);
+            var set = sets.GetValueOrDefault(d.SetId);
+            foreach (var r in rows[d.SetId].Where(r => r.State is FileState.New))
+                // A few kilobytes next to real episodes are no episode, whatever their name says
+                (r.State, r.TitleId, r.Episodes) = d.Out ? (FileState.Out, null, r.Episodes) : d.TitleId is null || r.Size < Head.Least && set is not { Said: true } ? (FileState.Unsure, null, []) : (FileState.Held, d.TitleId, r.Episodes);
+            if (rows[d.SetId].All(r => r.State is not FileState.Unsure)) continue;
+            if (set is null) db.Add(set = new() { Id = d.SetId, FolderId = rows[d.SetId].First().FolderId });
+            (set.Guesses, set.Read) = d.TitleId is null ? (d.Guesses, d.Read) : ([d.TitleId], Disc.Stem(rows[d.SetId].First(r => r.State is FileState.Unsure).Path));
         }
 
         await db.SaveChangesAsync(cancel);
@@ -288,7 +422,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
             try
             {
                 await tmdb.About(written, cancel);
-                return new(id, written, false, [], "");
+                return rows.Any(r => r.Size >= Head.Least) ? new(id, written, false, [], "") : new(id, null, false, [written], Disc.Stem(path));
             }
             catch (Movo.Problem p) when (p.Code == "missing") { /* The number is wrong, so the name decides */ }
 
@@ -299,7 +433,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         {
             foreach (var g in await titles.Likely(name.Name, name.Year, folder.Kind, cancel)) best[g.Id] = Math.Max(g.Sure, best.GetValueOrDefault(g.Id));
             guesses = [.. best.Select(b => new Titles.Likeliness(b.Key, b.Value)).OrderByDescending(g => g.Sure)];
-            if (Titles.Clear(guesses) is { } sure) return new(id, sure.Id, false, [], "");
+            if (Titles.Clear(guesses) is { } sure && await Enough(folder, rows, sure.Id, name, facts, cancel)) return new(id, sure.Id, false, [], "");
         }
 
         // Two series with one name: only one of them may have a ninth season
@@ -307,14 +441,38 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         {
             var most = rows.Select(r => Names.Episodes(Disc.Stem(r.Path), Sets.Folders(folder, r.Path), facts)?.Season ?? 0).Where(s => s < 1900).DefaultIfEmpty().Max();
             var fit = (await Task.WhenAll(same2.Select(async g => (g.Id, Fits: Titles.Seasons((await tmdb.About(g.Id, cancel)).Value).Any(s => s.SeasonNumber >= most))))).Where(g => g.Fits).ToList();
-            if (fit.Count == 1) return new(id, fit[0].Id, false, [], "");
+            if (fit.Count == 1 && await Enough(folder, rows, fit[0].Id, names[0], facts, cancel)) return new(id, fit[0].Id, false, [], "");
         }
 
         return new(id, null, false, [.. guesses.Take(5).Select(g => g.Id)], names.Count > 0 ? names[0].Name : Disc.Stem(path));
     }
 
+    /// <summary>
+    /// Whether these files are enough to take a title without asking. A name alone proves little: there is a film for nearly every common word. A year or the number of an
+    /// episode proves more, and so does a size only a film has. Throws when TMDB would have to say and can't.
+    /// </summary>
+    async Task<bool> Enough(Folder folder, IReadOnlyList<HeldRow> rows, string title, Called? name, Func<string, ReleaseFacts> facts, CancellationToken cancel)
+    {
+        var most = rows.Max(r => r.Size);
+        if (most < Head.Least) return false;
+        if (Names.Number(Path.GetRelativePath(folder.Path, rows[0].Path)) is not null) return true;
+        var holds = folder.Kind is TitleKind.Series ? rows.Select(r => Names.Episodes(Disc.Stem(r.Path), Sets.Folders(folder, r.Path), facts)).OfType<Holds>().ToList() : [];
+        if (holds.Any(h => h.Season is not null || h.Day is not null)) return true;
+        // Two hours don't fit into a trailer's size, and a short film does
+        if (name?.Year is not null) return most >= Small || folder.Kind is TitleKind.Series || await Page() is not { } full || Titles.Minutes(full) is not { } minutes || most >= minutes * 700_000L;
+        // Half an hour of a drawn series can be this small
+        if (most < (holds.Count > 0 ? Small / 5 : Small)) return false;
+        return holds.Count > 0 && most >= Small || name is not null && Titles.Fold(name.Name).Contains(' ') || (await Page())?.VoteCount >= WellKnown;
+
+        async Task<Full?> Page()
+        {
+            try { return (await tmdb.About(title, cancel)).Value; }
+            catch (Movo.Problem p) when (p.Code == "missing") { return null; }
+        }
+    }
+
     /// <summary>What the title could be called, the best source first. A name with a year is worth more than one without.</summary>
-    List<Called> Candidates(Folder folder, IReadOnlyList<HeldRow> rows, Func<string, ReleaseFacts> facts)
+    internal List<Called> Candidates(Folder folder, IReadOnlyList<HeldRow> rows, Func<string, ReleaseFacts> facts)
     {
         var (path, year) = (rows[0].Path, clock.GetUtcNow().Year);
         var folders = Sets.Folders(folder, path);
@@ -419,6 +577,8 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         await live.Changed("library");
     }
 
+    internal static Movo.Problem WrongKind(TitleKind kind) => new("kind", kind is TitleKind.Movie ? "This folder is for movies. Choose a movie, or move the files to a folder for series." : "This folder is for series. Choose a series, or move the files to a folder for movies.");
+
     async Task<List<string>> Decided(string setId, string? titleId, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
@@ -427,7 +587,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         var folder = await db.Set<Folder>().AsNoTracking().SingleAsync(f => f.Id == rows[0].FolderId, cancel);
         if (titleId is not null)
         {
-            if (Tmdb.Read(titleId).Kind != folder.Kind) throw new Problem("kind", folder.Kind is TitleKind.Movie ? "This folder is for movies. Choose a movie, or move the files to a folder for series." : "This folder is for series. Choose a series, or move the files to a folder for movies.");
+            if (Tmdb.Read(titleId).Kind != folder.Kind) throw WrongKind(folder.Kind);
             await tmdb.About(titleId, cancel);
             await using var scope = scopes.CreateAsyncScope();
             await Give(rows, folder, titleId, scope.ServiceProvider.GetRequiredService<IReleases>().Read, cancel);

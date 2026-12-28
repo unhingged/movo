@@ -2,7 +2,7 @@ import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { IndexerPage, IndexerView, ShareHow } from '../../api/types';
 import { Button, Code, Empty, Group, Icon, Load, Note, Page, Row, Tag, Toggle, useToast } from '../../kit';
-import { Chip } from './AddSheet';
+import { Chip } from './Browse';
 import { ACCESS, agoLow, cap, days, goalText, host, kindOf, num, secs, TROUBLE, useChange, useIndexer, useNow } from './api';
 import { Learn } from './Learn';
 import { StateTag, useSheets } from './List';

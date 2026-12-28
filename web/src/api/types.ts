@@ -65,6 +65,12 @@ export interface AskAnswer {
   outcome: AskOutcome;
 }
 
+export interface AskDone {
+  undo: string;
+  files: number;
+  late: number;
+}
+
 export interface AskEpisode {
   number: number;
   name: string;
@@ -73,11 +79,26 @@ export interface AskEpisode {
   airs: string | null;
 }
 
+export interface AskFile {
+  name: string;
+  size: number;
+}
+
+export interface AskFolder {
+  path: string;
+  name: string;
+  files: number;
+}
+
 export interface AskFor {
   titleId: string;
   seasons: number[] | null;
   episodes: EpisodeRef[] | null;
   qualityId: string | null;
+}
+
+export interface AskLeave {
+  path: string;
 }
 
 export type AskOutcome = 'asked' | 'started' | 'joined' | 'added' | 'already';
@@ -94,6 +115,33 @@ export interface AskSeason {
   asked: boolean;
   airs: string | null;
   missing: number[];
+}
+
+export interface AskView {
+  id: string;
+  sets: string[];
+  kind: TitleKind;
+  read: string;
+  year: number | null;
+  season: number | null;
+  file: string;
+  files: number;
+  size: number;
+  resolution: number | null;
+  guesses: TitleCard[];
+  lead: string | null;
+  same: string | null;
+  why: string;
+  minutes: number | null;
+  runs: number | null;
+  together: string | null;
+  folder: string;
+  near: string[];
+  nearMore: number;
+  inside: AskFile[];
+  leave: AskFolder | null;
+  was: string | null;
+  ours: boolean;
 }
 
 export type AskWhen = 'first' | 'normal' | 'last';
@@ -115,6 +163,12 @@ export interface AsksLeft {
   count: number | null;
   limit: Limit | null;
   freesAt: string | null;
+}
+
+export interface AsksView {
+  questions: number;
+  files: number;
+  items: AskView[];
 }
 
 export type BackupEvery = 'night' | 'week' | 'never';
@@ -174,6 +228,7 @@ export interface CatalogueView {
 
 export interface CheckAnswer {
   always: boolean;
+  change: CheckChange | null;
 }
 
 export interface CheckChange {
@@ -377,6 +432,23 @@ export interface Fault {
   text: string;
 }
 
+export interface FieldChoice {
+  id: string;
+  label: string;
+}
+
+export type FieldKind = 'text' | 'secret' | 'switch' | 'choice' | 'note';
+
+export interface FileAnswer {
+  sets: string[];
+  titleId: string | null;
+  was: string | null;
+}
+
+export interface FileAnswers {
+  answers: FileAnswer[];
+}
+
 export interface FiledView {
   id: string;
   title: TitleRef;
@@ -398,7 +470,7 @@ export interface FixChange {
   folderId: string | null;
 }
 
-export type FixKind = 'address' | 'cookie' | 'unlock' | 'anyWay';
+export type FixKind = 'address' | 'cookie' | 'unlock' | 'anyWay' | 'account';
 
 export interface FixView {
   id: string;
@@ -566,6 +638,7 @@ export interface IndexerDraft {
   agent: string | null;
   helper: string | null;
   unlock: boolean;
+  fields: Record<string, string> | null;
 }
 
 export interface IndexerPage {
@@ -612,6 +685,7 @@ export interface IndexerView {
   slow: boolean;
   helper: string | null;
   proxy: ProxyView | null;
+  fields: Record<string, string> | null;
 }
 
 export interface InviteForm {
@@ -677,9 +751,27 @@ export interface KeptFile {
   why: string;
 }
 
+export interface KnownTitle {
+  title: TitleCard;
+  votes: number;
+  names: string[];
+}
+
 export interface LanguageEffect {
   language: string | null;
   forecast: Forecast;
+}
+
+export interface LeftOutView {
+  id: string;
+  path: string;
+  files: number;
+}
+
+export interface LeftView {
+  folders: LeftOutView[];
+  files: LeftOutView[];
+  moreFiles: number;
 }
 
 export interface LetterSample {
@@ -726,6 +818,7 @@ export interface LibraryView {
   size: number;
   genres: string[];
   newest: string | null;
+  instead: string | null;
 }
 
 export interface Limit {
@@ -1551,6 +1644,13 @@ export interface SearchView {
   oldSince: string | null;
   with: TitleWith[];
   exactly: string | null;
+  instead: string | null;
+  meant: string | null;
+  called: string | null;
+  near: TitleCard[];
+  season: number | null;
+  total: number | null;
+  here: number;
 }
 
 export interface SeasonPick {
@@ -1653,6 +1753,16 @@ export interface SignedInDevice {
 
 export type SiteAccess = 'open' | 'free' | 'members';
 
+export interface SiteField {
+  id: string;
+  label: string;
+  kind: FieldKind;
+  start: string | null;
+  choices: FieldChoice[] | null;
+  main: boolean;
+  text: string | null;
+}
+
 export interface SiteFile {
   text: string;
 }
@@ -1664,12 +1774,30 @@ export interface SiteFileRead {
 
 export type SiteHow = 'newznab' | 'torznab' | 'feed' | 'builtIn' | 'file';
 
+export interface SiteListFrom {
+  name: string;
+  address: string;
+}
+
 export interface SiteListView {
   at: string | null;
   version: string | null;
   write: string | null;
   report: string | null;
   offer: string | null;
+  from: SiteListFrom | null;
+  problem: string | null;
+}
+
+export interface SiteLook {
+  address: string;
+  program: string | null;
+}
+
+export interface SiteLooked {
+  site: SiteView;
+  file: string | null;
+  runs: string;
 }
 
 export interface SiteView {
@@ -1690,6 +1818,9 @@ export interface SiteView {
   checks: boolean;
   lasts: string | null;
   alike: number;
+  fields: SiteField[] | null;
+  addresses: string[] | null;
+  nameOnly: boolean;
 }
 
 export type SiteWay = 'nothing' | 'key' | 'login' | 'cookie';
@@ -1697,6 +1828,7 @@ export type SiteWay = 'nothing' | 'key' | 'login' | 'cookie';
 export interface SitesView {
   sites: SiteView[];
   list: SiteListView | null;
+  programs: string[] | null;
 }
 
 export interface Standing {
@@ -1842,6 +1974,8 @@ export interface TitleCard {
   genres: string[];
   standing: Standing;
   hasPoster: boolean;
+  hasBackdrop: boolean;
+  hasLettering: boolean;
   minutes: number | null;
   seasons: number | null;
 }

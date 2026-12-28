@@ -1,8 +1,8 @@
 /* What a person in the household sees in the browser, and the title pages everybody shares: join and sign in, Discover,
-   search, a title, asking for it, my requests, the library, and the account sheet. The ask and account sheets also open on the phone. */
+   a title, asking for it, my requests, the library, and the account sheet. The ask and account sheets also open on the phone. */
 (function () {
   const M = Movo, { esc, icon, btn, group, row, note } = M, D = M.do, HERE = new URL('.', document.currentScript.src).href, DAY = 86400000;
-  const POPULAR = ['dune', 'the-bear', 'past-lives', 'everything-everywhere', 'shogun', 'arrival', 'interstellar', 'only-murders', 'paddington-2', 'portrait-lady-fire', 'palm-springs', 'slow-horses', 'aftersun', 'blade-runner-2049'];
+  const POPULAR = M.POPULAR = ['shogun', 'dune', 'slow-horses', 'the-bear', 'everything-everywhere', 'only-murders', 'past-lives', 'arrival', 'interstellar', 'paddington-2', 'portrait-lady-fire', 'palm-springs', 'aftersun', 'blade-runner-2049'];
   const GENRES = [...new Set(M.titles.flatMap((t) => t.g))].sort();
 
   /* ---------- Words ---------- */
@@ -16,7 +16,8 @@
   const frees = (W, p) => { const l = W.requests.filter((r) => r.by[0] === p.id && r.state !== 'declined' && r.at > W.now - span(p)).map((r) => r.at).sort((a, b) => a - b); return l.length ? day(W, l[0] + span(p)) : ''; };
   const active = (W, id) => W.requests.find((r) => r.title === id && !['ready', 'declined'].includes(r.state));
   const viewer = (c) => !c.me || c.me.role === 'viewer', look = (c) => `You can look around and watch. To ask for titles, ${boss(c.W)} can make you a member.`;
-  const facts = (t) => `<p class="me-facts"><span>${t.y}</span><span>${t.kind === 'series' ? many(t.eps.length, 'season') : dur(t.min)}</span><span>${t.g.join(', ')}</span><span class="me-rate">${icon('star')}<span>${t.r.toFixed(1)}<i class="me-sr"> out of 10</i></span></span></p>`;
+  const rate = (t) => `<span class="me-rate">${icon('star')}<span>${t.r.toFixed(1)}<i class="me-sr"> out of 10</i></span></span>`;
+  const facts = (t) => `<p class="me-facts"><span>${t.y}</span><span>${t.kind === 'series' ? many(t.eps.length, 'season') : dur(t.min)}</span><span>${t.g.join(', ')}</span>${rate(t)}</p>`;
   /* The server's log is written for whoever runs it. These are the same events for everybody else */
   const plain = (s) => [[/^Approved without asking/, 'No approval needed'], [/^Asking /, 'movo started looking'], [/^Picked/, 'Found a good copy'], [/none good enough/, 'Nothing good enough yet, movo keeps looking'], [/is downloading it$/, 'The download started'], [/^No progress/, 'That copy got stuck, so movo took another one'], [/download app doesn/, 'Waiting for the download app'], [/^Not enough space/, 'The disk is full'], [/^No indexer/, 'movo couldn\'t search'], [/^In the library/, 'Ready to watch']].reduce((x, [re, to]) => (re.test(s) ? to : x), s);
   const trouble = (c, r) => ({ nothing: 'No good copy is out there yet. movo looks again every few hours.', stalled: 'The download stopped moving. If that lasts, movo takes another copy by itself.', client: `The download app on the server is off. ${boss(c.W)} can see it, and movo carries on once it's back.`, space: `The disk is full. ${boss(c.W)} can see it.`, sites: `movo can't search right now. ${boss(c.W)} can see it.` }[r.stuck.code] || r.stuck.text);
@@ -32,7 +33,6 @@
   const leads = (c) => { const fresh = Object.entries(c.W.have).sort((a, b) => b[1].added - a[1].added).map(([id]) => id); return viewer(c) && fresh.length ? fresh.slice(0, 6) : POPULAR.slice(0, 6); };
   M.star = (c) => (leads(c).includes(c.f.star) ? c.f.star : leads(c)[0]);
   const pick = (c, model, label, items) => `<span class="me-pick"><select data-model="${model}" aria-label="${label}">${items.map(([k, t]) => `<option value="${k}" ${k === (c.f[model] || items[0][0]) ? 'selected' : ''}>${t}</option>`).join('')}</select>${icon('updown')}</span>`;
-  const find = (c, model) => `<span class="me-find" ${model === 'dq' ? 'data-do="member.find"' : ''}>${icon('search')}<input data-model="${model}" data-enter="member.enter" value="${esc(c.f[model] || '')}" placeholder="Movies, series, people" aria-label="Search movies, series and people" autocomplete="off" spellcheck="false">${c.f[model] ? `<button data-do="set:${model}:" aria-label="Clear the search">${icon('close')}</button>` : ''}</span>`;
   const eye = (c) => `<button class="me-eye" data-do="member.eye" aria-label="${c.f.eye ? 'Hide the password' : 'Show the password'}">${icon(c.f.eye ? 'eyeoff' : 'eye')}</button>`;
   const secret = (c, model, label, o = {}) => M.field(c, model, label, { type: c.f.eye ? 'text' : 'password', end: eye(c), auto: 'current-password', ...o });
 
@@ -47,13 +47,13 @@
       if (r && c.admin && M.views.web.request) out.push(btn('Open the request', `go:request:id:${r.id}`, { c: h ? '' : 'main' }));
       if (mine && ['asked', 'approved', 'searching', 'nothing'].includes(r.state)) out.push(btn('Withdraw', `member.withdraw:${r.id}`));
     }
-    if (o.more) out.push(btn('Read more', `go:title:id:${id}`, { c: out.length ? '' : 'main' }));
+    if (o.more) { if (out.some((b) => b.includes('b main'))) out.push(btn('', `go:title:id:${id}`, { c: 'round', icon: 'info', label: 'Read more' })); else out.unshift(btn('Read more', `go:title:id:${id}`, { c: 'main' })); }
     const why = h && !on ? `<p class="me-why">${W.player ? 'Jellyfin doesn\'t answer right now, so this can\'t be played yet.' : 'No player is connected yet. The file is safe in the library.'}</p>` : !h && viewer(c) && !o.more ? `<p class="me-why">${look(c)}</p>` : '';
     return `${out.length ? `<div class="acts">${out.join('')}</div>` : ''}${why}`;
   }
   /* Where it is: the five frames and what happened so far */
   const story = (c, r) => `<section class="group" data-k="story"><h2>Where it is</h2><div class="rows me-story">${M.frames(r, { big: true })}${r.stuck ? `<p class="me-stuck">${icon('warn')}<span>${esc(c.admin ? r.stuck.text : trouble(c, r))}</span></p>` : ''}<ol>${[...r.log].reverse().map((l, i) => `<li data-k="l${r.log.length - i}"><span>${esc(c.admin ? l.text : plain(l.text))}</span><time>${M.ago(c.W, l.at)}</time></li>`).join('')}</ol></div></section>`;
-  M.parts.story = story; M.parts.shelf = shelf;
+  Object.assign(M.parts, { story, shelf, stand, acts, pick });
 
   /* ---------- Join and sign in ---------- */
   const door = (c, inner) => `<div class="me-door"><div class="me-wall" aria-hidden="true">${['dune', 'spirited-away', 'severance', 'amelie', 'interstellar', 'bluey', 'grand-budapest', 'parasite', 'arcane', 'her', 'coco', 'fury-road'].map((id) => M.poster(id, { quiet: true })).join('')}</div><main class="me-in" aria-label="movo">${(c.v.stack.at(-1) || {}).at === 'inbox' ? btn('Back to the inbox', 'back', { icon: 'back', c: 'me-tomail' }) : ''}<div class="brand">movo</div>${inner}</main></div>`; M.parts.door = door; M.parts.secret = secret;
@@ -86,31 +86,54 @@
     if (!ok) { c.f.bad = true; return; } D.signedIn(c.W, p, 'This browser'); c.f = {}; c.v.as = p.id; c.root(M.isAdmin(p) && M.views.web.overview ? 'overview' : 'discover');
   });
 
-  /* ---------- Discover ---------- */
-  M.view('web', 'discover', { title: 'Discover', nav: true, icon: 'discover', order: 10, wide: true, tools: (c) => `${pick(c, 'genre', 'Genre', [['', 'All genres'], ...GENRES.map((g) => [g, g])])}${find(c, 'dq')}`, render: (c) => {
-    const W = c.W, g = c.f.genre; if (c.f.dq) return found(c, c.f.dq, 'dq');
-    if (g) { const ids = M.titles.filter((t) => t.g.includes(g)).sort((a, b) => b.r - a.r).map((t) => t.id); return `<section class="me-sec"><header><h2>${g}</h2><span class="soft">${many(ids.length, 'title')}, best rated first</span></header><div class="shelf">${ids.map((id) => card(c, id)).join('')}</div></section>`; }
-    const fresh = Object.entries(W.have).sort((a, b) => b[1].added - a[1].added).map(([id]) => id), star = M.star(c), t = T(star), way = W.requests.filter((r) => c.me && r.by.includes(c.me.id) && !['ready', 'declined'].includes(r.state));
-    return `<div class="me-lead">${hero(star, `<div class="me-say"><p class="me-over">${W.have[star] && viewer(c) ? 'New in the library' : 'Popular this week'}</p><h2>${esc(t.t)}</h2>${facts(t)}<p class="me-sum">${esc(t.s)}</p>${acts(c, star, { more: true })}</div>${stand(star)}`, 'feat')}<div class="me-reel" role="group" aria-label="What to show here">${leads(c).map((id) => `<button class="me-thumb" data-do="set:star:${id}" aria-pressed="${id === star}" aria-label="Show ${esc(T(id).t)}">${M.poster(id, { quiet: true })}</button>`).join('')}</div></div>`
-      + (way.length ? `<section class="me-sec" data-k="way"><header><h2>On its way</h2>${c.me.role === 'member' ? btn('My requests', 'root:mine', { c: 'plain' }) : ''}</header><div class="me-ways">${way.map((r) => `<button class="me-way" data-k="${r.id}" data-do="go:title:id:${r.title}">${M.poster(r.title, { c: 'm', quiet: true })}<span><b>${esc(T(r.title).t)}</b><small>${r.seasons ? seasons(r.seasons) : T(r.title).y}</small>${M.frames(r)}<small class="me-st ${M.say(r).tone}">${icon(M.say(r).icon)}<span>${esc(M.say(r).text)}</span></small></span></button>`).join('')}</div></section>` : '')
-      + shelf(c, 'pop', 'Popular now', POPULAR.filter((x) => x !== star)) + shelf(c, 'new', 'New in the library', fresh.slice(0, 12), 'root:library') + shelf(c, 'series', 'Series', M.titles.filter((x) => x.kind === 'series').map((x) => x.id)); } });
-  M.act('member.slide', (c, key, way) => { const s = c.el.querySelector(`[data-shelf="${key}"]`); if (!s) return; const end = s.scrollWidth - s.clientWidth, at = s.scrollLeft, to = way < 0 ? (at < 4 ? end : at - s.clientWidth * .8) : (at > end - 4 ? 0 : at + s.clientWidth * .8); /* past an end it goes round, so an arrow always does something */ s.scrollTo({ left: to, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
-
-  /* ---------- Search ---------- */
-  const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), crew = (t) => `${t.by}, ${t.cast}`.split(', '), recent = (c) => ((c.W.recent = c.W.recent || {})[c.me ? c.me.id : ''] ||= []);
-  function found(c, q, model) {
-    const s = fold(q.trim()); if (!s) return ''; const hit = (x) => fold(x).split(/[\s:]+/).some((w, i, all) => all.slice(i).join(' ').startsWith(s)), names = [...new Set(M.titles.flatMap(crew))].filter(hit), by = M.titles.filter((t) => hit(t.t)), via = M.titles.filter((t) => !by.includes(t) && crew(t).some(hit)), exact = names.length === 1 && fold(names[0]) === s;
-    if (!by.length && !via.length) return M.empty('search', `Nothing matches "${esc(q.trim())}"`, 'Check the spelling, or try one word of the title or a name.', btn('Clear the search', `set:${model}:`));
-    const line = (t) => row({ img: M.poster(t.id, { c: 's', quiet: true }), title: esc(t.t), sub: `${t.kind === 'series' ? 'Series' : 'Movie'}, ${t.y}${by.includes(t) ? '' : `, with ${M.list(crew(t).filter(hit).map(esc))}`}`, trail: (({ k, tone, text, icon: i }) => (k === 'none' ? '<span class="me-none">Not here yet</span>' : M.pill(tone, text, i)))(M.where(c.W, t.id)), do: `member.pick:${t.id}`, c: 'me-req' });
-    return `<div class="me-found">${by.length ? group(by.map(line), { head: 'Titles' }) : ''}${names.length && !exact ? group(names.slice(0, 5).map((n) => row({ img: M.face({ id: n, name: n }), title: esc(n), sub: many(M.titles.filter((t) => crew(t).includes(n)).length, 'title'), do: `member.name:${model}:${esc(n)}` })), { head: 'People' }) : ''}${via.length ? group(via.map(line), { head: exact ? `With ${esc(names[0])}` : 'With them in it' }) : ''}</div>`;
+  /* ---------- The featured titles, at the top of Discover ----------
+     M.parts.featured(c, { over: (id) => text, acts: (id) => html }) draws them for the web and for a phone. Both options may be left
+     out. How it is laid out follows from the width of the screen it is in: member.css says what a view has to set for it. */
+  /* Wide pictures and a film's own lettering exist for these. DARK: lettering that was made for white paper */
+  const WIDE = ['shogun', 'slow-horses', 'the-bear', 'only-murders', 'severance', 'andor'], DARK = ['severance'], none = new Set(), asked = new Map();
+  const art = (id, k) => (WIDE.includes(id) && !none.has(`${id}-${k}`) ? `${HERE}stills/${id}-${k}.${k === 'logo' ? 'png' : 'jpg'}` : '');
+  const load = (id) => asked.get(id) || asked.set(id, Promise.all(['wide', 'logo'].map((k) => { const i = new Image(); i.src = art(id, k); return i.src && i.decode().catch(() => none.add(`${id}-${k}`)); }))).get(id);
+  M.parts.featured = (c, o = {}) => {
+    const f = c.f, ids = leads(c), id = M.star(c), t = T(id), W = c.W, at = (f.turn || 0) % 2, logo = art(id, 'logo'), size = t.t.length > 40 ? 'longer' : t.t.length > 20 ? 'long' : ''; listen(c);
+    load(id).then(() => { if (c.none !== none.size) { c.none = none.size; if (none.size) c.onworld(); } }); if (!f.stay) load(ids[(ids.indexOf(id) + 1) % ids.length]);
+    const wall = (x) => (!x ? '' : art(x, 'wide') ? `<img src="${art(x, 'wide')}" alt="">` : `<i style="background-image:url('${HERE}posters/${x}.jpg')"></i>`);
+    return `<section class="me-lead ${f.stay ? 'stay' : ''} ${f.leaving ? 'leaving' : ''}" aria-roledescription="carousel" aria-label="Featured"><div class="me-room" aria-hidden="true">${[0, 1].map((i) => { const x = i === at ? id : f.was; return `<div class="me-wide ${i === at ? 'on' : ''} ${x && !art(x, 'wide') ? 'soft' : ''}">${wall(x)}</div>`; }).join('')}</div>
+      <div class="me-post" data-land="lead" aria-hidden="true">${art(id, 'wide') ? '' : stand(id)}</div><div class="me-say" id="lead-${c.n}" role="tabpanel" aria-live="${f.stay ? 'polite' : 'off'}" aria-label="${esc(t.t)}"><p class="me-over">${o.over ? o.over(id) : W.have[id] && viewer(c) ? 'New in the library' : 'Popular this week'}</p><h2 class="${logo ? 'me-logo' : size}">${logo ? `<span class="me-sr">${esc(t.t)}</span><img src="${logo}" alt="" class="${DARK.includes(id) ? 'dark' : ''}">` : esc(t.t)}</h2>
+        <p class="me-facts"><span><span>${t.kind === 'series' ? 'Series' : 'Movie'}</span><span>${t.g.join(', ')}</span></span><span><span>${t.y}</span><span>${t.kind === 'series' ? many(t.eps.length, 'season') : dur(t.min)}</span>${rate(t)}</span></p><p class="me-sum">${esc(t.s)}</p>${o.acts ? o.acts(id) : acts(c, id, { more: true })}</div>
+      ${ids.length > 1 ? `<div class="me-dots" role="tablist" aria-label="What to show here">${ids.map((x) => { const on = x === (f.next || id); return `<button role="tab" data-do="lead.show:${x}" aria-selected="${on}" aria-controls="lead-${c.n}" tabindex="${on ? 0 : -1}" aria-label="Show ${esc(T(x).t)}" ${on ? 'data-same="1"' : ''}><i><i></i></i></button>`; }).join('')}</div>` : ''}</section>`;
+  };
+  /* The dot answers at once. The picture follows when it is loaded and the change before it is over: first the words go, then the
+     picture and the new words come. Chosen by hand, it stays */
+  function turn(c, id, hand) {
+    const f = c.f; if (hand) f.stay = '1'; if (id === (f.next || M.star(c))) return; f.next = id === M.star(c) && !f.leaving ? '' : id; if (!f.next) return;
+    const put = () => {
+      const more = f.next === id ? '' : f.next; Object.assign(f, { was: M.star(c), star: id, next: '', leaving: '', turn: (f.turn || 0) + 1 }); const n = f.turn; f.busy = Date.now() + 640; c.later(640, () => { if (f.turn === n) f.was = ''; });
+      if (more) turn(c, more);
+    };
+    if (document.documentElement.dataset.motion === 'off') { put(); return; }
+    load(id).then(() => c.later(Math.max(0, (f.busy || 0) - Date.now()), () => { if (f.next !== id || f.leaving) return; f.leaving = '1'; c.later(160, put); }));
   }
-  M.view('web', 'search', { title: 'Search', parent: 'discover', tools: (c) => find(c, 'q'), render: (c) => { if ((c.f.q || '').trim()) return found(c, c.f.q, 'q'); const l = recent(c); return l.length ? `<div class="me-found">${group(l.map((q) => row({ icon: 'clock', title: esc(q), do: `member.name:q:${esc(q)}`, chev: false })), { head: 'Recent searches' })}${btn('Clear recent searches', 'member.forget')}</div>` : M.empty('search', 'Search for anything', 'Type a title, an actor or a director. It doesn\'t have to be in the library.'); } });
-  const focus = (c) => setTimeout(() => { const i = c.el.querySelector('.me-find input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0), keep = (c, q) => { q = (q || '').trim(); if (!q) return; const l = recent(c), old = l.findIndex((x) => fold(x) === fold(q)); if (old >= 0) l.splice(old, 1); l.unshift(q); l.length = Math.min(l.length, 6); M.wire(c.W, 'TMDB', `GET /3/search/multi?query=${encodeURIComponent(q)}`, 200, `Looks up "${q}" in the movie database`); };
-  M.act('member.find', (c) => { if (c.v.at === 'search' || c.f.dq) return; c.f.q = ''; c.go('search'); focus(c); });
-  M.act('member.enter', (c) => { if (c.v.at === 'search') { keep(c, c.f.q); return; } c.f.q = c.f.dq || ''; c.f.dq = ''; keep(c, c.f.q); c.go('search'); focus(c); });
-  M.act('member.pick', (c, id) => { keep(c, c.v.at === 'search' ? c.f.q : c.f.dq); c.go('title', { id }); });
-  M.act('member.name', (c, model, n) => { c.f[model] = n; focus(c); });
-  M.act('member.forget', (c) => { const l = recent(c), was = [...l]; l.length = 0; c.toast('Recent searches cleared', () => l.push(...was)); });
+  M.act('lead.show', (c, id) => turn(c, id, true));
+  /* The bar of the dot that is on is also the clock: when it is full, the next one comes. member.css stops it */
+  function listen(c) {
+    if (c.leads) return; c.leads = true; const el = c.el, step = (by, hand) => { const ids = leads(c), id = ids[(ids.indexOf(c.f.next || M.star(c)) + by + ids.length) % ids.length]; turn(c, id, hand); c.onworld(); return ids.indexOf(id); }; let from = null;
+    el.addEventListener('animationend', (e) => { if (e.animationName === 'me-time') step(1); });
+    el.addEventListener('keydown', (e) => { const box = e.target.closest('.me-dots'), by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!box || !by) return; e.preventDefault(); box.children[step(by, true)].focus(); });
+    el.addEventListener('pointerdown', (e) => { from = e.pointerType === 'touch' && e.target.closest('.me-lead') ? e : null; });
+    el.addEventListener('pointerup', (e) => { const x = from && e.clientX - from.clientX, y = from && e.clientY - from.clientY; if (from && Math.abs(x) > 44 && Math.abs(x) > Math.abs(y) * 1.5) step(x < 0 ? 1 : -1, true); from = null; });
+    el.addEventListener('scroll', (e) => { const l = e.target.querySelector('.me-lead'); if (l) l.setAttribute('data-mo-at', e.target.scrollTop > l.offsetHeight - 150 ? 'past' : e.target.scrollTop > 8 ? 'on' : ''); }, true);
+  }
+  document.addEventListener('visibilitychange', () => document.documentElement.toggleAttribute('data-mo-away', document.hidden));
+
+  /* ---------- Discover ---------- */
+  M.view('web', 'discover', { title: 'Discover', nav: true, icon: 'discover', order: 10, wide: true, tools: (c) => `${pick(c, 'genre', 'Genre', [['', 'All genres'], ...GENRES.map((g) => [g, g])])}${M.parts.entry()}`, render: (c) => {
+    const W = c.W, g = c.f.genre;
+    if (g) { const ids = M.titles.filter((t) => t.g.includes(g)).sort((a, b) => b.r - a.r).map((t) => t.id); return `<section class="me-sec"><header><h2>${g}</h2><span class="soft">${many(ids.length, 'title')}, best rated first</span></header><div class="shelf">${ids.map((id) => card(c, id)).join('')}</div></section>`; }
+    const fresh = Object.entries(W.have).sort((a, b) => b[1].added - a[1].added).map(([id]) => id), up = leads(c), way = W.requests.filter((r) => c.me && r.by.includes(c.me.id) && !['ready', 'declined'].includes(r.state));
+    return M.parts.featured(c)
+      + (way.length ? `<section class="me-sec" data-k="way"><header><h2>On its way</h2>${c.me.role === 'member' ? btn('My requests', 'root:mine', { c: 'plain' }) : ''}</header><div class="me-ways">${way.map((r) => `<button class="me-way" data-k="${r.id}" data-do="go:title:id:${r.title}">${M.poster(r.title, { c: 'm', quiet: true })}<span><b>${esc(T(r.title).t)}</b><small>${r.seasons ? seasons(r.seasons) : T(r.title).y}</small>${M.frames(r)}<small class="me-st ${M.say(r).tone}">${icon(M.say(r).icon)}<span>${esc(M.say(r).text)}</span></small></span></button>`).join('')}</div></section>` : '')
+      + shelf(c, 'pop', 'Popular now', POPULAR.filter((x) => !up.includes(x))) + shelf(c, 'new', 'New in the library', fresh.slice(0, 12), 'root:library') + shelf(c, 'series', 'Series', M.titles.filter((x) => x.kind === 'series').map((x) => x.id)); } });
+  M.act('member.slide', (c, key, way) => { const s = c.el.querySelector(`[data-shelf="${key}"]`); if (!s) return; const end = s.scrollWidth - s.clientWidth, at = s.scrollLeft, to = way < 0 ? (at < 4 ? end : at - s.clientWidth * .8) : (at > end - 4 ? 0 : at + s.clientWidth * .8); /* past an end it goes round, so an arrow always does something */ s.scrollTo({ left: to, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
 
   /* ---------- A title ---------- */
   M.view('web', 'title', { title: (c) => esc((T(c.v.p.id) || {}).t || 'Title'), parent: 'discover', art: true, wide: true, render: (c) => {
@@ -163,19 +186,13 @@
       + (c.me.limit ? `<p class="me-text">${left ? `You have ${left} of ${c.me.limit.n} asks left this ${c.me.limit.per}.` : `No asks left this ${c.me.limit.per}. The next one frees up ${frees(W, c.me)}.`}</p>` : ''); } });
 
   /* ---------- Library ---------- */
-  M.view('web', 'library', { title: 'Library', nav: true, icon: 'library', order: 30, wide: true, tools: (c) => (Object.keys(c.W.have).length ? `${pick(c, 'lgenre', 'Genre', [['', 'All genres'], ...GENRES.map((g) => [g, g])])}${pick(c, 'sort', 'Sort by', [['new', 'Newest first'], ['az', 'A to Z'], ['year', 'By year'], ...(c.admin ? [['size', 'Largest first']] : [])])}` : ''), render: (c) => {
+  M.view('web', 'library', { title: 'Library', nav: true, icon: 'library', order: 30, wide: true, tools: (c) => (Object.keys(c.W.have).length ? `${M.parts.look(c)}${pick(c, 'lgenre', 'Genre', [['', 'All genres'], ...GENRES.map((g) => [g, g])])}${pick(c, 'sort', 'Sort by', [['new', (c.f.lq || '').trim() ? 'Best match first' : 'Newest first'], ['az', 'A to Z'], ['year', 'By year'], ...(c.admin ? [['size', 'Largest first']] : [])])}` : ''), render: (c) => {
     const W = c.W, all = Object.keys(W.have), k = c.f.kind || 'all', g = c.f.lgenre, s = c.f.sort || 'new', gap = (id) => (W.have[id].missing || []).length > 0; if (!all.length) return M.empty('library', 'Nothing in the library yet', c.admin ? 'movo shows what it finds in your folders, and everything it adds later.' : 'What the household asks for shows up here once it\'s ready.', btn('Go to Discover', 'root:discover', { c: 'main' }));
-    const ids = all.filter((id) => (k === 'all' || (k === 'gaps' ? gap(id) : T(id).kind === k)) && (!g || T(id).g.includes(g))).sort((a, b) => ({ new: W.have[b].added - W.have[a].added, az: T(a).t.replace(/^The /, '').localeCompare(T(b).t.replace(/^The /, '')), year: T(b).y - T(a).y, size: W.have[b].size - W.have[a].size })[s]), unsure = c.admin ? W.unmatched : [];
-    return `<div class="me-lib">${M.seg('Show', [['all', 'All'], ['movie', 'Movies'], ['series', 'Series'], ['gaps', 'Not complete']], k, 'set:kind')}<span class="soft" role="status">${many(ids.length, 'title')}${s === 'size' ? `, ${M.gb(ids.reduce((n, id) => n + W.have[id].size, 0))}` : ''}</span></div>`
-      + (unsure.length ? group(unsure.map((u) => row({ icon: 'warn', tone: 'need', title: M.code(u.file.split('/').at(-1)), sub: `Maybe ${M.list(u.guess.map((x) => `${esc(T(x).t)}`))}`.replace(' and ', ' or '), trail: 'Choose', do: `open:me-match:id:${u.id}` })), { head: unsure.length > 1 ? `${unsure.length} files movo isn't sure about` : 'A file movo isn\'t sure about' }) : '')
-      + (ids.length ? `<div class="shelf">${ids.map((id) => { const h = W.have[id]; return card(c, id, gap(id) ? `${seasons(h.seasons)} here, ${h.missing.length} missing` : `${T(id).y}, ${s === 'size' ? M.gb(h.size) : h.q === '2160p' ? '4K' : h.q}`); }).join('')}</div>` : M.empty('filter', 'Nothing fits these filters', k === 'gaps' ? 'Every series in this selection is complete.' : 'Try another genre, or show everything.', btn('Show everything', 'member.all'))); } });
-  M.act('member.all', (c) => { c.f.kind = 'all'; c.f.lgenre = ''; });
-  const mq = (c, u) => { const q = fold((c.f.mq || '').trim()); return q ? M.titles.filter((t) => fold(t.t).includes(q)).slice(0, 5).map((t) => t.id) : u.guess; };
-  M.sheet('me-match', { title: 'Which title is this?', size: 'm', main: (c, { id }) => { const u = c.W.unmatched.find((x) => x.id === id); return u ? { label: 'Use this title', do: `member.match:${id}`, off: !(c.f.mt && mq(c, u).includes(c.f.mt)) } : null; }, render: (c, { id }) => { const u = c.W.unmatched.find((x) => x.id === id); if (!u) return note('ready', 'This one is sorted', ''); const l = mq(c, u);
-    return `<p class="me-text">${M.code(u.file)}</p>${M.field(c, 'mq', 'Search for the title', { hint: 'Movie or series' })}${l.length ? `<section class="group"><h2>${(c.f.mq || '').trim() ? 'Matches' : 'Best guesses'}</h2><div class="rows" role="radiogroup" aria-label="Title">${l.map((x) => `<button class="row" data-k="${x}" role="radio" aria-checked="${c.f.mt === x}" data-do="set:mt:${x}"><span class="me-tick round ${c.f.mt === x ? 'on' : ''}">${c.f.mt === x ? icon('check') : ''}</span>${M.poster(x, { c: 's', quiet: true })}<span class="body"><b>${esc(T(x).t)}</b><small>${T(x).y}${c.W.have[x] ? ', already in the library' : ''}</small></span></button>`).join('')}</div><p class="foot">The file stays where it is and keeps its name.</p></section>` : '<p class="me-text">No title has this name.</p>'}${btn('Leave this file out', `member.leave:${id}`)}`; } });
-  const drop = (W, id) => { const i = W.unmatched.findIndex((x) => x.id === id), u = W.unmatched.splice(i, 1)[0]; return [u, () => W.unmatched.splice(i, 0, u)]; };
-  M.act('member.match', (c, id) => { const W = c.W, x = c.f.mt, t = T(x), old = W.have[x], [u, back] = drop(W, id); W.have[x] = old || { q: '1080p', size: 7.4, path: `/media/${u.file.split('/').slice(0, -1).join('/')}`, added: W.now, seasons: t.kind === 'series' ? [1] : null, missing: t.kind === 'series' ? t.eps.map((_, i) => i + 1).slice(1) : [] }; c.f.mq = c.f.mt = ''; c.close(); c.toast(`It's ${t.t}`, () => { if (!old) delete W.have[x]; back(); }); });
-  M.act('member.leave', (c, id) => { const [, back] = drop(c.W, id); c.f.mq = c.f.mt = ''; c.close(); c.toast('movo leaves this file alone', back); });
+    const q = (c.f.lq || '').trim(), hits = q && M.search.find(W, q, { in: 'library' }), order = hits && hits.titles.map((t) => t.id), ids = (order || all).filter((id) => (k === 'all' || (k === 'gaps' ? gap(id) : T(id).kind === k)) && (!g || T(id).g.includes(g))).sort((a, b) => (order && !c.f.sort ? 0 : { new: W.have[b].added - W.have[a].added, az: T(a).t.replace(/^The /, '').localeCompare(T(b).t.replace(/^The /, '')), year: T(b).y - T(a).y, size: W.have[b].size - W.have[a].size }[s])), unsure = c.admin ? W.unmatched : [];
+    return `<div class="me-lib">${M.seg('Show', [['all', 'All'], ['movie', 'Movies'], ['series', 'Series'], ['gaps', 'Not complete']], k, 'set:kind')}<span class="soft" role="status">${many(ids.length, 'title')}${s === 'size' ? `, ${M.gb(ids.reduce((n, id) => n + W.have[id].size, 0))}` : ''}${hits && hits.instead && ids.length ? `. Showing results for <b>${esc(hits.instead)}</b>` : ''}</span></div>`
+      + (unsure.length ? M.asksRow(W) : '')
+      + (ids.length ? `<div class="shelf">${ids.map((id) => { const h = W.have[id]; return card(c, id, gap(id) ? `${seasons(h.seasons)} here, ${h.missing.length} missing` : `${T(id).y}, ${s === 'size' ? M.gb(h.size) : h.q === '2160p' ? '4K' : h.q}`); }).join('')}</div>` : q && k === 'all' && !g ? M.empty('search', `Nothing here matches "${esc(q)}"`, 'It isn\'t in the library. Search everywhere, and you can ask for it.', btn('Search everywhere', 'member.everywhere', { c: 'main', icon: 'search' })) : M.empty('filter', 'Nothing fits these filters', k === 'gaps' ? 'Every series in this selection is complete.' : 'Try another genre, or show everything.', btn('Show everything', 'member.all'))); } });
+  M.act('member.all', (c) => { c.f.kind = 'all'; c.f.lgenre = ''; c.f.lq = ''; });
 
   /* ---------- Account ---------- */
   const ROLE = { owner: 'Runs this server', admin: 'Helps run this server', member: 'Can ask and watch', viewer: 'Can look around and watch' };
@@ -190,7 +207,7 @@
   /* ---------- Use cases ---------- */
   const from = (at = 'discover') => ({ stack: [{ at, p: {}, top: 0 }] }), web = (as, at, p, v) => [{ kind: 'web', as, at, p, v }], back = (W, r, days) => { if (r) r.at -= days * DAY; };
   M.case({ id: 'me-join', group: 'First run', title: 'Join with an invite', say: 'Somebody opens the link Nóra sent. Fill in a name and a password, or use a Jellyfin account.', world: 'home', screens: web(null, 'join', { by: 'nora', code: 'K7M4' }) });
-  M.case({ id: 'me-ask', group: 'Everyday', title: 'Ask for a movie', say: 'Áron looks for something to watch. Ask for Dune, or search for anything else.', world: 'home', screens: web('aron', 'discover') });
+  M.case({ id: 'me-ask', group: 'Everyday', title: 'Ask for a movie', say: 'Áron looks for something to watch. Go to Dune with the second dot and ask for it, or search for anything else.', world: 'home', screens: web('aron', 'discover') });
   M.case({ id: 'me-seasons', group: 'Everyday', title: 'Ask for two seasons of a series', say: 'Ask for The Bear, but only the first two seasons.', world: 'home', screens: web('aron', 'title', { id: 'the-bear' }, from()) });
   M.case({ id: 'me-arrive', group: 'Everyday', title: 'Ask, and watch it arrive', say: 'Nóra lets Áron skip approval here. Ask for it and watch the five frames fill.', world: 'home', before: (W) => { W.people[1].auto = true; }, screens: web('aron', 'title', { id: 'everything-everywhere' }, from()) });
   M.case({ id: 'me-too', group: 'Everyday', title: 'Ask for what somebody already asked for', say: 'Áron asked for Past Lives first. Lili joins, and both hear when it\'s ready.', world: 'home', screens: web('lili', 'title', { id: 'past-lives' }, from()) });
@@ -198,6 +215,6 @@
   M.case({ id: 'me-declined', group: 'Everyday', title: 'See why a request was declined', say: 'Nóra said no to Past Lives and wrote why. Open it to ask again.', world: 'home', before: (W) => D.decline(W, 'nora', 'r1', 'We have it on disc, on the shelf by the TV'), screens: web('aron', 'mine') });
   M.case({ id: 'me-viewer', group: 'Everyday', title: 'Look around without asking', say: 'Máté is a viewer: browse and watch, but not ask.', world: 'home', screens: web('mate', 'discover') });
   M.case({ id: 'me-signin', group: 'Everyday', title: 'Sign in on another computer', say: 'Use the name Áron and any password. Type "wrong" as the password to see a mistake.', world: 'home', screens: web(null, 'signin') });
-  M.case({ id: 'me-unsure', group: 'Running it', title: 'Sort out files movo isn\'t sure about', say: 'Two files have unclear names. Tell movo what they are.', world: 'home', screens: web('nora', 'library') });
+  M.case({ id: 'me-unsure', group: 'Running it', title: 'Sort out files movo isn\'t sure about', say: 'Two files have unclear names. One press answers each: Yes, or the right poster.', world: 'home', screens: web('nora', 'library') });
   M.case({ id: 'me-old', group: 'When something breaks', title: 'Open an invite that has run out', say: 'The link was used already, or is older than seven days.', world: 'home', screens: web(null, 'join', { by: 'nora', old: true }) });
 })();

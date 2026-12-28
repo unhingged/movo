@@ -1,11 +1,12 @@
 import { Code, Group, Load, Page, Row } from '../../kit';
+import { useSites } from '../indexers/api';
 import { bare, useServer } from './api';
 
 /** There is no place for donations yet. The row leads there as soon as its address is here, and until then it only says what is true. */
 const DONATE = '', SOURCE = 'https://github.com/unhingged/movo';
 
 export default function About() {
-  const server = useServer();
+  const server = useServer(), from = useSites().data?.list?.from;
   return (
     <Page title="About movo">
       <Load of={server}>{(s) => (
@@ -21,6 +22,7 @@ export default function About() {
       </Group>
       <Group head="With thanks to">
         <Row title="TMDB" sub="Titles and artwork. movo uses the TMDB API but is not endorsed or certified by TMDB." to="/settings/tmdb" chevron={false} />
+        {from && <Row title={`The ${from.name} project`} sub="The list of sites comes from its public site files. movo isn't connected to it." onClick={() => window.open(from.address, '_blank', 'noopener')} />}
         <Row title="Lucide" sub="Icons, ISC licence." />
       </Group>
     </Page>

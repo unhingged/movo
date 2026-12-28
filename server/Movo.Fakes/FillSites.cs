@@ -26,7 +26,7 @@ public static class FillSites
         Made[] all = what switch
         {
             "fresh" or "first-setup" or "install-windows" or "install-docker" or "install-mac" or "setup-resume" or "setup-restore" or "port-taken" or "data-folder" => [],
-            "co-add" or "si-list" or "co-key" => [Archive],
+            "co-add" or "si-list" or "co-key" or "si-long" or "si-more" or "si-nolist" => [Archive],
             "si-limit" => [Archive, Harbor with { Used = 1000 }, Northlight],
             "si-expired" => [Archive, Harbor, Northlight, Brought("matinee", new { cookie = "session=until-today" })],
             "si-code" => [Archive, Harbor, Northlight, Brought("ncore", new { user = "nora_b", password = "a-password" })],
@@ -36,7 +36,8 @@ public static class FillSites
             _ => [Archive, Harbor, Northlight],
         };
         await Say(fakes, "_reset?quick=true", new { });
-        await Say(movo, "sites/refresh", new { });
+        // Here the list was never read
+        if (what != "si-nolist") await Say(movo, "sites/refresh", new { });
         // In turn, because the list shows them in the order they came
         foreach (var (m, i) in all.Select((m, i) => (m, i)))
         {
@@ -46,7 +47,7 @@ public static class FillSites
             await Break(what, m, id);
         }
 
-        await Say(movo, "sites/past", new { at = at.AddMinutes(-312) });
+        await Say(movo, "sites/past", new { at = what == "si-nolist" ? (DateTimeOffset?)null : at.AddMinutes(-312) });
         await Say(fakes, "_quick/false", new { });
 
         async Task<string> Add(Made m)

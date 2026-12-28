@@ -2,17 +2,17 @@ using Movo.Contracts;
 
 namespace Movo.Indexers;
 
-/// <summary>A site this movo uses. Site is "ncore", "archive", "newznab", "torznab", "feed" or "file".</summary>
+/// <summary>A site this movo uses. Site is "ncore", "archive", "newznab", "torznab", "unit3d", "feed", "file", the id of a <see cref="BuiltIn"/> site, or "listed" for one that a file of the public list describes.</summary>
 public sealed class Indexer
 {
     public required string Id { get; init; }
-    public required string Site { get; init; }
+    public required string Site { get; set; }
     public required string Name { get; set; }
     /// <summary>For a feed only the host: the rest is in the secret.</summary>
     public required string Address { get; set; }
     /// <summary>Its id in the public list of sites, when it came from there.</summary>
     public string? ListId { get; set; }
-    /// <summary>The site file, when it came from one or from the list.</summary>
+    /// <summary>The site file, when it came from one or from the list. One of the public list stays as it was when somebody said yes to it, until movo has looked at a newer one.</summary>
     public string? File { get; set; }
     public Protocol Protocol { get; set; }
     /// <summary>A <see cref="Secret"/>, locked.</summary>

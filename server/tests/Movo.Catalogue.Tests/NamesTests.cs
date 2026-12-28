@@ -85,6 +85,10 @@ public class NamesTests
     [InlineData("Harbor-trailer", .1, true)]
     [InlineData("Free Sample", 4, false)]
     [InlineData("Trailer Park", .2, false)]
+    [InlineData("The.Quiet.Harbor.2021.Trailer.1080p", .06, true)]
+    [InlineData("The.Quiet.Harbor.2021.sample.1080p.x264-GRP", .06, true)]
+    [InlineData("The.Quiet.Harbor.2021.Trailer.1080p", 4, false)]
+    [InlineData("Trailer Park Boys 2001 S01E01", .2, false)]
     public void Knows_samples_and_trailers(string stem, double gb, bool extra) => Assert.Equal(extra, Names.IsExtra(stem, (long)(gb * 1e9)));
 
     [Theory]

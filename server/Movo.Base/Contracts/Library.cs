@@ -54,6 +54,8 @@ public sealed record LibraryView(IReadOnlyList<LibraryTitle> Titles, int Total, 
 {
     /// <summary>The title that came last and has a poster, whatever the page shows. It lights the page.</summary>
     public string? Newest { get; init; }
+    /// <summary>What movo looked for, when nothing has the words as they were typed.</summary>
+    public string? Instead { get; init; }
 }
 
 /// <summary>A file that couldn't be deleted, and why in plain words.</summary>

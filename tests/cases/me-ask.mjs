@@ -1,6 +1,8 @@
 // A member finds a movie on Discover and asks for it. The people who run movo decide
 export default async (t) => {
   await t.see('Popular this week');
+  // Somebody who chooses one by hand keeps it: nothing moves on by itself any more
+  await t.press('Show Dune');
   await t.see('Dune');
   await t.look('discover');
   await t.press('Ask for it');

@@ -21,7 +21,7 @@
 .mv .ad-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 16px 0; } .mv .ad-step span { display: flex; gap: 8px; }
 .mv .ad-invite { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; padding-bottom: 12px; } .mv .ad-qr { width: 168px; height: 168px; border-radius: 12px; box-shadow: 0 0 0 1px var(--sep); } .mv .ad-link { background: var(--card); border-radius: 10px; padding: 9px 12px; margin: 12px 0; }
 .mv.phone .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-.mv .ad-seg { margin-bottom: 14px; } .mv .ad-best { background: color-mix(in srgb, var(--ready) 7%, var(--card)); } .mv .ad-try .field { max-width: 320px; } .mv .ad-sum { margin-bottom: 12px; } .mv .ad-file { overflow-wrap: anywhere; }
+.mv .ad-seg { margin-bottom: 14px; } .mv .ad-best { background: color-mix(in srgb, var(--ready) 7%, var(--card)); } .mv .ad-try .field { max-width: 320px; } .mv .ad-sum { margin-bottom: 12px; }
 @container (max-width: 860px) { .mv .ad-move .frames { display: none; } .mv .ad-invite { gap: 16px; } }
 @container (max-width: 720px) { .mv :is(.ad-line, .ad-rel, .ad-dl) { flex-wrap: wrap; } .mv :is(.ad-line, .ad-rel, .ad-dl) .body { flex: 1 1 60%; } .mv :is(.ad-line, .ad-rel) .ad-acts:not(:empty) { flex: 1 0 100%; padding-left: 52px; } .mv .ad-rel .ad-acts:not(:empty) { padding-left: 0; } .mv .ad-log li { grid-template-columns: minmax(0, 1fr); gap: 0; } .mv .ad-top .poster { width: 92px; } .mv .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; } .mv .ad-filter .seg { width: 100%; } .mv .ad-filter .seg button { padding: 0 8px; } .mv .frames.big em { font-size: 11px; } }
 

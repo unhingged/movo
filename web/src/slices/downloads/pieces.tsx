@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PlaceChoice, TagView, TitleRef, Trial } from '../../api/types';
-import { Button, Code, Icon, Note, Poster } from '../../kit';
-import { arrows } from '../catalogue/TitlePicker';
+import { arrows, Button, Code, Icon, Note, Poster } from '../../kit';
 import { parts, said } from './api';
 import './downloads.css';
 

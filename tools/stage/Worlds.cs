@@ -9,6 +9,8 @@ namespace Staging;
 public sealed record Title(string Id, TitleKind Kind, int Number, string Name, int Year, int Minutes, string[] Genres, double Rating, string By, string[] Cast, string Text, string Status, IReadOnlyList<IReadOnlyList<Part>> Seasons)
 {
     public string MovoId => $"{(Kind is TitleKind.Movie ? 'm' : 's')}-{Number}";
+    /// <summary>What it is called in Hungarian and where it was made.</summary>
+    public string[] Also { get; init; } = [];
     public string Imdb => $"tt{1_000_000 + Number:0000000}";
 
     /// <summary>The language it was made in, as movo writes it, and as the movie database does.</summary>
@@ -28,7 +30,11 @@ public static class Worlds
     /// <summary>The prototype has no TMDB numbers for series.</summary>
     static readonly Dictionary<string, int> Series = new() { ["severance"] = 95396, ["slow-horses"] = 95480, ["the-bear"] = 136315, ["shogun"] = 126308, ["andor"] = 83867, ["bluey"] = 82728, ["arcane"] = 94605, ["only-murders"] = 107113 };
 
-    public static string Picture(string file) => Path.Combine(At, "pictures", file);
+    /// <summary>The long tail of the prototype's list of sites, one on each line.</summary>
+    public static readonly string MoreSites = Path.Combine(At, "more-sites.txt");
+
+    /// <summary>Two series only have the smaller wide picture. movo takes no second dot in a name.</summary>
+    public static string Picture(string file) => Path.Combine(At, "pictures", File.Exists(Path.Combine(At, "pictures", file)) ? file : file.Replace("-wide.", ".wide.", StringComparison.Ordinal));
 
     public static readonly IReadOnlyList<Title> Titles = [.. All["titles"]!.AsArray().Select(t => Read(t!.AsObject()))];
     static readonly Dictionary<string, Title> ById = Titles.ToDictionary(t => t.Id);
@@ -42,7 +48,7 @@ public static class Worlds
         var more = All["episodes"]![id];
         return new(id, series ? TitleKind.Series : TitleKind.Movie, series ? Series[id] : (int)t["tmdb"]!, t.Text("t")!, (int)t["y"]!, t["min"] is { } m ? (int)m : 0, [.. t["g"]!.AsArray().Select(g => (string)g!)], (double)t["r"]!, t.Text("by")!,
             t.Text("cast")!.Split(", "), t.Text("s")!, more?["status"]?.GetValue<string>() ?? "Released",
-            more is null ? [] : [.. more["seasons"]!.AsArray().Select(s => (IReadOnlyList<Part>)[.. s!.AsArray().Select(e => new Part((string)e![0]!, (string)e[1]!, (int)e[2]!, e.AsArray().Count > 3 && (int)e[3]! == 1))])]);
+            more is null ? [] : [.. more["seasons"]!.AsArray().Select(s => (IReadOnlyList<Part>)[.. s!.AsArray().Select(e => new Part((string)e![0]!, (string)e[1]!, (int)e[2]!, e.AsArray().Count > 3 && (int)e[3]! == 1))])]) { Also = t.Texts("also") };
     }
 
     public static IEnumerable<string> Names => All["worlds"]!.AsObject().Select(w => w.Key);

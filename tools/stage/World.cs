@@ -72,6 +72,7 @@ public sealed class World(int number, int port)
             What = what;
             await Stop();
             Outside = new(Clock, port, $"{Sockets}/outside-{number}.sock");
+            if (File.Exists(Worlds.MoreSites)) Outside.Web.More(Worlds.MoreSites);
             await Outside.Start();
             await new Fill(this).Run();
             Clock.Set(State.Moment("now")!.Value);

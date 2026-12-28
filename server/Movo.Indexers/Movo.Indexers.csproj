@@ -2,8 +2,11 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="AngleSharp" />
+    <PackageReference Include="YamlDotNet" />
     <ProjectReference Include="../Movo.Base/Movo.Base.csproj" />
     <EmbeddedResource Include="../../docs/site-files.md" LogicalName="site-files.md" Condition="Exists('../../docs/site-files.md')" />
+    <EmbeddedResource Include="Programs/*.txt" LogicalName="program.%(Filename)" />
+    <EmbeddedResource Include="Names.txt" LogicalName="names" />
     <InternalsVisibleTo Include="Movo.Indexers.Tests" />
   </ItemGroup>
 </Project>

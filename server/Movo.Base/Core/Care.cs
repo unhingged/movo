@@ -26,6 +26,9 @@ public sealed class Care : IDisposable
     /// <summary>The version that used this folder before, when this start is the first one of another version.</summary>
     public string? From { get; private set; }
 
+    /// <summary>The version whose data is in "before".</summary>
+    public string? Kept => Path.Combine(In(Before), Notes) is var note && File.Exists(note) ? Read(note).Version : null;
+
     Care(string folder, string version, Action? step) => (this.folder, this.version, this.step) = (folder, version, step ?? (() => { }));
 
     /// <summary>Throws a <see cref="Problem"/> "data" when movo can't work in this folder.</summary>
@@ -62,8 +65,8 @@ public sealed class Care : IDisposable
 
         foreach (var file in Directory.GetFiles(folder, "movo.db*")) using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete)) { }
         Hold(FileShare.ReadWrite);
-        // What a power cut left of a note
-        foreach (var part in Directory.GetFiles(folder, Notes + ".*").Where(f => DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromMinutes(1))) File.Delete(part);
+        // What a power cut left of a note. "care.json.*" would find care.json too
+        foreach (var part in Directory.GetFiles(folder, Notes + ".*.new").Where(f => DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromMinutes(1))) File.Delete(part);
     }
 
     void Hold(FileShare share)
@@ -199,6 +202,8 @@ public sealed class Care : IDisposable
 
         step();
         File.Move(part, path, true);
+        // movo 0.1.0 deletes this note when it is older than a minute, and then doesn't know that a newer one was here. So for 0.1.0 it never gets old
+        try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddYears(10)); } catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
     }
 
     static Version Number(string version) => System.Version.TryParse(version.Split('-', '+')[0], out var n) ? n : new(0, 0);

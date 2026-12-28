@@ -32,12 +32,14 @@ interface ButtonProps {
   tick?: boolean;
   /** Goes one page back. The page that comes knows it by this. */
   back?: boolean;
+  /** The key that does the same, shown quietly at the end. */
+  hint?: string;
   className?: string;
 }
 
-export function Button({ children, icon, main, danger, plain, round, big, wide, busy, disabled, label, to, href, submit, onClick, tick, back, className = '' }: ButtonProps) {
+export function Button({ children, icon, main, danger, plain, round, big, wide, busy, disabled, label, to, href, submit, onClick, tick, back, hint, className = '' }: ButtonProps) {
   const cls = ['b', main && 'main', danger && 'danger', plain && 'plain', round && 'round', big && 'big', wide && 'wide', busy && 'busy', className].filter(Boolean).join(' ');
-  const inner = <>{busy ? <i className="spin" /> : icon && <Icon name={icon} />}{children != null && <span>{children}</span>}</>;
+  const inner = <>{busy ? <i className="spin" /> : icon && <Icon name={icon} />}{children != null && <span>{children}</span>}{hint && <kbd aria-hidden="true">{hint}</kbd>}</>;
   if (to) return <Go to={to} className={cls} aria-label={label} onClick={onClick}>{inner}</Go>;
   if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className={cls} aria-label={label} onClick={onClick}>{inner}</a>;
   return <button type={submit ? 'submit' : 'button'} form={typeof submit === 'string' ? submit : undefined} className={cls} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} data-tick={tick || undefined} data-back={back || undefined} onClick={onClick}>{inner}</button>;

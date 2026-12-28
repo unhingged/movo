@@ -4,7 +4,7 @@ import { indexer, pick } from './_indexers.mjs';
 export default async (t) => {
   await pick(t, 'nCore');
   await t.see('Check that you can sign in at nCore');
-  await t.see('nCore has no site file yet. It is the first one movo gets');
+  await t.see('sends');
   await t.look('form');
   await t.type('Name there', 'nora_b');
   await t.type('Password there', 'a-wrong-one');

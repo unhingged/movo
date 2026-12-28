@@ -135,6 +135,8 @@ async function go(id, real, at, again = 0) {
     if (m.type() !== 'error' || !real || m.text().startsWith("Blocked script execution in 'about:srcdoc'")) return; const at = w.refusals.indexOf(+(/^Failed to load resource.* status of (\d+)/.exec(m.text())?.[1] ?? 0)); if (at >= 0) w.refusals.splice(at, 1); else wrong.push(`console: ${m.text().slice(0, 160)}${/^Failed to load/.test(m.text()) && m.location().url ? ` (${new URL(m.location().url).pathname})` : ''}`); });
   const w = new Walk(page, id, real, at); w.safari = safari;
   await page.exposeFunction('movoSaid', (m) => { w.said.push(JSON.parse(m)); }); await page.addInitScript(listen, w.scope);
+  // A long list leaves out what isn't on screen, and each engine draws that line somewhere else. A test reads all of it
+  await page.addInitScript(() => { const all = new CSSStyleSheet(); all.replaceSync('* { content-visibility: visible !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, all]; });
   // Safari's engine never lets a test read the clipboard, so there it reads what the page wrote
   if (real && safari) await page.addInitScript(() => { let kept = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { kept = `${t}`; }, readText: async () => kept } }); });
   // A page whose very first question is refused, before the test can say so: export const refused = [422]
@@ -163,7 +165,7 @@ await Promise.all((alone ? ['', '', '', ''] : stages).map(async (at) => {
 }));
 // The phone app comes later, so only use cases with a web screen count. _known.json can leave one out: { "without": { "si-check": "reason" } }
 const page = await browser.newPage(); await page.goto(`file://${root}prototype/try.html?still`);
-const web = await page.evaluate(() => Movo.cases.filter((c) => c.screens.some((s) => s.kind === 'web')).map((c) => c.id)), without = known.without ?? {}, missing = web.filter((id) => !all.includes(id) && !without[id]);
+const web = await page.evaluate(() => Movo.cases.filter((c) => !c.proposal && c.screens.some((s) => s.kind === 'web')).map((c) => c.id)), without = known.without ?? {}, missing = web.filter((id) => !all.includes(id) && !without[id]);
 await browser.close(); if (safari) await other.close();
 const bad = results.filter((r) => r.notes.length); if (out) writeFileSync(`${out}/result.json`, JSON.stringify(results, null, 1));
 console.log(`\n${results.length - bad.length} of ${results.length} use cases are the same${alone ? ' (prototype only)' : ''}`); if (!args.length) console.log(`${web.length - missing.length - Object.keys(without).length} of ${web.length} web use cases have a test${missing.length ? `. Without one: ${missing.join(' ')}` : ''}${Object.entries(without).map(([id, why]) => `\nleft out: ${id}: ${why}`).join('')}`); process.exit(bad.length || (!args.length && missing.length) ? 1 : 0);

@@ -196,7 +196,9 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
                 foreach (var entry in new DirectoryInfo(app.Ours).EnumerateFileSystemInfos().Where(e => e.LinkTarget is null && !e.Name.StartsWith('.')).OrderByDescending(e => e.LastWriteTimeUtc).Take(Most))
                 {
                     if (temp is not null && Disk.Inside(temp, entry.FullName) || roots.Any(r => Disk.Inside(r, entry.FullName) || Disk.Inside(entry.FullName, r)) || taken(entry.FullName)) continue;
-                    var size = (entry is DirectoryInfo ? Contents.All(entry.FullName) : [new AppFile(entry.Name, ((FileInfo)entry).Length)]).Where(f => Contents.MayBeFilm(f.Path)).Sum(f => f.Size);
+                    var (at, files) = entry is FileInfo one ? (app.Ours, [new AppFile(one.Name, one.Length)]) : (entry.FullName, Contents.All(entry.FullName));
+                    // Somebody's code can be thousands of files called .ts. They are too small for a film, so movo doesn't open them
+                    var size = files.Where(f => (f.Size >= Head.Least || !Head.IsUnclear(f.Path)) && Contents.MayBeFilm(Path.Combine(at, f.Path))).Sum(f => f.Size);
                     if (size > 0) found.Add(new(entry.FullName, size));
                 }
             }
@@ -285,6 +287,13 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
     {
         using var turn = await turns.Take(id, cancel: cancel);
         var job = await Open(id, cancel);
+        await Apply(job, change, cancel);
+        await db.SaveChangesAsync(cancel);
+        await live.Changed("checks");
+    }
+
+    async Task Apply(Job job, CheckChange change, CancellationToken cancel)
+    {
         if (change.TitleId is { } titleId)
         {
             var title = titleId == job.Title.Id ? job.Title : await catalogue.Title(titleId, cancel);
@@ -304,8 +313,6 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         }
 
         if (change.FolderId is { } folder) job.FolderId = folder.Length == 0 ? null : folder;
-        await db.SaveChangesAsync(cancel);
-        await live.Changed("checks");
     }
 
     static IEnumerable<string> Clean(IEnumerable<string> tags) => tags.Select(t => t.Trim().ToLowerInvariant()).Where(t => t.Length is > 0 and < 30 && t is not ("movie" or "series") && !t.Contains(',')).Distinct();
@@ -320,14 +327,21 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
     async Task<Job> Open(string id, CancellationToken cancel) => await Job(id, cancel) is { Stage: Stage.Checking } job ? job : throw new Problem("late", "Somebody has answered this already.", status: 409);
 
     /// <summary>It looks right, as it stands on the screen. With undo, everything that can't be taken back waits a few seconds.</summary>
-    public async Task Yes(string id, bool always, Caller by, CancellationToken cancel, bool undo = false)
+    public async Task Yes(string id, bool always, Caller by, CancellationToken cancel, bool undo = false, CheckChange? change = null)
     {
         using (await turns.Take(id, cancel: cancel))
         {
             var job = await Open(id, cancel);
             if (job.Doubt is { } doubt && Doubts.Empty(doubt.Code)) throw new Problem("empty", "There is nothing in this download movo can file.");
-            if (job.Real.Id.Length == 0) throw new Problem("title", "Say which title it is first.");
             var was = Before(job, undo);
+            if (change is not null)
+            {
+                var files = change.TitleId is null ? null : job.Files;
+                await Apply(job, change, cancel);
+                was = was with { Learned = job.Real.Id.Length > 0 ? job.Real.Id : null, Files = files };
+            }
+
+            if (job.Real.Id.Length == 0) throw new Problem("title", "Say which title it is first.");
             if (job is { Doubt.Code: "two", Film: null, Real.Kind: TitleKind.Movie }) job.Film = Suggested(job);
             job.Plan = await filing.Plan(job, cancel);
             if (job.Plan.Count == 0) throw new Problem("empty", "Everything inside is in the library already.");

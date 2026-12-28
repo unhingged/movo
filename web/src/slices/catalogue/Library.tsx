@@ -1,35 +1,37 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { runs, usePerson } from '../../api/me';
-import type { LibraryTitle, UnsureView } from '../../api/types';
-import { Button, Code, Empty, gb, Group, list, Load, many, Note, Page, Row, Seg } from '../../kit';
-import { useCatalogue, useFolders, useLibrary, useScan, useUnsure, type Shown } from './api';
-import { MatchSheet } from './MatchSheet';
-import { cap, Card, Pick, res, seasons } from './pieces';
+import type { LibraryTitle } from '../../api/types';
+import { Button, Empty, gb, Load, many, Note, Page, Seg, Slot } from '../../kit';
+import { useCatalogue, useFolders, useLibrary, useScan, useSettled, type Shown } from './api';
+import { cap, Card, Find, Pick, res, seasons } from './pieces';
 import './catalogue.css';
+import './search.css';
 
 export default function Library() {
-  const [params, setParams] = useSearchParams(), admin = runs(usePerson());
-  const by: Shown = { kind: (params.get('show') ?? 'all') as Shown['kind'], genre: params.get('genre') ?? '', sort: params.get('sort') ?? '' };
-  const all = useLibrary(by), pages = all.data?.pages, first = pages?.[0], plain = by.kind === 'all' && !by.genre, empty = plain && first?.total === 0;
+  const [params, setParams] = useSearchParams(), admin = runs(usePerson()), [text, setText] = useState(params.get('q') ?? ''), q = useSettled(text);
+  const by: Shown = { kind: (params.get('show') ?? 'all') as Shown['kind'], genre: params.get('genre') ?? '', sort: params.get('sort') ?? '', q };
+  const all = useLibrary(by), pages = all.data?.pages, first = pages?.[0], plain = by.kind === 'all' && !by.genre && !q && !text, empty = plain && first?.total === 0;
   const set = (k: string, v: string) => setParams((p) => { if (v && v !== 'all') p.set(k, v); else p.delete(k); return p; }, { replace: true });
+  useEffect(() => { if (q !== (params.get('q') ?? '')) set('q', q); }, [q]);
 
   return (
-    <Page title="Library" wide light={first?.newest ? [first.newest, 0.42] : undefined} tools={!empty && first ? <><Pick label="Genre" value={by.genre} items={[['', 'All genres'], ...first.genres.map((g): [string, string] => [g, g])]} onChange={(v) => set('genre', v)} /><Pick label="Sort by" value={by.sort} items={[['', 'Newest first'], ['name', 'A to Z'], ['year', 'By year'], ...(admin ? [['size', 'Largest first'] as [string, string]] : [])]} onChange={(v) => set('sort', v)} /></> : undefined}>
+    <Page title="Library" wide light={first?.newest ? [first.newest, 0.42] : undefined} tools={!empty && first ? <><Find label="Find in the library" value={text} onChange={setText} /><Pick label="Genre" value={by.genre} items={[['', 'All genres'], ...first.genres.map((g): [string, string] => [g, g])]} onChange={(v) => set('genre', v)} /><Pick label="Sort by" value={by.sort} items={[['', q ? 'Best match first' : 'Newest first'], ['name', 'A to Z'], ['year', 'By year'], ...(admin ? [['size', 'Largest first'] as [string, string]] : [])]} onChange={(v) => set('sort', v)} /></> : undefined}>
       {admin && <Reading />}
       <Load of={{ data: pages, error: all.error, refetch: all.refetch }}>
         {(shown) => {
           const titles = shown.flatMap((p) => p.titles), { total, size } = shown[0]!;
-          if (empty) return <><Unsure /><Nothing admin={admin} /></>;
+          if (empty) return <><Slot name="library-asks" /><Nothing admin={admin} /></>;
           return (
             <>
               <div className="me-lib">
                 <Seg label="Show" items={[['all', 'All'], ['movie', 'Movies'], ['series', 'Series'], ['gaps', 'Not complete']]} value={by.kind} onChange={(v) => set('show', v)} />
-                <span className="soft" role="status">{many(total, 'title')}{by.sort === 'size' ? `, ${gb(size)}` : ''}</span>
+                <span className="soft" role="status">{many(total, 'title')}{by.sort === 'size' ? `, ${gb(size)}` : ''}{shown[0]!.instead && <>. Showing results for <b>{shown[0]!.instead}</b></>}</span>
               </div>
-              <Unsure />
+              <Slot name="library-asks" />
               {titles.length ? <div className="shelf">{titles.map((t) => <Card key={t.title.id} of={t.title} sub={says(t, by.sort)} />)}</div>
-                : <Empty icon="filter" title="Nothing fits these filters" action={<Button onClick={() => setParams({}, { replace: true })}>Show everything</Button>}>{by.kind === 'gaps' ? 'Every series in this selection is complete.' : 'Try another genre, or show everything.'}</Empty>}
+                : q && by.kind === 'all' && !by.genre ? <Empty icon="search" title={`Nothing here matches "${q}"`} action={<Button main icon="search" to={`/search?q=${encodeURIComponent(q)}`}>Search everywhere</Button>}>It isn't in the library. Search everywhere, and you can ask for it.</Empty>
+                  : <Empty icon="filter" title="Nothing fits these filters" action={<Button onClick={() => { setText(''); setParams({}, { replace: true }); }}>Show everything</Button>}>{by.kind === 'gaps' ? 'Every series in this selection is complete.' : 'Try another genre, or show everything.'}</Empty>}
               {all.hasNextPage && <div className="me-next"><Button busy={all.isFetchingNextPage} onClick={() => void all.fetchNextPage()}>Show more</Button></div>}
             </>
           );
@@ -60,20 +62,4 @@ function Reading() {
   if (!s) return null;
   if (s.problem && s.waiting) return <Note tone="need" actions={(key === 'missing' || key === 'refused') && <Button to="/settings/tmdb">{key === 'missing' ? 'Add a key' : 'Put in a new one'}</Button>} title={`${many(s.waiting, 'file')} still ${s.waiting === 1 ? 'has' : 'have'} no title`}>{key === 'missing' ? 'movo gives them their titles as soon as it has a key for the movie database.' : s.problem}</Note>;
   return s.running && s.waiting ? <Note tone="run" title="Reading your folders">{many(s.waiting, 'file')} to go. You can carry on meanwhile.</Note> : null;
-}
-
-function Unsure() {
-  const [all, setAll] = useState(false), [open, setOpen] = useState<UnsureView | null>(null), files = useUnsure().data;
-  if (!files?.length) return open ? <MatchSheet of={open} onClose={() => setOpen(null)} /> : null;
-  return (
-    <>
-      <Group head={files.length > 1 ? `${files.length} files movo isn't sure about` : "A file movo isn't sure about"}>
-        {(all ? files : files.slice(0, 4)).map((u) => (
-          <Row key={u.id} k={`u-${u.id}`} icon="warn" tone="need" title={<Code>{u.file.split(/[/\\]/).at(-1)}</Code>} sub={u.guesses.length ? `Maybe ${list(u.guesses.slice(0, 3).map((g) => g.name)).replace(' and ', ' or ')}` : 'No title has this name'} trail="Choose" onClick={() => setOpen(u)} />
-        ))}
-        {!all && files.length > 4 && <Row icon="more" title={`Show all ${files.length}`} chevron={false} onClick={() => setAll(true)} />}
-      </Group>
-      {open && <MatchSheet key={open.id} of={open} onClose={() => setOpen(null)} />}
-    </>
-  );
 }

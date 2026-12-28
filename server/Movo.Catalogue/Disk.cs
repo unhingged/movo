@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Movo.Contracts;
 
@@ -154,11 +155,16 @@ public static class Disc
 /// <summary>One film or episode on the disk. For a copied disc, Path is its BDMV or VIDEO_TS folder.</summary>
 public sealed record Seen(string Path, long Size, DateTimeOffset ChangedAt, IReadOnlyList<string> Subtitles);
 
-/// <summary>Walks through a library folder and only reads names, sizes and dates. Folders that are linked in a circle are walked once.</summary>
-public sealed class Walk(string root, IReadOnlyCollection<string> others)
+/// <summary>What a look into a file said. It holds until the file changes.</summary>
+public readonly record struct Looked(long Size, DateTimeOffset ChangedAt, bool Video);
+
+/// <summary>
+/// Walks through a library folder and reads names, sizes and dates, and the first bytes of the few files whose name says too little. Folders that are linked in a circle
+/// are walked once. Looked keeps what movo saw in those files, so it opens each one only once.
+/// </summary>
+public sealed class Walk(string root, IReadOnlyCollection<string> others, ConcurrentDictionary<string, Looked>? looked = null)
 {
-    static readonly HashSet<string> Video = new(StringComparer.OrdinalIgnoreCase) { ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".mts", ".webm", ".mpg", ".mpeg", ".ogm", ".flv", ".iso", ".divx", ".vob", ".rmvb", ".asf" };
-    public static bool IsVideo(string path) => Video.Contains(Path.GetExtension(path));
+    public static bool IsVideo(string path) => Head.Endings.Contains(Path.GetExtension(path));
     static readonly HashSet<string> Text = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup" };
     static readonly EnumerationOptions All = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
 
@@ -166,6 +172,12 @@ public sealed class Walk(string root, IReadOnlyCollection<string> others)
 
     /// <summary>Where movo couldn't look. What it knew from there stays.</summary>
     public List<string> Blind { get; } = [];
+
+    /// <summary>Large files that are called like a video and are none. movo looked into them.</summary>
+    public HashSet<string> NoVideo { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a saved path and size can't be a film or an episode, wherever its disk is now.</summary>
+    public static bool Never(string root, string path, long size) => size < Head.Least && Head.IsUnclear(path) || (Path.GetDirectoryName(Path.GetRelativePath(root, path)) ?? "").Split(Path.DirectorySeparatorChar).Any(Names.IsToolFolder);
 
     /// <summary>Real is where the folder lies once every link is followed, Shown how people get there.</summary>
     readonly record struct Place(string Real, string Shown, int Deep);
@@ -225,11 +237,27 @@ public sealed class Walk(string root, IReadOnlyCollection<string> others)
         {
             var (kind, stem) = (Path.GetExtension(name), Path.GetFileNameWithoutExtension(name));
             if (Text.Contains(kind)) texts.Add(stem);
-            else if (Video.Contains(kind) && file.Length > 0 && !Names.IsExtra(stem, file.Length) && Disc.Measure(file) is { } it) videos.Add(new(shown, it.Size, it.ChangedAt, []));
+            else if (Head.Endings.Contains(kind) && file.Length > 0 && !Names.IsExtra(stem, file.Length) && Disc.Measure(file) is { } it && (!Head.IsUnclear(name) || Inside(file, name, shown, it.Size, it.ChangedAt))) videos.Add(new(shown, it.Size, it.ChangedAt, []));
         }
     }
 
-    static bool Skip(string name, Place here) => here.Deep > 0 && Names.IsExtraFolder(name);
+    /// <summary>Whether a video is in a file whose name says too little.</summary>
+    bool Inside(FileInfo file, string name, string shown, long size, DateTimeOffset changedAt)
+    {
+        if (size < Head.Least) return false;
+        if (looked?.TryGetValue(shown, out var was) == true && (was.Size, was.ChangedAt) == (size, changedAt))
+        {
+            if (!was.Video) NoVideo.Add(shown);
+            return was.Video;
+        }
+
+        if (Head.IsVideo(file.FullName, name, size) is not { } video) { Blind.Add(shown); return false; }
+        looked?[shown] = new(size, changedAt, video);
+        if (!video) NoVideo.Add(shown);
+        return video;
+    }
+
+    static bool Skip(string name, Place here) => here.Deep > 0 && Names.IsExtraFolder(name) || Names.IsToolFolder(name);
 
     /// <summary>The path with every link in it followed.</summary>
     public static string Real(string path, int tries = 0)

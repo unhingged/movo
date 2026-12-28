@@ -210,6 +210,57 @@ public class BackupTests
         Assert.Equal("version", (await nora.Send("POST", $"/api/backup/{odd.Id}/restore", new RestoreBackup(null)).Problem()).Code);
     }
 
+    /// <summary>A backup whose tables are as an older movo had them. The running one gets its own back right after.</summary>
+    static async Task<string> Older(Home home, string sql)
+    {
+        using var live = new SqliteConnection($"Data Source={Path.Combine(home.App.Folder, "data", "movo.db")};Pooling=False");
+        using var kept = new SqliteConnection("Data Source=:memory:");
+        await live.OpenAsync();
+        await kept.OpenAsync();
+        live.BackupDatabase(kept);
+        using var change = live.CreateCommand();
+        change.CommandText = sql;
+        await change.ExecuteNonQueryAsync();
+        try { return await home.App.With(s => s.GetRequiredService<Backups>().Make("Older", default)); }
+        finally { kept.BackupDatabase(live); }
+    }
+
+    [Fact]
+    public async Task A_backup_from_before_an_update_grows_before_it_takes_the_place()
+    {
+        await using var home = await Home.Start();
+        var (nora, _) = await WithBackup(home);
+        var file = await Older(home, """ALTER TABLE "Sessions" DROP COLUMN "Device"; ALTER TABLE "Outgoing" DROP COLUMN "Payload"; DROP TABLE "ToldKey"; DROP INDEX "IX_Happening_At";""");
+        await Save(home, "After");
+        await nora.Send("POST", $"/api/backup/{file}/restore", new RestoreBackup(null)).Read<RestoredView>();
+        Assert.Equal("Before", await NameOf(home));
+        // Whoever was signed in still is, with the columns in another order than before
+        var here = await home.App.With(s => s.GetRequiredService<Db>().Sessions.AsNoTracking().SingleAsync());
+        Assert.Equal("nora", here.PersonId);
+        Assert.NotEmpty(here.Device);
+        Assert.Contains((await nora.Send("GET", "/api/server/history").Read<List<HappenedView>>()), h => h.Title == "Restored a backup");
+        Assert.Equal(0, await home.App.With(s => s.GetRequiredService<Db>().Set<ToldKey>().CountAsync()));
+        await nora.Send("POST", "/api/backup").Read<BackupView>();
+    }
+
+    [Fact]
+    public async Task A_backup_that_cannot_grow_changes_nothing()
+    {
+        await using var home = await Home.Start();
+        var (nora, _) = await WithBackup(home);
+        await Save(home, "After");
+        foreach (var odd in new[] { "PRAGMA user_version=99", """ALTER TABLE "People" ADD COLUMN "Newer" TEXT NOT NULL DEFAULT ''; ALTER TABLE "ToldKey" RENAME COLUMN "At" TO "Else";""", """DROP INDEX "IX_People_Name"; CREATE TEMP TABLE same AS SELECT * FROM "People"; UPDATE same SET "Id" = 'again'; INSERT INTO "People" SELECT * FROM same;""" })
+        {
+            var file = await Older(home, odd);
+            var said = await nora.Send("POST", $"/api/backup/{file}/restore", new RestoreBackup(null)).Problem();
+            Assert.Equal("version", said.Code);
+            Assert.Contains($"This backup comes from movo {MovoHost.Version}", said.Message);
+        }
+
+        Assert.Equal("After", await NameOf(home));
+        Assert.Empty(Directory.GetDirectories((await All(nora)).Folder));
+    }
+
     sealed class NeverOpens(IServiceScopeFactory scopes, IDbContextFactory<Db> dbs, DataFolder data, Secrets secrets, Microsoft.AspNetCore.DataProtection.KeyManagement.IKeyManager keys, Bus bus, Live live, TimeProvider clock, Microsoft.Extensions.Logging.ILogger<Backups> log)
         : Backups(scopes, dbs, data, secrets, keys, bus, live, clock, new ConfigurationBuilder().Build(), log)
     {

@@ -1,0 +1,21 @@
+# XBTIT and XbtitFM. Written from their public source: github.com/sir55/xbtit and github.com/stivi05/XbtitFM-3.1.
+# Some lists have no column for the size. Then movo doesn't know it before the download starts.
+program: XBTIT
+known-by: form[action*="page=login"] [name=uid]
+lets-in: name and password
+sign-in: index.php?page=login
+  form: form:has([name=uid]):has([name=pwd])
+  name: uid
+  password: pwd
+  person: [name=captcha], [name=private_key], [name=public_key]
+  signed-in: a[href*="logout.php"]
+search: index.php?page=torrents&search={title}+{part}&category=0&active=0
+each-result: tr:not(:has(tr)):has(a[href*="page=torrent-details"]):has(a[href*="download.php?id="])
+  name: a[href*="page=torrent-details"]
+  link: a[href*="download.php?id="]
+  page: a[href*="page=torrent-details"]
+  size: under a[href*="order=4"]
+  sharing: under a[href*="order=5"]
+  added: under a[href*="order=3"]
+  date-format: dd/MM/yyyy
+nothing-found: body:not(:has(a[href*="download.php?id="])) [name=search]

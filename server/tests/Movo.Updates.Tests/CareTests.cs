@@ -166,6 +166,22 @@ public sealed class CareTests : IDisposable
         Assert.Throws<Problem>(() => Use("0.1.0"));
     }
 
+    /// <summary>Every other test starts one version right after the other. People do it days later.</summary>
+    [Fact]
+    public void Days_later_it_still_knows_which_version_was_here()
+    {
+        Use("0.1.0");
+        Fill("old");
+        File.SetLastWriteTimeUtc(In("care.json"), DateTime.UtcNow.AddDays(-3));
+        File.WriteAllText(In("care.json.cut.new"), "");
+        File.SetLastWriteTimeUtc(In("care.json.cut.new"), DateTime.UtcNow.AddDays(-3));
+        using (var care = Care.Open(Data, "0.2.0")) Assert.Equal("0.1.0", care.From);
+        Assert.Equal("old database", File.ReadAllText(In("before", "movo.db")));
+        Assert.False(File.Exists(In("care.json.cut.new")));
+        // The published 0.1.0 deletes a note that is older than a minute, and then takes the newer one's data for its own. This one is never old
+        Assert.True(File.GetLastWriteTimeUtc(In("care.json")) > DateTime.UtcNow.AddYears(9));
+    }
+
     [Fact]
     public void Old_copies_go_after_their_time()
     {

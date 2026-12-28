@@ -66,7 +66,7 @@ await Promise.all([
 
   // ---------- The way back ----------
   part('the way back', async () => {
-    const { page: p, errors, close } = await app({ height: 420 }); await p.goto(`${at}/kit/discover`); await p.waitForSelector('.card'); await p.evaluate(() => { document.querySelector('main').scrollTop = 160; }); await p.waitForTimeout(150);
+    const { page: p, errors, close } = await app({ height: 420 }); await p.goto(`${at}/kit/discover`); await p.waitForSelector('.card'); await p.evaluate(() => { document.querySelector('main').scrollTop = 160; }); await p.locator('.card').nth(1).scrollIntoViewIfNeeded(); await p.waitForTimeout(150);
     const top = () => p.evaluate(() => document.querySelector('main').scrollTop), before = await top(); await p.locator('.card').nth(1).click(); await p.waitForSelector('.kit-title'); ok('a new page starts at the top', before > 0 && await top() === 0, [before, await top()]); ok('Back is there', await p.getByRole('button', { name: 'Back' }).count() === 1);
     await p.getByRole('button', { name: 'Back', exact: true }).click(); await p.waitForSelector('.shelf'); await p.waitForTimeout(100); ok('Back returns to the same place', path(p) === '/kit/discover' && Math.abs(await top() - before) < 3, [path(p), await top(), before]);
     await p.goForward(); await p.waitForSelector('.kit-title'); await p.goBack(); await p.waitForSelector('.kit-title', { state: 'detached' }); await p.waitForTimeout(100); ok('so does the browser', Math.abs(await top() - before) < 3, [await top(), before]);

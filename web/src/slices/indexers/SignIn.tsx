@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { IndexerDraft, SiteView, TestFix } from '../../api/types';
 import { Button, Field, Guide, Icon, list, many, Note, Seg, type GuideStep } from '../../kit';
 import { host } from './api';
+import { asksMore, fine, Mains, More, Said, told } from './More';
 import { At, Fix, type Test, type Typed } from './Steps';
 
 /** Not the way the site has by itself: a cookie in place of a password, or a program that opens the site. */
@@ -36,17 +37,27 @@ export interface SignInProps {
   onFix: (fix: TestFix) => void;
   /** It is there already: what is saved stays when a field is left empty. */
   saved?: boolean;
+  /** What is saved for the fields only this site has, without the secret ones. */
+  values?: Record<string, string> | null;
   /** Only the six digits are missing. */
   renew?: boolean;
+  /** The address the list says, while another one can still be chosen. */
+  usual?: string;
+  /** "More for this site" is open. Kept by the sheet, so that it stays open while a test runs. */
+  more: boolean;
+  setMore: (open: boolean) => void;
+  /** movo looked at the site just now and was turned away, so trying once more is no way in. */
+  turned?: boolean;
 }
 
-export const wayOf = (s: SiteView, by: By) => ((s.checks && by !== 'helper') || by === 'cookie' ? 'cookie' : s.way);
+export const wayOf = (s: SiteView, by: By) => (by === 'cookie' ? 'cookie' : s.way);
 /** The password was refused too often. Nothing more is sent before somebody says that it works. */
 const locked = (t: Test) => !!t.fail?.stopped;
 
-export function filled({ site: s, typed: f, test, by, code, renew }: Pick<SignInProps, 'site' | 'typed' | 'test' | 'by' | 'code' | 'renew'>): boolean {
+export function filled({ site: s, typed: f, test, by, code, renew, saved, values }: Pick<SignInProps, 'site' | 'typed' | 'test' | 'by' | 'code' | 'renew' | 'saved' | 'values'>): boolean {
   const way = wayOf(s, by);
   if (s.checks && by === 'helper' && !read(f.helper)) return false;
+  if (!renew && !told({ site: s, typed: f, saved, values })) return false;
   if (way === 'nothing') return true;
   if (way === 'key') return !!f.key.trim();
   if (way === 'cookie') return !!crumbs(f.cookie);
@@ -59,8 +70,10 @@ export function filled({ site: s, typed: f, test, by, code, renew }: Pick<SignIn
 export function secrets(s: SiteView, by: By, f: Typed): Partial<IndexerDraft> {
   const way = wayOf(s, by);
   return {
-    ...(way === 'cookie' ? { cookie: f.cookie, agent: s.checks ? navigator.userAgent : null } : way === 'key' ? { key: f.key } : way === 'login' ? { user: f.user, password: f.password, code: digits(f.code) } : {}),
+    // Some sites tie a cookie to the browser it comes from
+    ...(way === 'cookie' ? { cookie: f.cookie, agent: navigator.userAgent } : way === 'key' ? { key: f.key } : way === 'login' ? { user: f.user, password: f.password, code: digits(f.code) } : {}),
     ...(s.checks && by === 'helper' ? { helper: f.helper } : {}),
+    ...(Object.keys(f.fields).length ? { fields: f.fields } : {}),
   };
 }
 
@@ -81,12 +94,13 @@ const Where = () => (
 );
 
 const isNCore = (s: SiteView) => s.id === 'ncore';
+const only = (s: SiteView) => `movo keeps it on this server and sends it only to ${host(s.address)}.`;
 
 /** The numbered steps for the way a site lets movo in. */
 function useGuide(p: SignInProps): GuideStep[] {
   const [browser, setBrowser] = useState(mine);
   const { site: s, typed: f, set, test: t, saved, renew } = p, way = wayOf(s, p.by), ncore = isNCore(s);
-  const open: [string, string] = [`Open ${s.name}`, new URL(s.address).origin.replace('//api.', '//')], paste = saved ? 'Saved. Paste a new one to replace it' : 'Paste it here';
+  const open: [string, string] = [`Open ${s.name}`, new URL(s.address).origin.replace('//api.', '//')], paste = saved ? 'Saved. Paste a new one to replace it' : 'Paste it here', all = fine(p);
   const steps: GuideStep[] = [];
 
   if (s.checks && p.by === 'helper') steps.push(
@@ -95,9 +109,11 @@ function useGuide(p: SignInProps): GuideStep[] {
   );
 
   if (way === 'key') steps.push(
-    { title: `Find your key at ${s.name}`, text: "A key is a long code that tells the site it's you. It is on your profile page there, often called API key.", link: open },
-    { title: 'Paste it here', done: f.key.length > 7 && !t.bad('key'), children: <At name="key"><Field label="API key" value={f.key} onChange={(key) => set({ key })} hint={paste} error={t.bad('key')} /><Fix of={t} at="key" typed={f} onFix={p.onFix} /></At> },
+    { title: `Find your key at ${s.name}`, text: "A key is a long code that tells the site it's you. It is on your profile page there, often called API key.", link: open, children: <Said site={s} /> },
+    { title: 'Paste it here', text: only(s), done: f.key.length > 7 && !t.bad('key') && all, children: <><At name="key"><Field label="API key" value={f.key} onChange={(key) => set({ key })} hint={paste} error={t.bad('key')} /><Fix of={t} at="key" typed={f} onFix={p.onFix} /></At><Mains {...p} /></> },
   );
+
+  if (way === 'nothing' && asksMore(s)) steps.push({ title: 'Fill in what it asks for', text: `movo sends it only to ${host(s.address)}.`, done: all, children: <Mains {...p} /> });
 
   if (way === 'login') {
     const code: GuideStep = {
@@ -108,15 +124,16 @@ function useGuide(p: SignInProps): GuideStep[] {
     };
     if (renew) return [...steps, code];
     steps.push(
-      { title: `Check that you can sign in at ${s.name}`, text: `movo uses the same name and password.${s.access === 'members' && !saved && !ncore ? ' No account yet? This one takes new members by invitation.' : ''}`, link: open },
+      { title: `Check that you can sign in at ${s.name}`, text: `movo uses the same name and password.${s.access === 'members' && !saved && !ncore && !(s.id === 'file' && s.how === 'builtIn') ? ' No account yet? This one takes new members by invitation.' : ''}`, link: open, children: <Said site={s} /> },
       {
         title: 'Type them here',
         text: `movo keeps them on this server and sends them only to ${host(s.address)}.`,
-        done: !!f.user && !!f.password && !t.bad('password') && !t.bad('user') && !locked(t),
+        done: !!f.user && !!f.password && !t.bad('password') && !t.bad('user') && !locked(t) && all,
         children: (
           <>
             <At name="user"><Field label="Name there" value={f.user} onChange={(user) => set({ user })} help={ncore && 'On the site it says "Felhasználónév".'} error={t.bad('user')} /></At>
             <At name="password"><Field label="Password there" type="password" auto="new-password" value={f.password} onChange={(password) => set({ password })} help={ncore && 'On the site it says "Jelszó".'} hint={saved && !ncore ? 'Saved. Type a new one to replace it' : undefined} error={t.bad('password')} /></At>
+            <Mains {...p} />
           </>
         ),
       },
@@ -127,12 +144,12 @@ function useGuide(p: SignInProps): GuideStep[] {
   if (way === 'cookie') {
     const names = crumbs(f.cookie), done = !!names && !t.bad('cookie'), look = s.way === 'nothing';
     steps.push(
-      { title: `${look ? 'Open' : 'Sign in at'} ${s.name} in this browser`, text: look ? 'Wait until you see the site itself.' : 'If it has a "remember me" box, tick it. The cookie lasts longer then.', link: open, done },
+      { title: `${look ? 'Open' : 'Sign in at'} ${s.name} in this browser`, text: look ? 'Wait until you see the site itself.' : 'If it has a "remember me" box, tick it. The cookie lasts longer then.', link: open, done, children: <Said site={s} /> },
       { title: "Open the browser's tools", text: "You need a computer for this, a phone's browser doesn't show them.", done, children: <><div className="si-seg"><Seg label="Your browser" items={BROWSERS} value={browser} onChange={setBrowser} /></div><p>{TOOLS[browser]}</p></> },
       { title: 'Copy the cookie', text: 'Reload the page. Press the first line in the list, and find the line that starts with Cookie under Headers. Copy all of it.', done, children: <Where /> },
       {
-        title: 'Paste it here', done,
-        children: <At name="cookie"><Field label="Cookie" type="password" value={f.cookie} onChange={(cookie) => set({ cookie })} hint={paste} error={t.bad('cookie') ?? (f.cookie && !names ? "This isn't the cookie yet. It has names and values with an equals sign between them, like session=8f2." : undefined)} help={names && `Holds ${many(names.length, 'value')}: ${list(names.slice(0, 4))}.`} /></At>,
+        title: 'Paste it here', text: only(s), done: done && all,
+        children: <><At name="cookie"><Field label="Cookie" type="password" value={f.cookie} onChange={(cookie) => set({ cookie })} hint={paste} error={t.bad('cookie') ?? (f.cookie && !names ? "This isn't the cookie yet. It has names and values with an equals sign between them, like session=8f2." : undefined)} help={names && `Holds ${many(names.length, 'value')}: ${list(names.slice(0, 4))}.`} /></At><Mains {...p} /></>,
       },
     );
   }
@@ -142,16 +159,16 @@ function useGuide(p: SignInProps): GuideStep[] {
 
 /** How somebody lets movo in at this site. */
 export function SignIn(p: SignInProps) {
-  const { site: s, by, setBy } = p, steps = useGuide(p), way = wayOf(s, by);
+  const { site: s, by, setBy, turned } = p, steps = useGuide(p), way = wayOf(s, by), visit: [By, string][] = [['cookie', 'Your own visit'], ['helper', 'A helper program']];
   return (
     <>
       {s.checks && (
         <>
-          <Note title={`${s.name} wants to see a real browser`}>It checks every visitor to keep programs out, and movo is a program. There are two ways to try. Neither is certain, because the site decides who it lets in.</Note>
-          <div className="co-gap"><Seg label="How to try" items={[['cookie', 'With your own visit'], ['helper', 'With a helper program']]} value={by === 'helper' ? 'helper' : 'cookie'} onChange={setBy} /></div>
+          {turned ? <Note title={`${s.name} wants to see a real browser`}>It checks every visitor to keep programs out, and movo is a program. There are two ways to try. Neither is certain, because the site decides who it lets in.</Note>
+            : <Note title={`${s.name} may want to see a real browser`}>It checks its visitors to keep programs out, and movo is a program. It may let movo in all the same, so just try. If it doesn't, there are two more ways. The site decides who it lets in.</Note>}
+          <div className="co-gap"><Seg label="How to try" items={turned ? visit : [['', 'Just try'], ...visit]} value={by} onChange={setBy} /></div>
         </>
       )}
-      {isNCore(s) && !p.saved && <Note title="First on the list to be written">{s.name} has no site file yet. It is the first one movo gets. Signing in works already, searching doesn't, and you can help with that on its page.</Note>}
       {s.way === 'login' && way === 'cookie' && !s.checks && (
         <>
           <p className="soft co-gap">Instead of your name and password, movo borrows the sign-in from your browser.</p>
@@ -159,6 +176,7 @@ export function SignIn(p: SignInProps) {
         </>
       )}
       {steps.length > 0 ? <Guide steps={steps} /> : way === 'nothing' && s.how !== 'feed' ? <p className="soft co-gap">Open to everyone, so there is nothing to fill in.</p> : null}
+      {!p.renew && <More {...p} />}
     </>
   );
 }

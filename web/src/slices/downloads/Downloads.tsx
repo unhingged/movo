@@ -22,7 +22,7 @@ function All({ of: d }: { of: DownloadsView }) {
   return (
     <>
       {d.silent.map((a) => <Silent key={a.kind} of={a} waiting={waitsForApp(lists)} />)}
-      {check.length > 0 && <Group head="Is this right?" foot="Complete, but movo isn't sure. They wait until somebody looked.">{check.map((x) => <Row key={x.id} img={<Small of={x.title} />} title={x.title.name} sub={x.stuck?.text ?? x.detail} trail={<Tag tone="need" icon="eye">Check</Tag>} to={`/checks?id=${x.checkId ?? x.id}`} />)}</Group>}
+      {check.length > 0 && <Group head="movo asks" foot="Complete, but movo isn't sure. They wait until somebody looked.">{check.map((x) => <Row key={x.id} img={<Small of={x.title} />} title={x.title.name} sub={x.stuck?.text ?? x.detail} trail={<Tag tone="need" icon="eye">Answer</Tag>} to={`/checks?id=${x.checkId ?? x.id}`} />)}</Group>}
       {now.length > 0 && <Group head="Downloading now">{now.map((x) => <One key={x.id} of={x} />)}</Group>}
       {next.length > 0 && <Group head={now.length ? 'Before and after' : 'On its way'} foot="Titles movo is still looking for, about to download, or adding to the library.">{next.map((r) => <Moving key={r.id} of={r} />)}</Group>}
       {!now.length && !next.length && !check.length && (d.filed.length ? <Calm title="Nothing is downloading">Approved requests show up here while they are on their way.</Calm>

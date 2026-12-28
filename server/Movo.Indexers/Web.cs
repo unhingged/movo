@@ -46,10 +46,14 @@ public sealed class Secret
     public bool Coded { get; set; }
 
     /// <summary>What a person typed is the same. The session changes by itself.</summary>
-    public bool Same(Secret other) => (Key, User, Password, Cookie, Feed) == (other.Key, other.User, other.Password, other.Cookie, other.Feed);
+    public bool Same(Secret other) => (Key, User, Password, Cookie, Feed) == (other.Key, other.User, other.Password, other.Cookie, other.Feed) && Fields.Count == other.Fields.Count && Fields.All(f => other.Fields.GetValueOrDefault(f.Key) == f.Value);
+
+    /// <summary>What else a site of the public list asks for, by the names in its file.</summary>
+    public Dictionary<string, string> Fields { get; set; } = [];
 }
 
-public sealed record Page(Uri At, HttpStatusCode Status, string? Type, string? Charset, byte[] Body)
+/// <summary>To: where the site sends its visitor from here, for whoever asked not to be taken along.</summary>
+public sealed record Page(Uri At, HttpStatusCode Status, string? Type, string? Charset, byte[] Body, Uri? To = null)
 {
     public string Text => Encoding().GetString(Body);
 
@@ -70,10 +74,22 @@ public sealed record Page(Uri At, HttpStatusCode Status, string? Type, string? C
 }
 
 /// <summary>
+/// Whose site it is, when a stranger's file describes it. Own: every host that belongs to it, and so may hear what was typed. Such a site is on the internet, so nothing inside
+/// the home network is asked for it, whatever a name points to.
+/// </summary>
+public sealed record Area(IReadOnlySet<string> Own);
+
+/// <summary>What goes along with a question. Headers go only to the site itself. Stay: a page that sends its visitor somewhere else is the answer. Type: what is sent, when it isn't a form.</summary>
+public sealed record Along(IReadOnlyDictionary<string, string>? Headers = null, bool Stay = false, string Type = "application/x-www-form-urlencoded")
+{
+    public static readonly Along Nothing = new(), Json = new(Type: "application/json");
+}
+
+/// <summary>
 /// The only way movo talks to a site. What is typed or saved for a site goes to that site's own address and nowhere else: redirects are followed by hand,
 /// pages never leave the site, and a file that lies somewhere else is fetched without any of it, and only from the public internet.
 /// </summary>
-public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, Secret secret, Gate gate, Via? via = null)
+public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, Secret secret, Gate gate, Via? via = null, Area? area = null)
 {
     const int MostPage = 12_000_000, MostFile = 80_000_000;
 
@@ -104,17 +120,21 @@ public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, 
     }
 
     /// <summary>A page of the site itself.</summary>
-    public async Task<Page> Get(Uri at, CancellationToken cancel) => (await Follow(at, null, false, cancel)).Page!;
+    public async Task<Page> Get(Uri at, CancellationToken cancel, string? accept = null) => (await Follow(at, null, false, cancel, accept)).Page!;
 
-    public async Task<Page> Post(Uri at, IEnumerable<KeyValuePair<string, string>> fields, CancellationToken cancel) => (await Follow(at, fields, false, cancel)).Page!;
+    public async Task<Page> Post(Uri at, IEnumerable<KeyValuePair<string, string>> fields, CancellationToken cancel) => (await Follow(at, Letters.Form(fields, Encoding.UTF8), false, cancel)).Page!;
 
-    /// <summary>A .torrent or .nzb, wherever the site keeps it, or the magnet link it leads to.</summary>
-    public async Task<(byte[]? File, string? Magnet)> Download(Uri at, CancellationToken cancel)
+    /// <summary>The same for a site of the public list. form: what is sent, as it goes out, or null for a plain visit.</summary>
+    public async Task<Page> Ask(Uri at, string? form, Along along, CancellationToken cancel) => (await Follow(at, form, false, cancel, null, along)).Page!;
+
+    /// <summary>A .torrent or .nzb, wherever the site keeps it, or the magnet link it leads to. outside: whether a page that came instead is one for people who aren't signed in.</summary>
+    public async Task<(byte[]? File, string? Magnet)> Download(Uri at, CancellationToken cancel, Func<IDocument, bool>? outside = null, string? form = null, Along? along = null)
     {
-        var (page, magnet) = await Follow(at, null, true, cancel);
+        var (page, magnet) = await Follow(at, form, true, cancel, null, along);
         if (magnet is not null) return (null, magnet);
         Check(page!);
-        if (page!.LooksLikeHtml) throw new SiteTrouble(secret is { Password: null, Cookie: null } ? TroubleKind.Page : TroubleKind.SignIn, $"{name} sent a web page in place of the file", secret.Password is null && secret.Cookie is null ? "" : "Your sign-in there may have ended.");
+        if (page!.LooksLikeHtml && outside?.Invoke(page.Html()) == false) throw new SiteTrouble(TroubleKind.Page, $"{name} shows a page before it gives the file", "Open this download there once in your browser and do what the page asks. After that movo gets the files too.");
+        if (page.LooksLikeHtml) throw new SiteTrouble(secret is { Password: null, Cookie: null } ? TroubleKind.Page : TroubleKind.SignIn, $"{name} sent a web page in place of the file", secret.Password is null && secret.Cookie is null ? "" : "Your sign-in there may have ended.");
         return (page.Body, null);
     }
 
@@ -133,24 +153,34 @@ public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, 
         };
     }
 
-    bool IsHome(Uri at) => at.Host.Equals(home.Host, StringComparison.OrdinalIgnoreCase) && at.Port == home.Port || at.Host.Equals(home.Host, StringComparison.OrdinalIgnoreCase) && home is { Scheme: "http", IsDefaultPort: true } && at is { Scheme: "https", IsDefaultPort: true };
+    /// <summary>Whether what was typed may go there.</summary>
+    public bool IsHome(Uri at)
+    {
+        var better = home is { Scheme: "http", IsDefaultPort: true } && at is { Scheme: "https", IsDefaultPort: true };
+        if (at.Host.Equals(home.Host, StringComparison.OrdinalIgnoreCase)) return at.Port == home.Port || better;
+        return area?.Own.Contains(at.Host) == true && at.IsDefaultPort && (at.Scheme == home.Scheme || better);
+    }
 
-    async Task<(Page? Page, string? Magnet)> Follow(Uri at, IEnumerable<KeyValuePair<string, string>>? fields, bool file, CancellationToken cancel)
+    async Task<(Page? Page, string? Magnet)> Follow(Uri at, string? form, bool file, CancellationToken cancel, string? accept = null, Along? along = null)
     {
         if (!file && !IsHome(at)) throw Elsewhere();
+        along ??= Along.Nothing;
         for (var hop = 0; hop < 7; hop++)
         {
             if (at.Scheme is not ("http" or "https")) throw Elsewhere();
             var own = IsHome(at);
-            using var request = new HttpRequestMessage(fields is null ? HttpMethod.Get : HttpMethod.Post, at);
-            if (fields is not null) request.Content = new FormUrlEncodedContent(fields);
-            if (own && Cookies() is { Length: > 0 } cookies) request.Headers.TryAddWithoutValidation("Cookie", cookies);
+            using var request = new HttpRequestMessage(form is null || !own ? HttpMethod.Get : HttpMethod.Post, at);
+            if (form is not null && own) request.Content = new StringContent(form, Encoding.ASCII, new MediaTypeHeaderValue(along.Type));
+            if (own && Cookies(along.Headers?.GetValueOrDefault("Cookie")) is { Length: > 0 } cookies) request.Headers.TryAddWithoutValidation("Cookie", cookies);
+            if (accept is not null) request.Headers.TryAddWithoutValidation("Accept", accept);
             if (own && secret.Agent is { } agent) request.Headers.TryAddWithoutValidation("User-Agent", agent);
-            if (!own && via is not null && !await lines.MayGo(at, cancel)) throw Inside();
+            if (own) foreach (var (key, value) in along.Headers ?? new Dictionary<string, string>())
+                if (value.Length > 0 && !key.Equals("Cookie", StringComparison.OrdinalIgnoreCase) && !key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) && !request.Headers.Contains(key)) request.Headers.TryAddWithoutValidation(key, value.ReplaceLineEndings(""));
+            if ((!own || area is not null) && via is not null && !await lines.MayGo(at, cancel)) throw Nobody(new("", new Lines.AtHomeOnly()), at, own);
             if (own) await gate.Wait(clock, cancel);
 
             HttpResponseMessage answer;
-            try { answer = await lines.To(own, via).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel); }
+            try { answer = await lines.To(own && area is null, via).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel); }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw SiteTrouble.Late(name); }
             catch (HttpRequestException e) { throw Nobody(e, at, own); }
 
@@ -161,10 +191,11 @@ public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, 
                 {
                     if (!Uri.TryCreate(at, location, out var next)) throw Elsewhere();
                     if (file && next.Scheme == "magnet") return (null, next.OriginalString);
+                    if (along.Stay && !file && !Same(at, next)) return (new Page(at, answer.StatusCode, null, null, [], next), null);
                     if (at.Scheme == "https" && next.Scheme != "https") throw new SiteTrouble(TroubleKind.Down, $"{name} sent movo to an address without encryption", "Others could read along there, so movo stopped.");
                     if (!file && !IsHome(next)) throw (int)answer.StatusCode is 301 or 308 && next.Scheme is "http" or "https" ? Moved(next) : Elsewhere();
                     // Always a plain visit: what was typed is never sent a second time
-                    (at, fields) = (next, null);
+                    (at, form) = (next, null);
                     continue;
                 }
 
@@ -181,6 +212,9 @@ public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, 
         throw new SiteTrouble(TroubleKind.Down, $"{name} keeps sending movo from page to page", "Look at it in your browser.");
     }
 
+    /// <summary>The same page, only with www or with encryption: a site puts its own address right that way, and it says nothing about who asks.</summary>
+    static bool Same(Uri at, Uri next) => at.PathAndQuery == next.PathAndQuery && (at.Host.Equals(next.Host, StringComparison.OrdinalIgnoreCase) ? at.Scheme != next.Scheme : at.Host.Equals($"www.{next.Host}", StringComparison.OrdinalIgnoreCase) || next.Host.Equals($"www.{at.Host}", StringComparison.OrdinalIgnoreCase));
+
     SiteTrouble Elsewhere() => new(TroubleKind.Down, $"{name} sent movo to another address", "What you typed is only for this one, so movo stopped.");
     SiteTrouble Moved(Uri next) => new(TroubleKind.Moved, $"{name} says it is now at {next.Host}", "movo doesn't send your sign-in to a new address without asking.", "address", movedTo: next.GetLeftPart(UriPartial.Authority));
     SiteTrouble Inside() => new(TroubleKind.Down, $"{name} keeps this file at an address inside a home network", "movo doesn't go there.");
@@ -190,7 +224,7 @@ public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, 
     /// <summary>A name that exists and doesn't answer is down for a while. Anything else is more likely a slip of the pen.</summary>
     SiteTrouble Nobody(HttpRequestException e, Uri at, bool own)
     {
-        if (e.InnerException is Lines.AtHomeOnly) return Inside();
+        if (e.InnerException is Lines.AtHomeOnly) return own ? new(TroubleKind.Down, $"{at.Host} leads into a home network", "movo doesn't go there for a site from the internet.") : Inside();
         var where = own && !at.IsDefaultPort ? $"{at.Host}:{at.Port}" : at.Host;
         if (via is not null && e.HttpRequestError is HttpRequestError.ProxyTunnelError) return new(TroubleKind.Down, $"The proxy doesn't open {where}", "Look at its settings, or take it out.");
         if (e.HttpRequestError is HttpRequestError.SecureConnectionError) return new(TroubleKind.Down, $"{where} has a certificate that isn't right", "movo sent nothing, because somebody could be in between.", "address");
@@ -223,10 +257,10 @@ public sealed class Web(Lines lines, TimeProvider clock, string name, Uri home, 
 
     // ---------- Cookies: the pasted one, or the ones the site gave when movo signed in ----------
 
-    string Cookies()
+    string Cookies(string? more)
     {
         var all = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var part in (secret.Cookie ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in $"{more};{secret.Cookie}".Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             if (part.IndexOf('=') is > 0 and var eq) all[part[..eq]] = part[(eq + 1)..];
         foreach (var (key, value) in secret.Session) all[key] = value;
         return string.Join("; ", all.Select(c => $"{c.Key}={c.Value}"));

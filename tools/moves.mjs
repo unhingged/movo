@@ -21,13 +21,14 @@ const NORA = { proto: 'world=home&screens=web:nora:', world: 'home', as: '/stage
 const PRESSES = [
   { name: 'approve', case: 'admin-approve', steps: ['Approve Past Lives'] },
   { name: 'decline', ...NORA, proto: `${NORA.proto}requests`, real: '/requests', steps: ['Decline Past Lives', "It isn't out in good quality yet", 'Decline'] },
-  { name: 'ask', case: 'me-ask', steps: ['Ask for it', 'Ask'] },
+  { name: 'ask', case: 'me-ask', steps: ['Show Dune', 'Ask for it', 'Ask'] },
   { name: 'season', case: 'me-seasons', steps: ['Season 2', 'Ask for it', 'Season 1'] },
   { name: 'choice', case: 'rq-series', steps: ['Small files', 'Tonight'] },
   { name: 'switch', ...NORA, proto: `${NORA.proto}person:id:aron`, real: '/people/aron', steps: ["Approve Áron's requests without asking"] },
-  { name: 'title', ...NORA, proto: `${NORA.proto}discover`, real: '/discover', steps: ['Arrival', 'Back'] },
+  { name: 'title', ...NORA, proto: `${NORA.proto}discover`, real: '/discover', steps: ['Show Dune', 'Arrival', 'Back'] },
   { name: 'menu', ...NORA, proto: `${NORA.proto}overview`, real: '/overview', steps: ['Discover', 'Library', 'Requests', 'Discover', 'Library'] },
-  { name: 'indexer', case: 'co-add', steps: ['Add an indexer', 'NZB Harbor', { type: ['API key', 'harbor-key-1a2b'] }, ['Test and add', 'works and is added']] },
+  { name: 'answer', case: 'su-many', steps: ["40 files movo isn't sure about", 'Yes ↵', 'Skip', 'Undo'] },
+  { name: 'indexer', case: 'co-add', steps: ['Add an indexer', { type: ['Find a site', 'harb'] }, 'NZB Harbor', { type: ['API key', 'harbor-key-1a2b'] }, ['Test and add', 'works and is added']] },
   { name: 'finish', ...NORA, proto: `${NORA.proto}requests`, real: '/requests', steps: [{ until: ['Ready to watch', 2] }] },
 ];
 

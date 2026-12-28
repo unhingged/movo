@@ -1,6 +1,7 @@
 // A viewer looks and watches, and is never offered to ask
 export default async (t) => {
   await t.see('New in the library');
+  await t.press('Show Knives Out');
   t.is(await t.count('My requests'), 0, 'My requests in the menu');
   t.is(await t.count('Ask for it'), 0, 'Ask for it');
   await t.look('discover');

@@ -33,7 +33,7 @@ public sealed class TestApp : IAsyncDisposable
     public static async Task<TestApp> Start(IReadOnlyList<IModule> modules, Action<IServiceCollection>? change = null, params string[] settings)
     {
         var folder = Directory.CreateTempSubdirectory("movo-test-").FullName;
-        var app = await MovoHost.Build(["--data", Path.Combine(folder, "data"), .. settings], [.. modules, new StandIns()], b =>
+        var app = await MovoHost.Build(["--data", Path.Combine(folder, "data"), .. settings.Contains("--SiteList") || settings.Contains("--Outside:Sites") ? (string[])[] : ["--SiteList", "off"], .. settings], [.. modules, new StandIns()], b =>
         {
             b.WebHost.UseTestServer();
             foreach (var loop in b.Services.Where(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType?.Namespace?.StartsWith("Movo", StringComparison.Ordinal) == true).ToList()) b.Services.Remove(loop);

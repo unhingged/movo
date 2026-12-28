@@ -33,7 +33,9 @@ function anim(n: Element | null | undefined, frames: Keyframe[], o: Play, done?:
   if (done) a.finished.then(done, done);
   return a;
 }
-const live = new Set<Animation>(), moves = new WeakMap<Element, Animation>();
+const live = new Set<Animation>(), moves = new WeakMap<Element, Animation>(), comes = new WeakMap<Element, Animation>();
+/** Where something glides to, and how. */
+const goes = new WeakMap<Animation, { to: Box; frames: Keyframe[] }>();
 function run(n: Element | null | undefined, f: Keyframe[], o: Play, done?: () => void) { const a = anim(n, f, o, () => { if (a) live.delete(a); done?.(); }); if (a) live.add(a); }
 
 const put = (n: Element | Range): Box => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
@@ -81,7 +83,7 @@ type Snap = ReturnType<typeof take>;
 
 // ---------- After it ----------
 const been = new Set<string>();
-let at: string | undefined, waits: string | undefined, wish: { id: string; from: Box; until: number } | undefined, arrived = 0, here = 0;
+let settled: ReturnType<typeof setTimeout> | undefined, at: string | undefined, waits: string | undefined, wish: { id: string; from: Box; until: number } | undefined, arrived = 0, here = 0;
 
 function after(records: MutationRecord[]) {
   const own = (n: Node) => n instanceof Element && !!n.closest('.mo-fx');
@@ -108,6 +110,8 @@ function after(records: MutationRecord[]) {
   // The address changes before its page is drawn, so only what is on screen counts
   if (p?.dataset.path === location.pathname) here = spot();
   s = p ? take() : undefined;
+  // That was noted while things were on their way. Once they have arrived it is noted again
+  clearTimeout(settled); settled = setTimeout(() => { if (page()) s = take(); }, 480);
 }
 
 /* The first time a page is seen its posters come in one after another. Never again after that */
@@ -176,18 +180,25 @@ function flight(land: HTMLElement, from: Box) {
 // ---------- The same page with something changed: rows and posters go to their new place ----------
 const near = (n: Element, set: { has(n: Element): boolean }) => { for (let e = n.parentElement; e; e = e.parentElement) if (set.has(e)) return e; return null; };
 function slide(was: Snap, lift: { by?: [number, number] }, quiet: boolean) {
-  const now = all(TRACK).filter(tracked), keys = new Set(now.map((n) => n.dataset.k)), gone = new Map<string, Box>(), shift = new Map<Element, [number, number]>(), fresh = new Set<Element>(), left = new Set<Element>([...was.rects.keys()].filter((x) => !x.isConnected)); let news = 0, bye = 0;
+  const now = all(TRACK).filter(tracked), keys = new Set(now.map((n) => n.dataset.k)), gone = new Map<string, Box>(), shift = new Map<Element, [number, number]>(), fresh = new Set<Element>(), coming = { has: (n: Element) => comes.get(n)?.playState === 'running' }, left = new Set<Element>([...was.rects.keys()].filter((x) => !x.isConnected)); let news = 0, bye = 0;
   for (const [n, r] of was.rects) if (!n.isConnected && !gone.has(n.dataset.k!)) gone.set(n.dataset.k!, r);
+  // An answer can arrive while something glides. What still goes to the same place carries on from where it is
+  const on = new Map(now.flatMap((n) => { const a = moves.get(n), to = a?.playState === 'running' ? goes.get(a) : undefined; return to ? [[n, { ...to, at: a!.currentTime }] as const] : []; }));
   now.forEach((n) => moves.get(n)?.cancel());
   const at = new Map(now.map((n) => [n, put(n)])), opened = !was.sheet && !!el.querySelector(':scope > .over .sheet');
   if (press?.poster) { const id = press.poster.id, land = all('.me-hero .poster', page()).find((n) => n.dataset.p === id), k = land?.closest<HTMLElement>('[data-k]'); if (land && !(k && was.rects.has(k)) && !less()) { flight(land, press.poster.r); press = undefined; } }
   for (const n of now) {
     const r = at.get(n)!, up = near(n, shift), old = was.rects.get(n) ?? gone.get(n.dataset.k!); if (near(n, fresh) || (opened && n.closest('.over'))) continue;
     if (old) {
-      const [ux, uy] = up ? shift.get(up)! : [0, 0], x = old.x - r.x, y = old.y - r.y, dx = x - ux, dy = y - uy; shift.set(n, [x, y]); if (Math.abs(dx) + Math.abs(dy) < 1 || (!inView(r) && !inView(old))) continue;
+      const [ux, uy] = up ? shift.get(up)! : [0, 0], x = old.x - r.x, y = old.y - r.y, dx = x - ux, dy = y - uy, going = on.get(n);
+      // On its way in it is a few pixels off, and that isn't a move
+      if ((coming.has(n) || near(n, coming)) && Math.abs(x) + Math.abs(y) < 20) { shift.set(n, [0, 0]); continue; }
+      shift.set(n, [x, y]);
+      if (going && Math.abs(going.to.x - r.x) + Math.abs(going.to.y - r.y) < 1) { const a = anim(n, going.frames, { ms: 360 }); if (a) { a.currentTime = going.at; moves.set(n, a); goes.set(a, going); } continue; }
+      if (Math.abs(dx) + Math.abs(dy) < 1 || (!inView(r) && !inView(old))) continue;
       if (!was.rects.has(n) && n.matches('.row') && !less()) { carry(n, old, r); lift.by = [x, y]; continue; }
-      const a = anim(n, [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { ms: 360 }); if (a) moves.set(n, a);
-    } else { fresh.add(n); const hero = n.matches('.me-hero'); if (!quiet && inView(r, 0) && news < 14) anim(n, hero ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, translate: '0 10px', scale: 0.985 }, { opacity: 1, translate: '0 0', scale: 1 }], { ms: 280, wait: hero ? 0 : Math.min(news++, 8) * 18 + 40 }); }
+      const frames = [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], a = anim(n, frames, { ms: 360 }); if (a) { moves.set(n, a); goes.set(a, { to: r, frames }); }
+    } else { fresh.add(n); const hero = n.matches('.me-hero'); if (!quiet && inView(r, 0) && news < 14) { const a = anim(n, hero ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, translate: '0 10px', scale: 0.985 }, { opacity: 1, translate: '0 0', scale: 1 }], { ms: 280, wait: hero ? 0 : Math.min(news++, 8) * 18 + 40 }); if (a) comes.set(n, a); } }
   }
   for (const [n, r] of was.rects) if (!n.isConnected && !keys.has(n.dataset.k) && !near(n, left) && !n.closest('.sheet') && inView(r, 0) && bye++ < 10) { const w = set(make(n.matches('.row') ? 'rows mo-ghost' : 'mo-ghost'), r); w.append(mute(n)); layer('under').append(w); anim(w, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.97 }], { ms: 150, hold: true }, () => w.remove()); }
 }

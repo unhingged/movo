@@ -5,10 +5,12 @@ export default async (t) => {
   await t.see('Internet Archive');
   await t.look('list');
   await t.press('Add an indexer');
-  await t.see('61 sites');
+  await t.see('600 sites');
   await t.look('sites');
+  await t.type('Find a site', 'harb');
   await t.press('NZB Harbor');
   await t.see('Find your key at NZB Harbor');
+  await t.see('movo keeps it on this server and sends it only to api.nzbharbor.example.');
   await t.look('harbor');
   await t.type('API key', 'wrong-key-48213');
   await t.press('Test and add');
