@@ -199,7 +199,7 @@ What you type for a site is kept encrypted on your computer and goes only to tha
 
 ## Update
 
-The Server page says when there is a newer movo, and has this command to copy. Type it in the folder with your compose file:
+movo doesn't tell you about new versions by itself yet. The [list of versions](https://github.com/unhingged/movo/tags) shows whether there is one. To get it, type this in the folder with your compose file. Your data stays, and movo makes a copy of it first:
 
 ```sh
 docker compose pull && docker compose up -d
