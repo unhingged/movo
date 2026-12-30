@@ -86,9 +86,10 @@ sealed class Plan : IAsyncDisposable
             list.Append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=").Append(Quoted($"{v.Sound.Index}. {Telling.Name(v.Sound)}")).Append(Tongue.Code(v.Sound.Language) is { } l ? $",LANGUAGE=\"{l}\"" : "")
                 .Append(v.Sound == Order.On ? ",DEFAULT=YES,AUTOSELECT=YES" : ",DEFAULT=NO,AUTOSELECT=NO").Append(CultureInfo.InvariantCulture, $",CHANNELS=\"{v.Channels}\",URI=\"{v.Sound.Id}.m3u8\"\n");
         var texts = Words.Where(w => !w.Drawn).ToList();
+        // None is called FORCED: Apple's player fetches such a one by itself. movo's players choose and draw them, so it would only be read twice, and in some files that means the whole film
         foreach (var (w, i) in texts.Select((w, i) => (w, i)))
             list.Append("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"words\",NAME=").Append(Quoted($"{i + 1}. {Telling.Name(w)}")).Append(Tongue.Code(w.Language) is { } l ? $",LANGUAGE=\"{l}\"" : "")
-                .Append(",DEFAULT=NO,AUTOSELECT=NO").Append(w.Forced ? ",FORCED=YES" : "").Append(w.Sounds ? ",CHARACTERISTICS=\"public.accessibility.describes-music-and-sound\"" : "").Append($",URI=\"words/{w.Id}.m3u8\"\n");
+                .Append(",DEFAULT=NO,AUTOSELECT=NO").Append(w.Sounds ? ",CHARACTERISTICS=\"public.accessibility.describes-music-and-sound\"" : "").Append($",URI=\"words/{w.Id}.m3u8\"\n");
         list.Append(CultureInfo.InvariantCulture, $"#EXT-X-STREAM-INF:BANDWIDTH={rate * 1500},AVERAGE-BANDWIDTH={rate * 1000},CODECS=\"{string.Join(',', codecs)}\"");
         if (Order.Vision && p.Vision is 8 && p.VisionLevel is { } level) list.Append(CultureInfo.InvariantCulture, $",SUPPLEMENTAL-CODECS=\"dvh1.08.{level:00}/{(light is Light.Hlg ? "db4h" : "db1p")}\"");
         list.Append(CultureInfo.InvariantCulture, $",RESOLUTION={Order.Width}x{Order.Height},FRAME-RATE={p.Speed.ToString("0.000", CultureInfo.InvariantCulture)},VIDEO-RANGE={range}");

@@ -145,6 +145,25 @@ public sealed class WordsTests(Clips clips)
     }
 
     [Fact]
+    public async Task No_player_fetches_those_for_foreign_words_by_itself()
+    {
+        var folder = Directory.CreateTempSubdirectory("movo-forced").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "Film.mkv");
+            File.Copy(clips.Film, path);
+            await File.WriteAllTextAsync(Path.Combine(folder, "Film.hu.forced.srt"), "1\n00:00:01,000 --> 00:00:02,000\nKIJÁRAT\n\n");
+            await using var movo = await Projector.Open();
+            var film = await movo.Start(path, Projector.AppleTv);
+            Assert.Contains(film.Subtitles, s => s.Forced);
+            var list = await movo.Text(film, "film.m3u8");
+            Assert.Contains("only foreign words", list, StringComparison.Ordinal);
+            Assert.DoesNotContain("FORCED", list, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public async Task A_playlist_has_them_in_pages_with_the_time_of_the_picture()
     {
         await using var movo = await Projector.Open();

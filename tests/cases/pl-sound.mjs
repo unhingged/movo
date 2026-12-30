@@ -23,7 +23,17 @@ export default async (t) => {
   await t.press('Close'); await wake(t); await t.press('Back');
 
   // The next time it begins with the same language
-  await t.see('Your copy'); await t.press('Carry on, 1 h 4');
-  await plays(t); await wake(t); await t.press('Sound and subtitles');
+  await t.see('Your copy');
+  // Some files have no list of their subtitles, and finding them takes as long as reading the film. The film doesn't wait for them
+  let come;
+  if (t.real) { const held = new Promise((f) => { come = f; }); await t.page.route('**/words/*.vtt*', async (r) => { await held; await r.continue().catch(() => {}); }); }
+  await t.press('Carry on, 1 h 4');
+  await plays(t);
+  if (t.real) {
+    come(); t.step = 'the subtitles come while it plays';
+    const until = Date.now() + 9000, there = () => t.page.evaluate(() => [...document.querySelector('.wp video').textTracks].some((l) => l.label === 'Subtitles' && l.cues?.length > 0));
+    while (!await there()) { if (Date.now() > until) throw new Error('they never came'); await t.page.waitForTimeout(150); }
+  }
+  await wake(t); await t.press('Sound and subtitles');
   await t.see('Dolby TrueHD 5.1'); t.is(await chosen(t, 1), 'Hungarian', 'the subtitles the next time');
 };
