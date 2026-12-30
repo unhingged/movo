@@ -31,6 +31,9 @@ export function when(day: string) {
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 && n < 7 ? `on ${show(day, { weekday: 'long' })}` : `on ${date(day)}`;
 }
 
+/** "In cinemas 14 January" in the row Coming soon, where all are films for the cinema, and "Out 14 January" anywhere else: that one may go straight to a service. */
+export const comes = (day: string, cinema?: boolean) => `${cinema ? 'In cinemas' : 'Out'} ${show(day, { day: 'numeric', month: 'long', ...(Date.parse(day) - Date.now() > 300 * DAY && { year: 'numeric' }) })}`;
+
 /** Where a title stands, for a card or a line. */
 export function where(s: Standing): Said {
   if (s.kind === 'onTheWay' && s.state) return say({ ...s, state: s.state });
@@ -41,15 +44,17 @@ export function where(s: Standing): Said {
 
 // ---------- Cards ----------
 
-/** Sub stands in place of where the title is, or above it with `both`. Hit makes it a result the arrow keys go to. */
-export function Card({ of: t, sub, both, hit, onClick }: { of: TitleCard; sub?: string; both?: boolean; hit?: string; onClick?: () => void }) {
-  const w = where(t.standing);
+/** Sub stands in place of where the title is, or above it with `both`. Cinema is for the row Coming soon. Hit makes it a result the arrow keys go to. */
+export function Card({ of: t, sub, both, cinema, hit, onClick }: { of: TitleCard; sub?: string; both?: boolean; cinema?: boolean; hit?: string; onClick?: () => void }) {
+  // Nobody can have a film that isn't out, so it says when it comes instead of "Not here yet"
+  const w = where(t.standing), none = t.standing.kind === 'none', day = !!t.comes && (sub === undefined || (!!both && none));
   return (
     <Go className={hit ? 'card se-hit' : 'card'} data-hit={hit} to={`/title/${t.id}`} state={{ name: t.name, none: !t.hasPoster }} onClick={onClick}>
       <Poster id={t.id} title={t.name} quiet none={!t.hasPoster} />
       <b>{t.name}</b>
       {sub !== undefined && <small>{sub}</small>}
-      {(sub === undefined || (both && t.standing.kind !== 'none')) && <small className={`me-st ${w.tone}`}><Icon name={w.icon} /><span>{w.text}</span></small>}
+      {day && <small>{comes(t.comes!, cinema)}</small>}
+      {(none ? sub === undefined && !day : sub === undefined || both) && <small className={`me-st ${w.tone}`}><Icon name={w.icon} /><span>{w.text}</span></small>}
     </Go>
   );
 }
@@ -69,7 +74,7 @@ export function Shelf({ k, head, all, titles, hit }: { k: string; head: string; 
         {all && <Button plain to={all}>Show all</Button>}
         <span className="me-arrows"><Button round icon="back" label={`${head}, back`} onClick={() => slide(-1)} /><Button round icon="next" label={`${head}, more`} onClick={() => slide(1)} /></span>
       </header>
-      <div className="me-shelf" data-shelf={k} ref={shelf}>{titles.map((t) => <Card key={t.id} of={t} hit={hit && t.id} onClick={hit && (() => hit(t.id))} />)}</div>
+      <div className="me-shelf" data-shelf={k} ref={shelf}>{titles.map((t) => <Card key={t.id} of={t} cinema={k === 'soon'} hit={hit && `${k}-${t.id}`} onClick={hit && (() => hit(`${k}-${t.id}`))} />)}</div>
     </section>
   );
 }

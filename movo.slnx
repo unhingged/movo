@@ -6,6 +6,8 @@
   <Project Path="server/Movo.Indexers/Movo.Indexers.csproj" />
   <Project Path="server/Movo.Downloads/Movo.Downloads.csproj" />
   <Project Path="server/Movo.Requests/Movo.Requests.csproj" />
+  <Project Path="server/Movo.Subtitles/Movo.Subtitles.csproj" />
+  <Project Path="server/Movo.Play/Movo.Play.csproj" />
   <Project Path="server/Movo.Updates/Movo.Updates.csproj" />
   <Project Path="server/Movo.Keeper/Movo.Keeper.csproj" />
   <Project Path="server/Movo.Server/Movo.Server.csproj" />
@@ -18,6 +20,8 @@
   <Project Path="server/tests/Movo.Indexers.Tests/Movo.Indexers.Tests.csproj" />
   <Project Path="server/tests/Movo.Downloads.Tests/Movo.Downloads.Tests.csproj" />
   <Project Path="server/tests/Movo.Requests.Tests/Movo.Requests.Tests.csproj" />
+  <Project Path="server/tests/Movo.Subtitles.Tests/Movo.Subtitles.Tests.csproj" />
+  <Project Path="server/tests/Movo.Play.Tests/Movo.Play.Tests.csproj" />
   <Project Path="server/tests/Movo.Updates.Tests/Movo.Updates.Tests.csproj" />
   <Project Path="server/tests/Movo.Whole.Tests/Movo.Whole.Tests.csproj" />
 </Solution>

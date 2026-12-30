@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Movo.Base/Movo.Base.csproj" />
+    <InternalsVisibleTo Include="Movo.Play.Tests" />
+    <InternalsVisibleTo Include="Movo.Whole.Tests" />
+    <InternalsVisibleTo Include="Movo.Stage" />
+  </ItemGroup>
+</Project>

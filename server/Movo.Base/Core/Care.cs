@@ -10,10 +10,10 @@ namespace Movo;
 public sealed class Care : IDisposable
 {
     public const string Before = "before", After = "after";
-    const string Part = "before.part", Notes = "care.json", LockFile = "in-use";
+    const string Part = "before.part", Notes = "care.json", LockFile = "in-use", TurnFile = "opening";
 
     /// <summary>What can be fetched or made again, and what belongs to this class.</summary>
-    static readonly string[] Leave = [Before, After, Part, Notes, LockFile, "art", "backups", "log", "running"];
+    static readonly string[] Leave = [Before, After, Part, Notes, LockFile, TurnFile, "art", "backups", "log", "running"];
 
     enum Move { None, Out, In }
 
@@ -72,6 +72,7 @@ public sealed class Care : IDisposable
     void Hold(FileShare share)
     {
         held?.Dispose();
+        Found(In(LockFile));
         held = new(In(LockFile), FileMode.OpenOrCreate, share is FileShare.None ? FileAccess.ReadWrite : FileAccess.Read, share);
     }
 
@@ -153,6 +154,38 @@ public sealed class Care : IDisposable
             catch (UnauthorizedAccessException) { return; }
             catch (IOException) { if (DateTime.UtcNow > end) throw Busy(); }
         }
+    }
+
+    /// <summary>
+    /// One after the other: whoever comes while another movo makes or takes over the data here waits until that one is done. "movo new-password owner" can come at the same moment as the very
+    /// first start. Null when the folder can't be used, because <see cref="Open"/> says that better.
+    /// </summary>
+    public static IDisposable? Turn(string folder, Action<string>? say = null, TimeSpan? patience = null)
+    {
+        var (path, clock, said) = (Path.Combine(folder, TurnFile), System.Diagnostics.Stopwatch.StartNew(), false);
+        for (;; Thread.Sleep(50))
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Found(path);
+                return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            // Only this one says that somebody else has it: on Linux, on a Mac and on Windows
+            catch (IOException e) when (e.HResult is 11 or 35 or unchecked((int)0x80070020)) { }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { return null; }
+
+            if (clock.Elapsed > (patience ?? TimeSpan.FromMinutes(10))) throw Busy();
+            if (said || clock.Elapsed < TimeSpan.FromSeconds(3)) continue;
+            said = true;
+            (say ?? Console.WriteLine)("Another movo is opening this folder right now. This one goes on as soon as that is done.");
+        }
+    }
+
+    /// <summary>Makes an empty file and lets go of it. A lock on a file counts for everybody only when it was there before (<see cref="Stays"/>).</summary>
+    static void Found(string path)
+    {
+        if (!File.Exists(path)) using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete)) { }
     }
 
     static Problem Busy() => new("data", "Another movo still uses this folder. Stop that one, then try again.");

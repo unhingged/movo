@@ -60,6 +60,14 @@ static class Machine
         if (mount("stage", at, "tmpfs", again | (on ? readOnly : 0), "") != 0) throw new IOException($"{at} couldn't be changed: {Marshal.GetLastPInvokeErrorMessage()}");
     }
 
+    /// <summary>The same for one folder of a disk. It is laid over itself, so nothing in it moves, and taken away again when it opens.</summary>
+    public static void Shut(string at, bool on)
+    {
+        const ulong bind = 4096, again = 32, readOnly = 1;
+        if (on == Mounted(at)) return;
+        if (on ? mount(at, at, "none", bind, "") != 0 || mount("none", at, "none", bind | again | readOnly, "") != 0 : umount2(at, (int)Lazy) != 0) throw new IOException($"{at} couldn't be changed: {Marshal.GetLastPInvokeErrorMessage()}");
+    }
+
     /// <summary>movo's own image runs as user 1000, and movo says that number. A world has to be root, because it makes disks.</summary>
     public static void User()
     {

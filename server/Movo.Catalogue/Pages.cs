@@ -6,7 +6,7 @@ using Movo.Contracts;
 namespace Movo.Catalogue;
 
 /// <summary>Puts together what the screens show: titles from TMDB, with where each one stands in this household.</summary>
-public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, TimeProvider clock)
+public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, TimeProvider clock)
 {
     DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
@@ -16,7 +16,18 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
     {
         var all = some.DistinctBy(k => k.Id).ToList();
         var stand = await Standings([.. all.Select(k => k.Id)], who, cancel);
-        return [.. all.Select(k => Card(k, stand[k.Id]))];
+        // A day is only worth saying for what nobody has yet
+        return [.. all.Select(k => Card(k, stand[k.Id]) is var c && k.Kind is TitleKind.Movie && k.Released > Today && c.Standing.Kind is StandingKind.None or StandingKind.OnTheWay ? c with { Comes = k.Released } : c)];
+    }
+
+    static TitleCard Lasts(TitleCard c, Full f) => c with { Minutes = Titles.Minutes(f), Seasons = c.Kind is TitleKind.Series ? Titles.Seasons(f).Count(s => s.SeasonNumber > 0) : null };
+
+    /// <summary>What is in the library also says how long it is, as far as movo knows that already.</summary>
+    async Task<IReadOnlyList<TitleCard>> Timed(IEnumerable<Known> some, Caller who, CancellationToken cancel)
+    {
+        var cards = await Cards(some, who, cancel);
+        var had = await tmdb.Had([.. cards.Where(c => c.Standing.Kind is StandingKind.Here or StandingKind.Part).Select(c => c.Id)], cancel);
+        return [.. cards.Select(c => had.TryGetValue(c.Id, out var f) ? Lasts(c, f) : c)];
     }
 
     public static TitleCard Card(Known k, Standing standing) => new(k.Id, k.Kind, k.Name, k.Year, k.Overview, k.Rating, k.Genres, standing) { HasPoster = k.Poster is not null, HasBackdrop = k.Backdrop is not null };
@@ -54,32 +65,57 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
 
         var trending = Row(0, null);
         var fresh = await Newest(12, cancel);
-        // Somebody who can only watch sees first what they can watch
-        var lead = (who.Role is Role.Viewer && fresh.Count > 0 ? fresh : trending).Where(k => k.Overview.Length > 0).Take(6).ToList();
+        // Somebody who can only watch sees first what they can watch. What isn't out yet has its own row, and nobody can have it
+        var lead = (who.Role is Role.Viewer && fresh.Count > 0 ? fresh : trending).Where(k => k.Overview.Length > 0 && !(k.Released > Today)).Take(6).ToList();
         var rows = new (string Key, string Name, List<Known> Titles)[]
         {
-            ("trending", "Popular now", trending), ("new", "New in the library", fresh), ("movies", "Popular movies", Row(1, TitleKind.Movie)), ("series", "Series", Row(2, TitleKind.Series)),
-            ("soon", "Coming soon", Row(3, TitleKind.Movie, r => Dates.Of(r.ReleaseDate) > Today)),
-        }.Where(r => r.Titles.Count > 0).ToList();
+            ("trending", "Popular now", trending), ("new", "New in the library", fresh), ("soon", "Coming soon", [.. Row(3, TitleKind.Movie, r => Dates.Of(r.ReleaseDate) > Today).OrderBy(k => k.Released)]),
+            ("movies", "Popular movies", Row(1, TitleKind.Movie)), ("series", "Series", Row(2, TitleKind.Series)),
+        };
         var cards = (await Cards(rows.SelectMany(r => r.Titles).Concat(lead), who, cancel)).ToDictionary(c => c.Id);
+        rows = [.. Once(rows, lead, k => cards[k.Id].Standing.Kind is StandingKind.None or StandingKind.OnTheWay)];
         // What can't be had is left out, and the page still comes
         var leads = await Task.WhenAll(lead.Select(async k =>
         {
             try
             {
                 var f = (await tmdb.About(k.Id, cancel)).Value;
-                return cards[k.Id] with { Minutes = Titles.Minutes(f), Seasons = k.Kind is TitleKind.Series ? Titles.Seasons(f).Count(s => s.SeasonNumber > 0) : null, HasLettering = f.Lettering(language) is not null };
+                return Lasts(cards[k.Id], f) with { HasLettering = f.Lettering(language) is not null };
             }
             catch (Problem) { return cards[k.Id]; }
         }));
-        return new(leads, [.. rows.Select(r => new DiscoverRow(r.Key, r.Name, [.. r.Titles.DistinctBy(k => k.Id).Select(k => cards[k.Id])]))], Enumerable.Range(0, 4).Select(i => Got(i)?.OldSince).Min());
+        return new(leads, [.. rows.Select(r => new DiscoverRow(r.Key, r.Name, [.. r.Titles.DistinctBy(k => k.Id).Select(k => cards[k.Id])]))], Enumerable.Range(0, 4).Select(i => Got(i)?.OldSince).Min())
+        { Popular = [.. trending.DistinctBy(k => k.Id).Select(k => cards[k.Id])] };
     }
 
-    async Task<List<Known>> Newest(int count, CancellationToken cancel)
+    /// <summary>
+    /// No title is in two rows. The library and what is coming soon keep theirs, and after them the row that comes first. What leads the page isn't repeated below it.
+    /// A row with fewer than four titles of its own isn't worth one.
+    /// </summary>
+    static IEnumerable<(string Key, string Name, List<Known> Titles)> Once(IReadOnlyList<(string Key, string Name, List<Known> Titles)> rows, IReadOnlyList<Known> lead, Func<Known, bool> wanted)
+    {
+        static bool Whole(string key) => key is "new" or "soon";
+        var whole = rows.Where(r => Whole(r.Key)).ToDictionary(r => r.Key, r => r.Titles.Where(k => r.Key != "soon" || wanted(k)).DistinctBy(k => k.Id).ToList());
+        var had = lead.Concat(whole.Values.SelectMany(t => t)).Select(k => k.Id).ToHashSet();
+        foreach (var (key, name, titles) in rows)
+        {
+            var own = Whole(key) ? whole[key] : [.. titles.DistinctBy(k => k.Id).Where(k => !had.Contains(k.Id))];
+            if (own.Count < (Whole(key) ? 1 : 4)) continue;
+            had.UnionWith(own.Select(k => k.Id));
+            yield return (key, name, own);
+        }
+    }
+
+    async Task<List<Known>> Newest(int count, CancellationToken cancel, IReadOnlyCollection<string>? without = null)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        return await db.Set<HeldTitle>().Where(t => t.GoneAt == null).Join(db.Set<Known>(), t => t.TitleId, k => k.Id, (t, k) => new { t.AddedAt, k }).OrderByDescending(x => x.AddedAt).Select(x => x.k).AsNoTracking().Take(count).ToListAsync(cancel);
+        var held = db.Set<HeldTitle>().Where(t => t.GoneAt == null);
+        if (without is { Count: > 0 }) held = held.Where(t => !without.Contains(t.TitleId));
+        return await held.Join(db.Set<Known>(), t => t.TitleId, k => k.Id, (t, k) => new { t.AddedAt, k }).OrderByDescending(x => x.AddedAt).ThenBy(x => x.k.Id).Select(x => x.k).AsNoTracking().Take(count).ToListAsync(cancel);
     }
+
+    /// <summary>Some rows of the library, for a page that isn't about it.</summary>
+    public async Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel) => await Cards(await Newest(take, cancel, without), who, cancel);
 
     public async Task<DiscoverFilters> Filters(CancellationToken cancel)
     {
@@ -90,9 +126,12 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
         return new(Genres.Filters, [.. Languages.OrderBy(l => l.Value, StringComparer.Ordinal).Select(l => new Choice(l.Key, l.Value))], services, region);
     }
 
-    public async Task<TitlePage> Find(TitleKind? kind, string? genre, int? year, double? rating, string? language, string? service, bool best, int page, Caller who, CancellationToken cancel)
+    /// <summary>Until makes the year the first of several: 2010 until 2019. On its own it means everything up to that year.</summary>
+    public async Task<TitlePage> Find(TitleKind? kind, string? genre, int? year, int? until, double? rating, string? language, string? service, bool best, int page, Caller who, CancellationToken cancel)
     {
-        if (genre is not null && !Genres.Filters.Contains(genre) || year is < 1870 or > 2200 || rating is < 0 or > 10 || language is not null && !Languages.ContainsKey(language) || service is not null && !int.TryParse(service, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+        // An address somebody shortened by hand may still name a filter without saying anything
+        (genre, language, service) = (genre is "" ? null : genre, language is "" ? null : language, service is "" ? null : service);
+        if (genre is not null && !Genres.Filters.Contains(genre) || year is < 1870 or > 2200 || until is < 1870 or > 2200 || until < year || rating is < 0 or > 10 or double.NaN || language is not null && !Languages.ContainsKey(language) || service is not null && !int.TryParse(service, NumberStyles.None, CultureInfo.InvariantCulture, out _))
             throw new Problem("filter", "movo doesn't know one of these filters. Take them away and choose again.");
         page = Math.Clamp(page, 1, 500);
         var region = await tmdb.Region(cancel);
@@ -101,7 +140,8 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
             var number = genre is null ? 0 : Genres.Number(genre, k);
             if (genre is not null && number == 0) return null;
             var movie = k is TitleKind.Movie;
-            return await tmdb.Discover(k, $"&sort_by={(best ? "vote_average" : "popularity")}.desc&page={page}{(number > 0 ? $"&with_genres={number}" : "")}{(year is { } y ? $"&{(movie ? "primary_release_year" : "first_air_date_year")}={y}" : "")}"
+            var day = movie ? "primary_release_date" : "first_air_date";
+            return await tmdb.Discover(k, $"&sort_by={(best ? "vote_average" : "popularity")}.desc&page={page}{(number > 0 ? $"&with_genres={number}" : "")}{(until is null && year is { } y ? $"&{(movie ? "primary_release_year" : "first_air_date_year")}={y}" : "")}{(until is { } last ? $"{(year is { } from ? $"&{day}.gte={from}-01-01" : "")}&{day}.lte={last}-12-31" : "")}"
                 // Three people who gave it a 10 say nothing yet
                 + (rating is > 0 and var r ? string.Create(CultureInfo.InvariantCulture, $"&vote_average.gte={r}") : "") + (best ? "&vote_count.gte=300" : rating is > 0 ? "&vote_count.gte=50" : "") + (language is null ? "" : $"&with_original_language={language}") + (service is null ? "" : $"&with_watch_providers={service}&watch_region={region}"), cancel);
         }
@@ -128,7 +168,7 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
         {
             string[] ids = [.. own.OrderByDescending(o => o.Value).Select(o => o.Key)];
             var kept = (await Kept(ids)).ToDictionary(k => k.Id);
-            return new(await Cards(ids.Select(id => kept.GetValueOrDefault(id) ?? new() { Id = id, Kind = Tmdb.Read(id).Kind, Name = held[id] }), who, cancel), [], 1, 1, null) { Here = own.Count, Total = own.Count, Season = typed.Season, Instead = guess };
+            return new(await Timed(ids.Select(id => kept.GetValueOrDefault(id) ?? new() { Id = id, Kind = Tmdb.Read(id).Kind, Name = held[id] }), who, cancel), [], 1, 1, null) { Here = own.Count, Total = own.Count, Season = typed.Season, Instead = guess };
         }
 
         Finding f;
@@ -138,7 +178,7 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
             // What movo has seen before can still be found
             var mine = await Kept(await finder.Remember(typed, where switch { FindIn.Movies => TitleKind.Movie, FindIn.Series => TitleKind.Series, _ => null }, cancel));
             if (mine.Count == 0 || where is FindIn.People) throw;
-            return new(await Cards(mine, who, cancel), [], 1, 1, mine.Min(k => k.At)) { Here = own.Count, Total = mine.Count, Season = typed.Season };
+            return new(await Timed(mine, who, cancel), [], 1, 1, mine.Min(k => k.At)) { Here = own.Count, Total = mine.Count, Season = typed.Season };
         }
 
         // One whole name: everything with that person. Otherwise what each of them is known for
@@ -152,7 +192,7 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
         else if (page == 1 && where is FindIn.All) made = [.. f.People.Take(5).SelectMany(p => (p.KnownFor ?? []).Select(k => k.Known(null)).OfType<Known>().Select(k => (k, p.Name!)))];
         var with = made.Where(x => f.Titles.All(t => t.Id != x.Title.Id)).GroupBy(x => x.Title.Id).ToDictionary(g => g.First().Title, g => g.Select(x => x.Name).Distinct().ToList());
         var near = await Kept(f.Near);
-        var cards = (await Cards(f.Titles.Concat(with.Keys).Concat(near), who, cancel)).ToDictionary(c => c.Id);
+        var cards = (await Timed(f.Titles.Concat(with.Keys).Concat(near), who, cancel)).ToDictionary(c => c.Id);
         var titles = f.Titles.Select(t => t.Id).Distinct().ToList();
         return new([.. titles.Select(id => cards[id])], [.. f.People.Select((p, i) => new MakerView(p.Id, p.Name!, string.Join(", ", (p.KnownFor ?? []).Select(k => k.Shown).Where(n => n.Length > 0).Take(2))) { Titles = i == 0 ? count : null })], page, Math.Min(500, f.Pages), f.OldSince)
         {
@@ -194,9 +234,10 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
 
     // ---------- One title ----------
 
-    public async Task<TitleView> Title(string id, Caller who, CancellationToken cancel)
+    public async Task<TitleView> Title(string id, Caller who, string language, CancellationToken cancel)
     {
-        var (full, old) = await tmdb.About(id, cancel);
+        var (full, old) = await tmdb.About(id, cancel, whole: true);
+        var (worth, credit, awards) = await scores.Of(id, full, cancel);
         var (kind, now) = (Tmdb.Read(id).Kind, clock.GetUtcNow());
         var files = await library.Rows(id, cancel);
         await using var db = await dbs.CreateDbContextAsync(cancel);
@@ -213,11 +254,53 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
             id, kind, full.Shown, full.Original, known.Overview, known.Year, Dates.Of(full.LastAirDate)?.Year, full.Released, full.Running, Titles.Minutes(full), known.Rating, known.Genres, spoken,
             [.. (kind is TitleKind.Movie ? full.Credits?.Crew ?? [] : full.CreatedBy ?? []).Where(p => p.Name is not null).DistinctBy(p => p.Id).Take(3).Select(p => new Credit(p.Id, p.Name!, null))],
             [.. (credits?.Cast ?? []).Where(p => p.Name is not null).Take(6).Select(p => new Credit(p.Id, p.Name!, p.Character ?? p.Roles?.FirstOrDefault()?.Character))],
-            (full.Videos?.Results ?? []).OrderByDescending(v => v.Official).Select(v => v.Key).FirstOrDefault(k => k is not null && VideoKey().IsMatch(k)) is { } trailer ? $"https://www.youtube.com/watch?v={trailer}" : null,
+            Playable(full).Where(v => v.Language is null or "en").Select(v => v.Key).FirstOrDefault() is { } trailer ? $"https://www.youtube.com/watch?v={trailer}" : null,
             [.. seasons.Select(s => new SeasonView(s.SeasonNumber, s.EpisodeCount, Dates.Of(s.AirDate), Marks(full, s, here, open, now)))],
             full.NextEpisodeToAir is { } n && Dates.Of(n.AirDate) > Today ? new(n.SeasonNumber, n.EpisodeNumber, Name(n), Dates.Of(n.AirDate), n.Runtime, false, EpisodeMark.Soon) : null,
             Stand(held is { GoneAt: null } ? held : null, open, who), open is null ? null : Seen(open, who), Copy(files, open, spoken), who.RunsMovo ? [.. files.Select(f => new TitleFile(Disc.Shown(f.Path), f.Size, f.SetId, f.Episodes, f.Facts))] : null,
-            held?.AddedAt, held?.GoneAt, owners, known.Poster is not null, old) { Frees = who.RunsMovo && files.Count > 0 ? await Frees(id, cancel) : null };
+            held?.AddedAt, held?.GoneAt, owners, known.Poster is not null, old)
+        {
+            Frees = who.RunsMovo && files.Count > 0 ? await Frees(id, cancel) : null, Scores = worth, ScoreCredits = credit, Awards = awards, HasBackdrop = known.Backdrop is not null, HasLettering = full.Lettering(language) is not null,
+            Trailers = [.. Playable(full).OrderBy(v => v.Language == language ? 0 : v.Language is null or "en" ? 1 : v.Language == full.OriginalLanguage ? 2 : 3).Take(3).Select(v => new TrailerView(v.Key!, v.Name is { Length: > 0 } called ? called : "Trailer", v.Language, v.Official))],
+            Tagline = full.Tagline is { Length: > 0 } line ? line : null, Status = Status(full.Status), Age = full.Age is { } age ? new(age.Label, age.Country) : null,
+            Countries = Names(full.ProductionCountries), Studios = Names(full.ProductionCompanies), Networks = Names(full.Networks), Collection = full.BelongsToCollection is { } saga ? await Part(saga, id, cancel) : null,
+            Streaming = full is { Region: { } region, Streams.Count: > 0 } ? new(region, [.. full.Streams.Select(s => new Choice(s.ProviderId.ToString(CultureInfo.InvariantCulture), s.ProviderName!))], "JustWatch") : null,
+        };
+    }
+
+    /// <summary>The official ones first. A key that isn't one from YouTube never gets into an address.</summary>
+    static IEnumerable<Video> Playable(Full f) => (f.Videos?.Results ?? []).Where(v => v.Key is not null && VideoKey().IsMatch(v.Key)).OrderByDescending(v => v.Official);
+
+    static IReadOnlyList<string> Names(List<Named>? some) => [.. (some ?? []).Select(n => n.Name).OfType<string>()];
+
+    static TitleStatus? Status(string? text) => text switch
+    {
+        "Rumored" => TitleStatus.Rumored, "Planned" => TitleStatus.Planned, "In Production" => TitleStatus.InProduction, "Post Production" => TitleStatus.PostProduction, "Pilot" => TitleStatus.Pilot,
+        "Released" => TitleStatus.Released, "Returning Series" => TitleStatus.Returning, "Ended" => TitleStatus.Ended, "Canceled" => TitleStatus.Canceled, _ => null,
+    };
+
+    public async Task<CollectionView> Collection(string id, Caller who, CancellationToken cancel)
+    {
+        if ((await tmdb.About(id, cancel)).Value.BelongsToCollection is not { } saga) throw Problem.Missing("This title belongs to no collection.");
+        return new(Short(saga), await Cards(InOrder((await tmdb.Collection(saga.Id, cancel)).Value).Select(p => p.Known(TitleKind.Movie)).OfType<Known>(), who, cancel));
+    }
+
+    /// <summary>A film that comes later stands last, also when nobody knows the day yet.</summary>
+    static IEnumerable<Item> InOrder(Saga all) => (all.Parts ?? []).OrderBy(p => Dates.Of(p.ReleaseDate) ?? DateOnly.MaxValue);
+
+    /// <summary>"Desert Kings", where TMDB says "Desert Kings Collection".</summary>
+    static string Short(Saga saga) => saga.Name is { } name && name.EndsWith(" Collection", StringComparison.Ordinal) ? name[..^11] : saga.Name ?? "";
+
+    /// <summary>The number needs a question of its own, once a week. The page doesn't wait long for that, and the next one has it.</summary>
+    async Task<CollectionPart> Part(Saga saga, string id, CancellationToken cancel)
+    {
+        try
+        {
+            var all = InOrder((await tmdb.Collection(saga.Id, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(1), cancel)).Value).Where(p => Dates.Of(p.ReleaseDate) is not null).ToList();
+            if (all.FindIndex(p => $"m-{p.Id}" == id) is >= 0 and var at && all.Count > 1) return new(Short(saga), at + 1, all.Count);
+        }
+        catch (Exception e) when (e is Problem or TimeoutException) { }
+        return new(Short(saga), null, null);
     }
 
     /// <summary>A network disk that went away can hold the question for minutes, and the page doesn't wait for that.</summary>
@@ -283,16 +366,29 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
         catch (Problem) { return new(true, null) { Answers = false }; }
     }
 
+    /// <summary>Only ever about whoever asks, and only for people who joined with Jellyfin.</summary>
+    public async Task<WatchView?> Place(string id, Caller who, CancellationToken cancel)
+    {
+        if (Tmdb.Read(id).Kind is TitleKind.Movie) return null;
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        if (await db.People.Where(p => p.Id == who.Id).Select(p => p.JellyfinId).FirstOrDefaultAsync(cancel) is not { Length: > 0 } there) return null;
+        await using var scope = scopes.CreateAsyncScope();
+        try { return await scope.ServiceProvider.GetRequiredService<IPlayer>().PlaceIn(id, there, cancel); }
+        catch (Problem) { return null; }
+    }
+
     // ---------- The library ----------
 
-    public async Task<LibraryView> Held(string? words, TitleKind? kind, string? genre, bool gaps, string? sort, int skip, int take, Caller who, CancellationToken cancel)
+    public async Task<LibraryView> Held(string? words, TitleKind? kind, string? genre, bool gaps, bool subtitles, string? sort, int skip, int take, Caller who, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var all = await db.Set<HeldTitle>().AsNoTracking().ToListAsync(cancel);
         var known = (await db.Set<Known>().AsNoTracking().Where(k => db.Set<HeldTitle>().Any(t => t.TitleId == k.Id)).ToListAsync(cancel)).ToDictionary(k => k.Id);
         var rows = all.Select(t => (Held: t, Known: known.GetValueOrDefault(t.TitleId) ?? new() { Id = t.TitleId, Kind = t.Kind, Name = t.Name })).ToList();
+        await using var scope = scopes.CreateAsyncScope();
+        var lacks = scope.ServiceProvider.GetService<ISubtitles>() is { } finds ? await finds.Lacking(who, cancel) : new Dictionary<string, SubtitleLack>();
         var genres = rows.SelectMany(r => r.Known.Genres).Distinct().Order(StringComparer.Ordinal).ToList();
-        var fit = rows.Where(r => (kind is null || r.Held.Kind == kind) && (genre is null || r.Known.Genres.Contains(genre)) && (!gaps || r.Held.EpisodesMissing > 0 || r.Held.GoneAt is not null));
+        var fit = rows.Where(r => (kind is null || r.Held.Kind == kind) && (genre is null || r.Known.Genres.Contains(genre)) && (!gaps || r.Held.EpisodesMissing > 0 || r.Held.GoneAt is not null) && (!subtitles || lacks.ContainsKey(r.Held.TitleId)));
         string? instead = null;
         if (!string.IsNullOrWhiteSpace(words))
         {
@@ -315,10 +411,11 @@ public sealed partial class Pages(Tmdb tmdb, Finder finder, Library library, IDb
         var stand = await Standings([.. page.Select(r => r.Held.TitleId)], who, cancel);
         var ids = page.Where(r => r.Held.Kind is TitleKind.Series).Select(r => r.Held.TitleId).ToList();
         var parts = (await db.Set<HeldRow>().AsNoTracking().Where(f => f.State == FileState.Held && ids.Contains(f.TitleId!)).Select(f => new { f.TitleId, f.Episodes }).ToListAsync(cancel)).ToLookup(f => f.TitleId!, f => f.Episodes);
-        return new([.. page.Select(r => new LibraryTitle(Card(r.Known, stand[r.Held.TitleId]), r.Held.Resolution, r.Held.Size, r.Held.AddedAt, r.Held.EpisodesMissing, r.Held.GoneAt) { Seasons = [.. parts[r.Held.TitleId].SelectMany(e => e).Select(e => e.Season).Where(s => s > 0).Distinct().Order()] })], shown.Count, shown.Sum(r => r.Held.Size), genres)
+        return new([.. page.Select(r => new LibraryTitle(Card(r.Known, stand[r.Held.TitleId]), r.Held.Resolution, r.Held.Size, r.Held.AddedAt, r.Held.EpisodesMissing, r.Held.GoneAt) { Seasons = [.. parts[r.Held.TitleId].SelectMany(e => e).Select(e => e.Season).Where(s => s > 0).Distinct().Order()], Lacks = lacks.GetValueOrDefault(r.Held.TitleId) })], shown.Count, shown.Sum(r => r.Held.Size), genres)
         {
             Newest = rows.Where(r => r.Known.Poster is not null && r.Held.GoneAt is null).OrderByDescending(r => r.Held.AddedAt).ThenBy(r => r.Held.TitleId, StringComparer.Ordinal).FirstOrDefault().Known?.Id,
             Instead = shown.Count > 0 ? instead : null,
+            Lacking = rows.Count(r => lacks.ContainsKey(r.Held.TitleId)),
         };
     }
 

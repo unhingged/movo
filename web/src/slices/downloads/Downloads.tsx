@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import type { AppView, DownloadsView, DownloadView } from '../../api/types';
-import { ago, Button, Code, Empty, Go, Group, Load, Note, Page, Row, Tag } from '../../kit';
+import type { DownloadsView, DownloadView } from '../../api/types';
+import { ago, Button, Code, Empty, Go, Group, Load, Page, Row, Tag } from '../../kit';
 import { useMoving } from '../requests/api';
 import { Moving } from '../requests/lines';
-import { host, left, release, size, useAct, useDownloads, useRequests, waitsForApp } from './api';
+import { left, release, size, useAct, useDownloads, useRequests, waitsForApp } from './api';
 import { FixSheet } from './FixSheet';
-import { TestApp } from './needs';
+import { Silent } from './needs';
 import { Calm, Chips, Small, Way } from './pieces';
 import { RemoveSheet } from './RemoveSheet';
 
@@ -26,14 +26,10 @@ function All({ of: d }: { of: DownloadsView }) {
       {now.length > 0 && <Group head="Downloading now">{now.map((x) => <One key={x.id} of={x} />)}</Group>}
       {next.length > 0 && <Group head={now.length ? 'Before and after' : 'On its way'} foot="Titles movo is still looking for, about to download, or adding to the library.">{next.map((r) => <Moving key={r.id} of={r} />)}</Group>}
       {!now.length && !next.length && !check.length && (d.filed.length ? <Calm title="Nothing is downloading">Approved requests show up here while they are on their way.</Calm>
-        : <Empty icon="download" title="Nothing is downloading" action={<Button to="/requests">Open requests</Button>}>Approved requests show up here while they are on their way.</Empty>)}
+        : <Empty look="film" icon="download" title="Nothing is downloading" action={<Button to="/requests">Open requests</Button>}>Approved requests show up here while they are on their way.</Empty>)}
       <Filed of={d.filed} />
     </>
   );
-}
-
-function Silent({ of: a, waiting }: { of: AppView; waiting: number }) {
-  return <Note tone="need" title={`${a.name} doesn't answer`} actions={<TestApp of={a} waiting={waiting} />}>Downloads wait until it's back. Check that it's running on {host(a.address)}.</Note>;
 }
 
 /** What movo put in the library lately. Pressing one opens it to put it right. */

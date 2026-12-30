@@ -88,20 +88,23 @@ static class Changes
 /// <summary>What other parts call. It only writes things down, so nobody waits for a mail server: the Outbox does the sending.</summary>
 public sealed class Notifier(IDbContextFactory<Db> dbs, Outbox outbox, Films films, Live live, TimeProvider clock) : INotify
 {
-    public Task Tell(Note note, CancellationToken cancel = default) => Tell(Enum.Parse<NewsKind>(note.Kind.ToString()), note.To, note.Text, note.TitleId, PathOf(note), cancel, note.Key, note.More, note.RequestId, note.Short, note.About);
+    public Task Tell(Note note, CancellationToken cancel = default) => Tell(Enum.Parse<NewsKind>(note.Kind.ToString()), note.To, note.Text, note.TitleId, PathOf(note), cancel, note.Key, note.More, note.RequestId, note.Short, note.About, note.Since);
 
     static string PathOf(Note note) => note.Link is { } link && (link.StartsWith('/') && !link.StartsWith("//", StringComparison.Ordinal) || Uri.TryCreate(link, UriKind.Absolute, out var u) && u.Scheme is "http" or "https") ? note.Link
+        // What is ready opens the page that plays it. Everything else about a request opens the request
+        : note is { Kind: NoteKind.Ready, TitleId: { } ready } ? $"/title/{Uri.EscapeDataString(ready)}"
         : note.RequestId is { } request ? $"/requests/{Uri.EscapeDataString(request)}" : note.TitleId is { } title ? $"/title/{Uri.EscapeDataString(title)}" : "/notes";
 
-    public async Task Tell(NewsKind kind, IReadOnlyList<string> to, string text, string? titleId, string link, CancellationToken cancel, string? key = null, string? more = null, string? requestId = null, string? under = null, string? wants = null)
+    public async Task Tell(NewsKind kind, IReadOnlyList<string> to, string text, string? titleId, string link, CancellationToken cancel, string? key = null, string? more = null, string? requestId = null, string? under = null, string? wants = null, DateTimeOffset? since = null)
     {
+        List<object> news = [];
         await using var db = await dbs.CreateDbContextAsync(cancel);
         if (key is not null)
         {
             var old = clock.GetUtcNow().AddDays(-7);
             await db.Set<ToldKey>().Where(t => t.At < old).ExecuteDeleteAsync(cancel);
             if (await db.Set<ToldKey>().AnyAsync(t => t.Key == key, cancel)) return;
-            db.Add(new ToldKey { Key = key, At = clock.GetUtcNow() });
+            news.Add(new ToldKey { Key = key, At = clock.GetUtcNow() });
         }
 
         var settings = new Settings(db);
@@ -117,18 +120,43 @@ public sealed class Notifier(IDbContextFactory<Db> dbs, Outbox outbox, Films fil
         Film? film = null;
         async Task<Film?> Film() => film ??= titleId is null ? null : await films.Of(titleId, cancel);
 
+        // Whatever asks for a yes about one request is one message on a phone. The next one takes the place of the last
+        var about = kind is NewsKind.Asked && requestId is not null ? $"asked {requestId}" : null;
         foreach (var person in people)
         {
             var me = reaches.GetValueOrDefault(person.Id) ?? new() { PersonId = person.Id };
             var (phone, mail) = (ntfy && me is { PhoneOn: true, Topic: not null }, email && person.Email is not null);
             var way = me.For(kind, phone, mail);
-            if (way.Movo) db.Add(new NoteRow { Id = Ids.New(), PersonId = person.Id, Kind = kind, Text = text, TitleId = titleId, Link = link == "/notes" ? null : link, At = now });
+            if (way.Movo) news.Add(new NoteRow { Id = Ids.New(), PersonId = person.Id, Kind = kind, Text = text, TitleId = titleId, Link = link == "/notes" ? null : link, At = now });
             // Yesterday's news isn't worth a sound. An email can wait longer
-            if (way.Phone && phone) db.Add(outbox.New(Way.Phone, PostKind.News, person.Id, "", outbox.Lock(push ??= Push.About(kind, text, link, await Film(), under, requestId, wants)), TimeSpan.FromHours(12)));
-            if (way.Email && mail) db.Add(outbox.Letter(PostKind.News, person.Id, person.Email!, letter ??= letters.News(kind, text, link, await Film(), more, clock.GetLocalNow()), TimeSpan.FromDays(3)));
+            push ??= way.Phone && phone ? Push.About(kind, text, link, await Film(), under, requestId, wants) : null;
+            if (way.Phone && phone) news.Add(outbox.New(Way.Phone, PostKind.News, person.Id, "", outbox.Lock(push! with { InPlaceOf = about is null ? null : Ids.Hash($"{about} {person.Id}")[..32] }), TimeSpan.FromHours(12), about));
+            if (way.Email && mail) news.Add(outbox.Letter(PostKind.News, person.Id, person.Email!, letter ??= letters.News(kind, text, link, await Film(), more, clock.GetLocalNow()), TimeSpan.FromDays(3), about));
         }
 
-        try { await db.SaveChangesAsync(cancel); }
+        async Task Save()
+        {
+            db.AddRange(news);
+            await db.SaveChangesAsync(cancel);
+        }
+
+        // What isn't true any more goes in the same moment in which the new one is there
+        async Task Instead(DateTimeOffset from)
+        {
+            var ids = people.Select(p => p.Id).ToList();
+            await db.Set<NoteRow>().Where(n => n.Kind == kind && n.Link == link && n.At >= from && ids.Contains(n.PersonId)).ExecuteDeleteAsync(cancel);
+            var before = db.Set<Outgoing>().Where(o => o.About == about && o.At >= from && ids.Contains(o.PersonId!));
+            await before.Where(o => o.SentAt == null && (o.Way == Way.Phone || o.UnsureSince == null)).ExecuteDeleteAsync(cancel);
+            // An email that is out can't be taken back. One more says what is asked for now, and that is enough
+            var enough = await before.Where(o => o.Way == Way.Email).GroupBy(o => o.PersonId).Where(g => g.Count() > 1).Select(g => g.Key).ToListAsync(cancel);
+            news.RemoveAll(x => x is Outgoing { Way: Way.Email } o && enough.Contains(o.PersonId));
+        }
+
+        try
+        {
+            if (about is not null && since is { } from) await db.InTurn(async () => { await Instead(from); await Save(); }, cancel);
+            else await Save();
+        }
         catch (DbUpdateException) when (key is not null)
         {
             // Told twice at the same moment: the other one was first, and nothing of this one was saved

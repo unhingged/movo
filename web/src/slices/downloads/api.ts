@@ -20,7 +20,7 @@ export const usePlace = (path: string, what?: 'unfinished' | 'finished') => useQ
 const lists = { queryKey: ['requests', 'lists', '', 50], queryFn: () => api<RequestLists>('GET', '/requests?take=50') };
 export const useRequests = (on = true) => useQuery({ ...lists, enabled: on }).data;
 export const freshRequests = () => queries.fetchQuery({ ...lists, staleTime: 0 }).catch(() => undefined);
-/** A download that waits for room in the temporary folder. */
+/** A download that waits for room in the folder it downloads to. */
 export const isFull = (d: DownloadView) => d.state === 'starting' && d.stuck?.code === 'space';
 /** Requests that wait for room in the library. */
 export function useNoRoom(on = true) {
@@ -38,11 +38,11 @@ export const usePlayerOn = () => !!usePlayer().data?.connected;
 
 export const useAppsSub = () => { const all = useApps().data; return all ? all.map((a) => `${a.name}${a.answers ? '' : ", doesn't answer"}`).join('. ') || 'None yet' : ''; };
 export const useAppsTone = () => (useApps().data?.some((a) => !a.answers) ? 'need' as const : undefined);
-/** What is wrong with the folders on the way, the temporary one first. */
+/** What is wrong with the folders on the way, the first one first. */
 export const faults = (p?: PlacesView) => (p ? ([['unfinished', p.unfinished.fault], ['finished', p.finished.fault]] as const).filter((x): x is ['unfinished' | 'finished', Fault] => !!x[1]) : []);
 export function usePlacesSub() {
-  const p = usePlaces().data;
-  return !p ? '' : faults(p)[0]?.[1].title ?? (p.unfinished.path && p.finished.path ? `First ${p.unfinished.path}, then ${p.finished.path}` : p.finished.path ?? 'Connect a download app first');
+  const p = usePlaces().data, apps = useApps().data;
+  return !p || !apps ? '' : faults(p)[0]?.[1].title ?? (apps.length ? `A film waits in ${p.unfinished.path ?? p.finished.path ?? 'a folder'}, then goes to your library` : 'Nothing downloads yet');
 }
 export const usePlacesTone = () => (faults(usePlaces().data).length ? 'need' as const : undefined);
 export const useTagsSub = () => { const t = useTags().data; return t ? t.rules.map((r) => `${r.says} go to ${r.path}`).join('. ') || 'Every download gets tags. No rules yet' : ''; };
@@ -73,10 +73,10 @@ export function useTestApp(kind: AppKind, name: string, waiting: number) {
   return useMutation({ mutationFn: () => api('POST', `/clients/${kind}/test`), onMutate: () => waiting, onSuccess: (_, __, waited) => toast(`${name} answers${waited ? `. ${many(waited, 'download')} carried on.` : ''}`), onError: (e) => toast(e.message), onSettled: () => again('clients', 'downloads', 'requests', 'health') });
 }
 
-/** Turning the temporary folder off can be taken back. */
-export function useTempOff() {
+/** Turning the separate folder off can be taken back. to: where films download then. */
+export function useTempOff(to: string | null) {
   const toast = useToast(), back = useNow('places', places, 'clients');
-  return useMutation({ mutationFn: () => places({ temp: false }), onSuccess: () => toast('No temporary folder any more', () => back.mutate({ temp: true })), onError: (e) => toast(e.message), onSettled: () => again('clients') });
+  return useMutation({ mutationFn: () => places({ temp: false }), onSuccess: () => toast(`Films download straight to ${to ?? 'one folder'} now`, () => back.mutate({ temp: true })), onError: (e) => toast(e.message), onSettled: () => again('clients') });
 }
 
 export const previewFix = (id: string, change: Partial<FixChange>) => api<FixView>('POST', `/downloads/${at(id)}/fix/preview`, { titleId: null, tags: null, folderId: null, ...change });

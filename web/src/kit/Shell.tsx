@@ -27,9 +27,11 @@ export function Shell({ bare, nav = [], person, children }: { bare?: boolean; na
 const none = () => 0;
 
 function Side({ nav, person }: { nav: SliceNav[]; person: PersonView }) {
-  const [open, setOpen] = useState<'more' | 'account'>(), route = useContext(RouteContext), { search } = useLocation(), here = route?.under?.(new URLSearchParams(search)) ?? route?.parent ?? route?.path, close = () => setOpen(undefined);
+  const [open, setOpen] = useState<'more' | 'account'>(), route = useContext(RouteContext), { search, pathname } = useLocation(), here = route?.under?.(new URLSearchParams(search)) ?? route?.parent ?? route?.path, close = () => setOpen(undefined);
   const mine = nav.filter((n) => !n.roles || n.roles.includes(person.role)), rest = mine.filter((n) => n.group), groups = [...new Set(rest.map((n) => n.group))];
   useShortcut(mine.find((n) => n.key));
+  // A row in one of the sheets may lead to another page
+  useEffect(close, [pathname]);
   return (
     <nav className="side" aria-label="movo">
       <div className="brand">movo</div>

@@ -1,11 +1,12 @@
 // The compose file with Caddy in front, for real: movo believes Caddy and nobody else. Caddy's own certificate stands in for a real one.
-//   node install/test/proxy.mjs <scratch folder>      Uses the ports 6707 and 7707. Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1), and fetches caddy:2-alpine.
+//   node install/test/proxy.mjs <scratch folder>      Uses the ports 6707 and 7707. Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1, or another name in MOVO_IMAGE), and fetches caddy:2-alpine.
 import { spawnSync } from 'node:child_process';
 import { request } from 'node:https';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { shut } from './alone.mjs';
-import { own } from './own.mjs';
+import { onlyOne, ours, own } from './own.mjs';
+await onlyOne();
 
 const from = fileURLToPath(new URL('../docker/proxy/', import.meta.url)), at = own('proxy'); let failed = 0;
 const ok = (good, what) => { if (!good) failed++; console.log(`${good ? 'ok  ' : 'FAIL'}  ${what}`); }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +14,7 @@ const docker = (...a) => { const r = spawnSync('docker', a, { encoding: 'utf8', 
 mkdirSync(at, { recursive: true });
 if (docker('ps', '-aq', '--filter', 'name=^movo$').out) { console.log('There is a container called movo on this computer already. Nothing was done.'); process.exit(1); }
 for (const d of ['movo', 'caddy', 'media']) mkdirSync(`${at}/${d}`, { recursive: true });
-writeFileSync(`${at}/compose.yaml`, shut(readFileSync(`${from}compose.yaml`, 'utf8')).replace('    image: caddy:2-alpine\n', '    image: caddy:2-alpine\n    dns: 127.0.0.1\n').replace('ghcr.io/unhingged/movo:latest', 'movo-install-test:0.1.0').replace('127.0.0.1:6686:6686', '127.0.0.1:6707:6686').replace('"443:443"', '"127.0.0.1:7707:443"').replace('/mnt/storage', `${at}/media`));
+writeFileSync(`${at}/compose.yaml`, shut(readFileSync(`${from}compose.yaml`, 'utf8')).replace('    image: caddy:2-alpine\n', '    image: caddy:2-alpine\n    dns: 127.0.0.1\n').replace('ghcr.io/unhingged/movo:latest', ours).replace('127.0.0.1:6686:6686', '127.0.0.1:6707:6686').replace('"443:443"', '"127.0.0.1:7707:443"').replace('/mnt/storage', `${at}/media`));
 writeFileSync(`${at}/Caddyfile`, readFileSync(`${from}Caddyfile`, 'utf8').replace('reverse_proxy', 'tls internal\n\treverse_proxy'));
 
 const outside = (method, path, body, more = {}) => new Promise((done) => {

@@ -25,14 +25,14 @@ function Everybody() {
       <Load of={lists}>
         {(l) => {
           const none = !(l.waiting.count + l.moving.count + l.ready.count + l.declined.count), any = show === 'all' ? !none : show === 'waiting' ? l.waiting.count + l.moving.lines.filter((r) => r.more).length > 0 : show === 'moving' ? l.moving.count > 0 : l.ready.count + l.declined.count > 0;
-          if (none && !who) return <Empty icon="requests" title="No requests yet" action={<Button main to="/people">Invite someone</Button>}>When somebody in the household asks for a title, it shows up here.</Empty>;
+          if (none && !who) return <Empty look="room" icon="requests" title="No requests yet" action={<Button main to="/people">Invite someone</Button>}>When somebody in the household asks for a title, it shows up here.</Empty>;
           return (
             <>
               <div className="rq-filter">
                 <Seg label="Which requests" items={SHOW} value={show} onChange={(v) => set('show', v)} />
                 {people.length > 1 && <span className="rq-pick"><select aria-label="Whose requests" value={who} onChange={(e) => set('who', e.target.value)}><option value="">Everyone</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select><Icon name="updown" /></span>}
               </div>
-              {any ? <Lists of={l} show={show} more={() => setTake(take + STEP * 2)} busy={lists.isPlaceholderData} /> : <Empty icon="filter" title="Nothing here" action={<Button onClick={() => go({}, { replace: true })}>Show all</Button>}>No request fits this filter.</Empty>}
+              {any ? <Lists of={l} show={show} more={() => setTake(take + STEP * 2)} busy={lists.isPlaceholderData} /> : <Empty look="strip" icon="filter" title="Nothing here" action={<Button onClick={() => go({}, { replace: true })}>Show all</Button>}>No request fits this filter.</Empty>}
             </>
           );
         }}

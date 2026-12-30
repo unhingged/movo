@@ -10,7 +10,7 @@ export default function Apps() {
   return (
     <Page title="Download apps">
       <AppList />
-      {some && <Group><Row icon="arrow" title="Where downloads go" sub="The temporary folder, and what happens when one is finished" to="/settings/places" /></Group>}
+      {some && <Group><Row icon="arrow" title="Where downloads go" sub="What happens to a film until it's in your library" to="/settings/places" /></Group>}
     </Page>
   );
 }

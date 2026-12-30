@@ -76,12 +76,3 @@ export const Note = ({ tone = 'off', title, children, actions }: { tone?: Tone; 
   </div>
 );
 
-/** A page or a list with nothing in it yet. Say what to do next. */
-export const Empty = ({ icon, title, children, action }: { icon: IconName; title: string; children?: ReactNode; action?: ReactNode }) => (
-  <div className="empty">
-    <Icon name={icon} />
-    <h2>{title}</h2>
-    <p>{children}</p>
-    {action}
-  </div>
-);

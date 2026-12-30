@@ -20,7 +20,7 @@ public static class FakeFilm
         return [.. Element(0x1A45DFA3, Element(0x4282, "matroska"u8.ToArray())), .. Element(0x18538067, Element(0x1549A966, Element(0x2AD7B1, Number(1_000_000)), Element(0x4489, length)), Element(0x1654AE6B, tracks), Element(0x1F43B675, new byte[padding]))];
     }
 
-    static byte[] Element(uint id, params byte[][] inside)
+    internal static byte[] Element(uint id, params byte[][] inside)
     {
         var size = inside.Sum(i => i.Length);
         byte[] head = [.. Number(id), 0x08, 0, 0, 0, 0];
@@ -28,7 +28,7 @@ public static class FakeFilm
         return [.. head, .. inside.SelectMany(i => i)];
     }
 
-    static byte[] Number(long n)
+    internal static byte[] Number(long n)
     {
         var all = new byte[8];
         BinaryPrimitives.WriteInt64BigEndian(all, n);

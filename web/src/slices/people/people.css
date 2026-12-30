@@ -7,6 +7,7 @@
 .mv .me-in h1 { font: 740 32px/36px var(--display); font-stretch: 112%; letter-spacing: -.042em; text-wrap: balance; }
 .mv .me-in > p, .mv .me-in > form > p { color: var(--label2); font-size: 17px; line-height: 23px; margin: 8px 0 24px; text-wrap: pretty; }
 .mv .me-foot { display: grid; gap: 10px; margin-top: 22px; }
+.mv .me-inapp { margin: 14px 0 0; text-align: center; font-size: 14px; line-height: 20px; color: var(--label2); } .mv .me-inapp :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; padding: 0 4px; font: inherit; font-weight: 600; color: var(--tint); background: none; border: 0; }
 .mv .me-eye { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--label2); flex: none; } .mv .me-eye .i { width: 18px; height: 18px; }
 .mv .me-out { margin: 0 0 16px; } .mv .me-havelink { margin: 0 0 22px; }
 
@@ -23,6 +24,8 @@
 .mv .su-mid { min-width: 0; min-height: 0; display: flex; flex-direction: column; } .mv .su-in { flex: 1; min-height: 0; overflow: auto; padding: 46px 40px 20px; } .mv .su-in > * { max-width: 560px; } .mv .su-in > .note { margin-bottom: 24px; }
 .mv .su-of { font-size: 13px; color: var(--label2); margin-bottom: 6px; } .mv .su-in > h1 { font-size: 30px; line-height: 36px; letter-spacing: -.028em; font-weight: 700; text-wrap: balance; margin-bottom: 8px; } .mv .su-p { font-size: 16px; line-height: 23px; color: var(--label2); margin-bottom: 26px; text-wrap: pretty; }
 .mv .su-mid > footer { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 40px 22px; border-top: 1px solid var(--sep); } .mv .su-foot { display: contents; } .mv .su-foot > span { flex: 1; font-size: 13px; line-height: 17px; color: var(--label2); padding: 0 8px; text-wrap: balance; }
+/* In a wide window the question and the buttons under it stand in the middle between the steps and the wall. Room for a scrollbar on both sides keeps them on one line */
+@container (min-width: 1150px) { .mv .su-in { scrollbar-gutter: stable both-edges; } .mv .su-in > * { margin-inline: auto; } .mv .su-mid > footer { padding-inline: max(40px, 50% - 280px); } .mv .su-one .empty { padding-block: 0 102px; } }
 .mv .su-wall { overflow: hidden; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: start; padding: 22px 0 0 14px; margin-right: -26px; } .mv .wide-wall .su-wall { grid-template-columns: repeat(5, 1fr); gap: 12px; margin-right: 22px; }
 .mv .su-wall > span { aspect-ratio: 2 / 3; border-radius: 9px; box-shadow: inset 0 0 0 1.5px var(--fill2); position: relative; } .mv .su-wall > :not(.su-none) ~ .su-none { display: none; }
 .mv .su-rules { list-style: none; padding: 0; display: grid; gap: 7px; font-size: 14px; color: var(--label2); } .mv .su-rules li { display: flex; gap: 8px; align-items: center; } .mv .su-rules .i { width: 16px; height: 16px; } .mv .su-rules .ok { color: var(--label); } .mv .su-rules .ok .i { color: var(--ready); } .mv .su-mail { margin-top: 22px; }
@@ -52,3 +55,4 @@
   .mv .su-wall, .mv .wide-wall .su-wall { flex: none; display: flex; gap: 8px; margin: 0; padding: 12px 16px 0; } .mv .su-wall > span { flex: 0 0 58px; order: var(--n); }
 }
 @container (max-width: 480px) { .mv .no-hand { grid-template-columns: 1fr; } .mv .no-hand > svg { max-width: 190px; } }
+.mv .su-in > .me-credit { max-width: 560px; margin-inline: auto; padding-inline: 4px; }

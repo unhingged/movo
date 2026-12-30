@@ -35,6 +35,9 @@ public sealed class Known
     /// <summary>What else it is called, and how many people gave it a rating, as far as this answer says. The search keeps them in memory.</summary>
     [NotMapped] public IReadOnlyList<string> Names { get; init; } = [];
     [NotMapped] public int Votes { get; init; }
+
+    /// <summary>When a movie comes out, as far as this answer says. It isn't stored: what was read back from the disk is old, and the day may have moved.</summary>
+    [NotMapped] public DateOnly? Released { get; init; }
 }
 
 /// <summary>OldSince is set when TMDB couldn't be asked and this is what movo still had.</summary>
@@ -127,8 +130,8 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
 
     // ---------- Asking ----------
 
-    /// <summary>Null when TMDB says there is no such thing. Throws a <see cref="Problem"/> when nobody can tell.</summary>
-    async Task<Told<T>?> Get<T>(string path, Func<T, TimeSpan> fresh, Func<T, IEnumerable<Known>>? about, Func<T, T>? trim, CancellationToken cancel) where T : class
+    /// <summary>Null when TMDB says there is no such thing. Throws a <see cref="Problem"/> when nobody can tell. The answer is kept under the path, also when the question has become a longer one since.</summary>
+    async Task<Told<T>?> Get<T>(string path, Func<T, TimeSpan> fresh, Func<T, IEnumerable<Known>>? about, Func<T, Task<T>>? trim, CancellationToken cancel, string? question = null) where T : class
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var row = await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == path, cancel);
@@ -140,12 +143,12 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         State = mine is null ? CatalogueState.Missing : State is CatalogueState.Missing ? CatalogueState.Fine : State;
         if (mine is not null && !(kept is not null && now < quietUntil))
         {
-            var (status, value) = await Ask<T>(path, mine, cancel);
+            var (status, value) = await Ask<T>(question ?? path, mine, cancel);
             Hear(status);
             if (status is HttpStatusCode.NotFound) return null;
             if (value is not null)
             {
-                if (trim is not null) value = trim(value);
+                if (trim is not null) value = await trim(value);
                 await Keep(path, value, about?.Invoke(value) ?? [], cancel);
                 return new(value, null);
             }
@@ -262,11 +265,26 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
             ? (titleId[0] == 'm' ? TitleKind.Movie : TitleKind.Series, id) : throw Problem.Missing("movo doesn't know this title.");
 
     /// <summary>Everything about one title. A series that is running is asked about every day, an old film twice a month.</summary>
-    public async Task<Told<Full>> About(string titleId, CancellationToken cancel)
+    /// <param name="whole">For its page: also what an older movo didn't ask for, and what is said about another country than the home's now.</param>
+    public async Task<Told<Full>> About(string titleId, CancellationToken cancel, bool whole = false)
     {
         var (kind, id) = Read(titleId);
-        return await Get<Full>(AboutPath(titleId), Fresh, f => [f.Known(kind)], f => f.Trim(), cancel) ?? throw Problem.Missing("This title is gone from the movie database.");
+        var region = whole ? await Region(cancel) : null;
+        return await Get<Full>(AboutPath(titleId), f => whole && f.Region != region ? TimeSpan.Zero : Fresh(f), f => [f.Known(kind)], async f => f.Trim(region ?? await Region(cancel)), cancel, Question(titleId)) ?? throw Problem.Missing("This title is gone from the movie database.");
     }
+
+    /// <summary>The pages of these titles that movo has already, however old. Nobody is asked.</summary>
+    public async Task<IReadOnlyDictionary<string, Full>> Had(IReadOnlyCollection<string> titleIds, CancellationToken cancel)
+    {
+        if (titleIds.Count == 0) return new Dictionary<string, Full>();
+        var paths = titleIds.Distinct().ToDictionary(AboutPath);
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await db.Set<Answer>().AsNoTracking().Where(a => paths.Keys.Contains(a.Key)).ToListAsync(cancel)).ToDictionary(a => paths[a.Key], a => JsonSerializer.Deserialize<Full>(a.Json, Snake)!);
+    }
+
+    /// <summary>What movo asks since 0.1.1 has more parts. The answers stay where an older movo has put them, or a library of thousands would have to be asked for again at once.</summary>
+    static string Question(string titleId) =>
+        $"{AboutPath(titleId).Replace(",images&", $",images,{(Read(titleId).Kind is TitleKind.Movie ? "release_dates" : "content_ratings")},watch/providers&", StringComparison.Ordinal)}&include_video_language={string.Join(',', Pages.Languages.Keys)},null";
 
     public static string AboutPath(string titleId)
     {
@@ -296,8 +314,12 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public async Task<Told<PageAnswer>> Like(string titleId, CancellationToken cancel) =>
         await Get<PageAnswer>($"{Kind(Read(titleId).Kind)}/{Read(titleId).Id}/recommendations?{English}", _ => Day * 7, p => p.Titles(Read(titleId).Kind), null, cancel) ?? new(new(), null);
 
+    /// <summary>The films that belong together.</summary>
+    public async Task<Told<Saga>> Collection(int id, CancellationToken cancel) =>
+        await Get<Saga>($"collection/{id}?{English}", _ => Day * 7, s => (s.Parts ?? []).Select(p => p.Known(TitleKind.Movie)).OfType<Known>(), null, cancel) ?? throw Problem.Missing("The movie database doesn't know this collection any more.");
+
     public async Task<Told<MakerAnswer>> Maker(int id, CancellationToken cancel) =>
-        await Get<MakerAnswer>($"person/{id}?{English}&append_to_response=combined_credits", _ => Day * 7, p => p.Titles().Select(i => i.Known(null)!), p => p.Trim(), cancel) ?? throw Problem.Missing("The movie database doesn't know this person any more.");
+        await Get<MakerAnswer>($"person/{id}?{English}&append_to_response=combined_credits", _ => Day * 7, p => p.Titles().Select(i => i.Known(null)!), p => Task.FromResult(p.Trim()), cancel) ?? throw Problem.Missing("The movie database doesn't know this person any more.");
 
     /// <summary>The titles with this number at IMDb or TheTVDB.</summary>
     public async Task<string?> Find(string number, bool imdb, TitleKind kind, CancellationToken cancel) =>
@@ -342,7 +364,7 @@ public sealed record Item(int Id)
     /// <summary>Null for a person, and for what movo doesn't show.</summary>
     public Known? Known(TitleKind? asked) => (asked ?? Kind) is { } kind && Id > 0 && Shown.Length > 0 && !Adult
         ? new() { Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount), Genres = Genres.Names(GenreIds ?? []), Poster = PosterPath, Backdrop = BackdropPath,
-            Names = (OriginalTitle ?? OriginalName) is { Length: > 0 } o && o != Shown ? [o] : [], Votes = VoteCount ?? 0 } : null;
+            Names = (OriginalTitle ?? OriginalName) is { Length: > 0 } o && o != Shown ? [o] : [], Votes = VoteCount ?? 0, Released = Dates.Of(ReleaseDate) } : null;
 }
 
 public sealed record PageAnswer
@@ -371,9 +393,26 @@ public sealed record MakerAnswer(int Id, string? Name, MakerCredits? CombinedCre
 public sealed record Part(string? Character);
 public sealed record Player(int Id, string? Name, string? Character, string? Job, int? Order, List<Part>? Roles);
 public sealed record Credits(List<Player>? Cast, List<Player>? Crew);
-public sealed record Video(string? Site, string? Type, string? Key, bool Official);
+public sealed record Video(string? Site, string? Type, string? Key, bool Official)
+{
+    public string? Name { get; init; }
+    [JsonPropertyName("iso_639_1")] public string? Language { get; init; }
+}
 public sealed record Videos(List<Video>? Results);
 public sealed record Elsewhere(string? ImdbId, int? TvdbId);
+public sealed record Named(string? Name);
+public sealed record Saga(int Id, string? Name, List<Item>? Parts);
+/// <summary>A film has a list of its releases in each country, and a series one word.</summary>
+public sealed record Release(string? Certification, int Type);
+public sealed record ForCountry([property: JsonPropertyName("iso_3166_1")] string? Country, List<Release>? ReleaseDates, string? Rating)
+{
+    /// <summary>In the cinema first (3), and then whatever else came out.</summary>
+    public string? Label => (Rating ?? ReleaseDates?.Where(r => !string.IsNullOrWhiteSpace(r.Certification)).OrderBy(r => r.Type is 3 ? 0 : 1).FirstOrDefault()?.Certification)?.Trim() is { Length: > 0 and < 20 } label ? label : null;
+}
+public sealed record Countries(List<ForCountry>? Results);
+public sealed record Rated(string Label, string Country);
+public sealed record Offers(List<Service>? Flatrate, List<Service>? Free, List<Service>? Ads);
+public sealed record Providers(Dictionary<string, Offers?>? Results);
 public sealed record OtherName(string? Title);
 public sealed record OtherNames(List<OtherName>? Titles, List<OtherName>? Results);
 public sealed record Lettering(string? FilePath, [property: JsonPropertyName("iso_639_1")] string? Language, int Width, double VoteAverage, int VoteCount);
@@ -419,6 +458,19 @@ public sealed record Full(int Id)
     public OtherNames? AlternativeTitles { get; init; }
     public Translations? Translations { get; init; }
     public Letterings? Images { get; init; }
+    public string? Tagline { get; init; }
+    public List<Named>? ProductionCountries { get; init; }
+    public List<Named>? ProductionCompanies { get; init; }
+    public List<Named>? Networks { get; init; }
+    public Saga? BelongsToCollection { get; init; }
+    public Countries? ReleaseDates { get; init; }
+    public Countries? ContentRatings { get; init; }
+    [JsonPropertyName("watch/providers")] public Providers? Providers { get; init; }
+
+    /// <summary>What movo keeps of the last three, and for which country. Null in an answer from before movo asked for them.</summary>
+    public string? Region { get; init; }
+    public Rated? Age { get; init; }
+    public List<Service>? Streams { get; init; }
 
     public string Shown => Title ?? Name ?? "";
     public string Original => OriginalTitle ?? OriginalName ?? Shown;
@@ -435,16 +487,32 @@ public sealed record Full(int Id)
     public Known Known(TitleKind kind) => new()
     {
         Id = $"{(kind is TitleKind.Movie ? 'm' : 's')}-{Id}", Kind = kind, Name = Shown, Year = Released?.Year, Overview = Overview ?? "", Rating = Dates.Rating(VoteAverage, VoteCount),
-        Genres = Catalogue.Genres.Names((Genres ?? []).Select(g => g.Id)), Poster = PosterPath, Backdrop = BackdropPath, Names = [.. new[] { Original }.Concat(Others).Where(n => n != Shown)], Votes = VoteCount ?? 0,
+        Genres = Catalogue.Genres.Names((Genres ?? []).Select(g => g.Id)), Poster = PosterPath, Backdrop = BackdropPath, Names = [.. new[] { Original }.Concat(Others).Where(n => n != Shown)], Votes = VoteCount ?? 0, Released = kind is TitleKind.Movie ? Released : null,
     };
 
-    /// <summary>A famous film has hundreds of names in its credits. movo shows a few.</summary>
-    public Full Trim() => this with
+    /// <summary>A famous film has hundreds of names in its credits, and a list of services for a hundred countries. movo keeps a few, and one country.</summary>
+    public Full Trim(string region) => this with
     {
         Credits = Few(Credits), AggregateCredits = Few(AggregateCredits),
-        Videos = new((Videos?.Results ?? []).Where(v => v is { Site: "YouTube", Type: "Trailer" }).Take(3).ToList()),
+        // Three of each language, because everybody's browser has its own
+        Videos = new([.. (Videos?.Results ?? []).Where(v => v is { Site: "YouTube", Type: "Trailer" }).GroupBy(v => v.Language).SelectMany(g => g.OrderByDescending(v => v.Official).Take(3))]),
+        ProductionCountries = Few(ProductionCountries, 4), ProductionCompanies = Few(ProductionCompanies, 3), Networks = Few(Networks, 3), BelongsToCollection = BelongsToCollection is { } saga ? saga with { Parts = null } : null,
+        ReleaseDates = null, ContentRatings = null, Providers = null, Region = region, Age = Printed(region), Streams = Streamed(region),
         AlternativeTitles = new([.. Others.Take(60).Select(n => new OtherName(n))], null), Translations = null, Images = Images?.Trim(),
     };
+
+    static List<Named> Few(List<Named>? all, int count) => [.. (all ?? []).Where(n => n.Name is { Length: > 0 }).DistinctBy(n => n.Name).Take(count)];
+
+    /// <summary>What is printed on it in this country. Many countries have nothing at TMDB, and then what the United States say is better than nothing.</summary>
+    Rated? Printed(string region)
+    {
+        var all = ReleaseDates?.Results ?? ContentRatings?.Results ?? [];
+        return new[] { region, "US" }.Select(c => all.Where(r => r.Country == c).Select(r => r.Label).FirstOrDefault(l => l is not null) is { } label ? new Rated(label, c) : null).FirstOrDefault(r => r is not null);
+    }
+
+    /// <summary>With a subscription first, then for nothing, then with ads. What has to be bought or rented for itself isn't in it.</summary>
+    List<Service> Streamed(string region) => Providers?.Results?.GetValueOrDefault(region) is { } here
+        ? [.. new[] { here.Flatrate, here.Free, here.Ads }.SelectMany(l => (l ?? []).OrderBy(s => s.DisplayPriority)).Where(s => s.ProviderName is { Length: > 0 }).DistinctBy(s => s.ProviderId).Take(8)] : [];
 
     static Credits? Few(Credits? c) => c is null ? null : new((c.Cast ?? []).OrderBy(p => p.Order ?? 999).Take(12).ToList(), (c.Crew ?? []).Where(p => p.Job == "Director").Take(6).ToList());
 }

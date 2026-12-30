@@ -1,6 +1,6 @@
 .mv .kit-two { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px 24px; } .mv .kit-two p { display: flex; align-items: center; gap: 14px; } .mv .kit-big { display: grid; gap: 22px; margin-top: 28px; max-width: 560px; }
 .mv .kit-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .mv .kit-icons span { display: flex; align-items: center; gap: 10px; }
-.mv .kit-title { width: 280px; }
+.mv .kit-title { width: 280px; } .mv .kit-title + h1 { margin-bottom: 100vh; }
 
 /* From prototype/demo/motion.css: the movement screen */
 .mv .mo-card { padding: 20px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); } .mv .mo-card p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; font-weight: 570; font-variant-numeric: tabular-nums; } .mv .mo-list { display: grid; grid-template-columns: repeat(5, minmax(0, 104px)); gap: 14px; } .mv .mo-list + .acts, .mv .mo-wall + .acts { margin-top: 14px; }

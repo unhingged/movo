@@ -12,8 +12,8 @@ static class Undo
         r.Before = new(existed, r.OpenFor, [.. r.Askers.OrderBy(a => a.At).Select(a => new KeptAsker(a.PersonId, a.At))], r.AskedBy, r.State, r.Wish, r.Was, r.Pieces, r.More, r.Swap,
             r.HoldUntil, r.Paused, r.Stuck, r.Looking, r.LookAt, r.Looks, r.DeclinedBecause, r.DoneAt, r.GoneAt,
             [.. r.Fetches.Where(f => f.LeaveAt is null).Select(f => f.Id)], [.. r.Fetches.Select(f => f.Id)],
-            existed ? await db.Set<Step>().Where(s => s.RequestId == r.Id).MaxAsync(s => (int?)s.Id, cancel) ?? 0 : 0);
-        foreach (var held in await db.Set<Telling>().Where(t => t.RequestId == r.Id && t.After > now).ToListAsync(cancel)) held.After = now;
+            existed ? await db.Set<Step>().Where(s => s.RequestId == r.Id).MaxAsync(s => (int?)s.Id, cancel) ?? 0 : 0) { Both = r.Both };
+        foreach (var held in (await db.Set<Telling>().Where(t => t.RequestId == r.Id && t.After > now).ToListAsync(cancel)).Where(t => t.Grown is null)) held.After = now;
         r.UndoUntil = now + Course.UndoTime;
         r.UndoBy = by;
     }
@@ -23,7 +23,7 @@ static class Undo
         var k = r.Before!;
         r.Turn++;
         // Only what waited for this Undo. An older note that couldn't be sent yet stays
-        db.RemoveRange(await db.Set<Telling>().Where(t => t.RequestId == r.Id && t.After == r.UndoUntil).ToListAsync(cancel));
+        db.RemoveRange((await db.Set<Telling>().Where(t => t.RequestId == r.Id && t.After == r.UndoUntil).ToListAsync(cancel)).Where(t => t.Grown is null));
         (r.Before, r.UndoUntil, r.UndoBy) = (null, null, null);
         if (!k.Existed)
         {
@@ -39,6 +39,6 @@ static class Undo
         foreach (var f in r.Fetches) f.LeaveAt = k.Staying.Contains(f.Id) ? null : k.Fetches.Contains(f.Id) ? f.LeaveAt : now;
         (r.AskedBy, r.State, r.Wish, r.Was, r.Pieces, r.More, r.Swap) = (k.AskedBy, k.State, k.Wish, k.Was, k.Pieces, k.More, k.Swap);
         (r.HoldUntil, r.Paused, r.Stuck, r.Looking, r.LookAt, r.Looks) = (k.HoldUntil, k.Paused, k.Stuck, k.Looking, k.LookAt, k.Looks);
-        (r.DeclinedBecause, r.DoneAt, r.GoneAt) = (k.DeclinedBecause, k.DoneAt, k.GoneAt);
+        (r.DeclinedBecause, r.DoneAt, r.GoneAt, r.Both) = (k.DeclinedBecause, k.DoneAt, k.GoneAt, k.Both);
     }
 }

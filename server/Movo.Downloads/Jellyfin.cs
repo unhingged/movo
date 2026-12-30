@@ -355,16 +355,37 @@ public sealed class Jellyfin(Settings settings, Secrets secrets, PlayerState sta
 
     public bool Answers => state.Trouble is null;
 
-    public async Task<string?> LinkTo(string titleId, CancellationToken cancel = default)
+    public async Task<string?> LinkTo(string titleId, CancellationToken cancel = default) =>
+        await Open(cancel) is { } o && await Front(o.Saved, cancel) is { } front && await ItemOf(titleId, o.At, o.Key, cancel) is { } item ? Link(front, item, o.Saved) : null;
+
+    static string Link(string front, string item, SavedPlayer saved) => $"{front}/web/#/details?id={item}&serverId={saved.ServerId}";
+
+    /// <summary>
+    /// Jellyfin knows what is next for each of its accounts, and movo asks for this one. It also calls the first episode "next" for somebody who never began, and
+    /// that is no place to be at.
+    /// </summary>
+    public async Task<WatchView?> PlaceIn(string titleId, string jellyfinId, CancellationToken cancel = default)
     {
-        if (await Open(cancel) is not { } o || await Front(o.Saved, cancel) is not { } front) return null;
+        if (await Open(cancel) is not { } o || await ItemOf(titleId, o.At, o.Key, cancel) is not { } series) return null;
+        var (user, own) = (Uri.EscapeDataString(jellyfinId), Uri.EscapeDataString(series));
+        var next = (await Ask<Items<Watched>>(o.At, HttpMethod.Get, $"Shows/NextUp?userId={user}&seriesId={own}&limit=1&enableImages=false&enableUserData=true", o.Key, null, cancel)).All.FirstOrDefault();
+        if (next is not { ParentIndexNumber: { } season, IndexNumber: { } number }) return null;
+        var seen = (await Ask<Items<Watched>>(o.At, HttpMethod.Get, $"Items?userId={user}&parentId={own}&recursive=true&includeItemTypes=Episode&isPlayed=true&enableImages=false&enableUserData=false", o.Key, null, cancel)).All
+            .Where(e => e is { ParentIndexNumber: not null, IndexNumber: not null }).Select(e => new EpisodeRef(e.ParentIndexNumber!.Value, e.IndexNumber!.Value)).ToList();
+        var percent = (int)Math.Clamp(next.UserData?.PlayedPercentage ?? 0, 0, 100);
+        return seen.Count == 0 && percent == 0 ? null : new(new(season, number), percent, seen, await Front(o.Saved, cancel) is { } front ? Link(front, next.Id, o.Saved) : null);
+    }
+
+    /// <summary>Jellyfin's id for a title. Null while it doesn't have it or doesn't answer.</summary>
+    async Task<string?> ItemOf(string titleId, Uri at, string key, CancellationToken cancel)
+    {
         var now = clock.GetUtcNow();
         if (!state.Links.TryGetValue(titleId, out var known) || now - known.At > (known.Item is null ? TimeSpan.FromSeconds(30) : TimeSpan.FromHours(1)))
         {
             try
             {
                 var title = await catalogue.Title(titleId, cancel);
-                known = state.Links[titleId] = (await Find(o.At, o.Key, title, cancel), now);
+                known = state.Links[titleId] = (await Find(at, key, title, cancel), now);
                 state.Trouble = null;
             }
             catch (Problem p)
@@ -374,7 +395,7 @@ public sealed class Jellyfin(Settings settings, Secrets secrets, PlayerState sta
             }
         }
 
-        return known.Item is null ? null : $"{front}/web/#/details?id={known.Item}&serverId={o.Saved.ServerId}";
+        return known.Item;
     }
 
     /// <summary>
@@ -442,6 +463,8 @@ public sealed class Jellyfin(Settings settings, Secrets secrets, PlayerState sta
     sealed record QuickAnswer(string Secret, string Code, bool Authenticated);
     sealed record Key(string AccessToken, string? AppName, DateTimeOffset? DateCreated);
     sealed record Item(string Id, string? Name, int? ProductionYear, Dictionary<string, string>? ProviderIds, string? Path);
+    sealed record Watched(string Id, int? ParentIndexNumber, int? IndexNumber, Seen? UserData);
+    sealed record Seen(double? PlayedPercentage);
     sealed record VirtualFolder(string? Name, IReadOnlyList<string>? Locations, string? CollectionType, string? ItemId);
     sealed record Items<T>([property: System.Text.Json.Serialization.JsonPropertyName("Items")] IReadOnlyList<T>? List) { public IReadOnlyList<T> All => List ?? []; }
 }

@@ -1,0 +1,96 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { api, keep, queries } from '../../api/client';
+import { runs, useMe } from '../../api/me';
+import type { TitleAsk } from '../../api/types';
+import { useToast } from '../../kit';
+import { recall, store } from '../catalogue/storage';
+import type { CarryOn, PlayBusy, PlaySettings, PlayTitle } from '../../api/types';
+
+const at = encodeURIComponent;
+/** Whether what plays, and where somebody is, has changed. The server says "play" too, but only to the others. */
+const again = () => queries.invalidateQueries({ queryKey: ['play'] });
+
+export const useCarryOn = () => useQuery({ queryKey: ['play', 'carry-on'], queryFn: () => api<CarryOn[]>('GET', '/play/carry-on'), retry: false });
+const titleKey = (id: string) => ['play', 'titles', id];
+/** Where this person is in a title that is here. */
+export const usePlayTitle = (id: string, here: boolean) => useQuery({ queryKey: titleKey(id), queryFn: () => api<PlayTitle>('GET', `/play/titles/${at(id)}`), enabled: here, retry: false });
+
+/** Off the row at once, and back with Undo. */
+export function useOff() {
+  const toast = useToast(), back = (id: string) => void api('POST', `/play/carry-on/${at(id)}/undo`).then(again, (e: Error) => toast(e.message));
+  return useMutation({
+    mutationFn: (c: CarryOn) => api('DELETE', `/play/carry-on/${at(c.titleId)}`),
+    onMutate: (c) => keep<CarryOn[]>(['play', 'carry-on'], (all) => all?.filter((x) => x.titleId !== c.titleId)),
+    onSuccess: (_, c) => toast(`${c.name} is off the row`, () => back(c.titleId)),
+    onError: (e) => toast(e.message),
+    onSettled: again,
+  });
+}
+
+export interface Mark { on: boolean; season?: number; episode?: number }
+/** Marks a film, an episode, a season or everything. what is how the message calls it. Undo also brings back what was watched before, and the place. */
+export function useMark(id: string) {
+  const toast = useToast(), send = (m: Mark) => api<PlayTitle>('PUT', `/play/titles/${at(id)}/watched`, m);
+  const back = async (m: Mark, was: PlayTitle | undefined) => {
+    await send({ ...m, on: !m.on });
+    const mine = was?.episodes.filter((e) => (m.season === undefined || e.season === m.season) && (m.episode === undefined || e.episode === m.episode)) ?? [];
+    if (m.on) for (const e of mine) {
+      if (e.watched) await send({ on: true, season: e.season, episode: e.episode });
+      if (e.at && e.length) await api('PUT', `/play/titles/${at(id)}/place`, { at: e.at, length: e.length, when: new Date().toISOString(), season: e.season, episode: e.episode });
+    }
+    if (m.on && was?.at && was.length && !was.episodes.length) await api('PUT', `/play/titles/${at(id)}/place`, { at: was.at, length: was.length, when: new Date().toISOString() });
+    await again();
+  };
+  return useMutation({
+    mutationFn: ({ mark }: { mark: Mark; what: string }) => send(mark),
+    onMutate: () => queries.getQueryData<PlayTitle>(titleKey(id)),
+    onSuccess: async (t, { mark, what }, was) => {
+      await keep(titleKey(id), t);
+      void again();
+      toast(mark.on ? `${what} is marked as watched` : `${what} isn't marked any more`, () => void back(mark, was).catch((e: Error) => { toast(e.message); void again(); }));
+    },
+    onError: (e) => toast(e.message),
+  });
+}
+
+/** The next episode isn't here: whether somebody asked for it, and asking for it. The Requests part answers, under the name it uses itself. */
+export function useMore(id: string, season: number | undefined) {
+  const asked = useQuery({ queryKey: ['requests', 'title', id, false], queryFn: () => api<TitleAsk>('GET', `/requests/title/${at(id)}`), enabled: season !== undefined, retry: false });
+  const ask = useMutation({ mutationFn: () => api('POST', '/requests', { titleId: id, seasons: [season], episodes: null, qualityId: null }), onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: ['requests'] }), queries.invalidateQueries({ queryKey: ['titles'] })]) });
+  return { request: asked.data?.request, may: !!asked.data?.mayAsk, ask };
+}
+
+// ---------- For whoever runs movo ----------
+
+export function useBusy() {
+  const on = runs(useMe().data?.person);
+  return useQuery({ queryKey: ['play', 'busy'], queryFn: () => api<PlayBusy>('GET', '/play/busy'), enabled: on, refetchInterval: 10_000, retry: false });
+}
+export const usePlaySettings = () => useQuery({ queryKey: ['play', 'settings'], queryFn: () => api<PlaySettings>('GET', '/play/settings') });
+export const useAtOnce = () => useMutation({ mutationFn: (s: PlaySettings) => api('PUT', '/play/settings', s), onMutate: (s) => keep(['play', 'settings'], s), onSettled: again });
+
+export const watching = (b: PlayBusy) => (!b.watching ? 'Nobody is watching' : b.watching === 1 ? '1 person is watching' : `${b.watching} people are watching`);
+export const useBusySub = () => { const b = useBusy().data; return b ? watching(b) : ''; };
+
+// ---------- Places movo couldn't hear about ----------
+
+interface Late { titleId: string; season?: number; episode?: number; at: number; length: number; when: string }
+const box = (person: string) => `movo.late.${person}`;
+const held = (person: string): Late[] => { try { return JSON.parse(recall(box(person)) ?? '[]') as Late[]; } catch { return []; } };
+const same = (a: Late, b: Late) => a.titleId === b.titleId && a.season === b.season && a.episode === b.episode;
+
+/** movo doesn't answer: this device keeps the place, one for each film and episode. */
+export const later = (person: string, l: Omit<Late, 'when'>) => { const now = { ...l, when: new Date().toISOString() }; store(box(person), JSON.stringify([...held(person).filter((x) => !same(x, now)), now].slice(-50))); };
+export const heard = (person: string, l: Pick<Late, 'titleId' | 'season' | 'episode'>) => { const all = held(person), rest = all.filter((x) => !same(x, l as Late)); if (rest.length !== all.length) store(box(person), JSON.stringify(rest)); };
+/** movo only takes them when it knows nothing newer. */
+export async function sendLate(person: string) {
+  const all = held(person);
+  if (!all.length) return;
+  for (const { titleId, ...l } of all) {
+    // What movo refuses is of no use later either. Only silence keeps it here
+    const kept = await api('PUT', `/play/titles/${at(titleId)}/place`, l).then(() => false, (e: { status?: number }) => !e.status);
+    if (kept) return;
+    heard(person, { titleId, ...l });
+  }
+  await again();
+}

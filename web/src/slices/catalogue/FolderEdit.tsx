@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { FolderList, LibraryFolderView, PlacesView, TitleKind } from '../../api/types';
 import { Button, Field, gb, Group, many, Note, Row, Seg, Sheet, Tag, useAsk, useToast } from '../../kit';
-import { useFolders, useScan } from './api';
+import { useFolders, useQualities, useScan } from './api';
 import { FolderPicker, Line } from './FolderPicker';
 
 /* The same tags and words as the Tags and folders page of the Downloads part */
@@ -24,7 +24,7 @@ function AddFolder({ setup, onClose }: { setup?: boolean; onClose: () => void })
   const [folder, setFolder] = useState<FolderList | null>(null), [kind, setKind] = useState<TitleKind>('movie'), [tag, setTag] = useState(''), toast = useToast();
   // The Downloads part answers, under the name it uses itself
   const done = useQuery({ queryKey: ['clients', 'places'], queryFn: () => api<PlacesView>('GET', '/files/places'), retry: false }).data?.finished.path;
-  const add = useMutation({ mutationFn: () => api('POST', `/library/folders${setup ? '?read=false' : ''}`, { path: folder!.path, kind, tag: tag || null }), onSuccess: () => { onClose(); toast(`${holds(kind, tag)} go to ${folder!.path}`); } });
+  const add = useMutation({ mutationFn: () => api('POST', `/library/folders${setup ? '?read=false' : ''}`, { path: folder!.path, kind, tag: tag || null, qualityId: null }), onSuccess: () => { onClose(); toast(`${holds(kind, tag)} go to ${folder!.path}`); } });
   const chosen = (f: FolderList | null) => {
     setFolder(f);
     add.reset();
@@ -36,11 +36,11 @@ function AddFolder({ setup, onClose }: { setup?: boolean; onClose: () => void })
   const within = !!done && !!folder && (done === folder.path || done.startsWith(folder.path + (folder.path.includes('\\') ? '\\' : '/')));
   return (
     <Sheet title="Add a folder" onClose={onClose} main={{ label: 'Use this folder', disabled: !ready, busy: add.isPending, onClick: () => add.mutate() }}>
-      <FolderPicker onChange={chosen} says={(p) => (p === done ? 'Where finished downloads wait' : undefined)}>
+      <FolderPicker onChange={chosen} says={(p) => (p === done ? 'Where complete downloads wait' : undefined)}>
         {folder?.usedFor && <Note tone="run" title="movo already uses this folder">Pick another one.</Note>}
         {ready && (
           <>
-            {within && <Note tone="need" title="Your downloads are in here too">{`Finished downloads wait in ${done}, and movo would take them for ${all}. Better choose the folder that only has your ${all} in it.`}</Note>}
+            {within && <Note tone="need" title="Your downloads are in here too">{`Complete downloads wait in ${done}, and movo would take them for ${all}. Better choose the folder that only has your ${all} in it.`}</Note>}
             <Kind of={kind} onChange={setKind} />
             <Field label="Which ones" value={tag} onChange={setTag} options={[['', 'All of them'], ...Object.keys(RULES).map((k): [string, string] => [k, `Only ${holds(kind, k)}`])]} help="movo gives every download tags such as Kids or 4K, and files it by them." />
           </>
@@ -53,7 +53,7 @@ function AddFolder({ setup, onClose }: { setup?: boolean; onClose: () => void })
 
 function EditFolder({ of: f, setup, onClose }: { of: LibraryFolderView; setup?: boolean; onClose: () => void }) {
   const ask = useAsk(), toast = useToast(), away = f.state === 'gone' || f.state === 'noRead';
-  const change = useMutation({ mutationFn: (kind: TitleKind) => api('PUT', `/library/folders/${f.id}${setup ? '?read=false' : ''}`, { path: f.path, kind, tag: f.tag }) });
+  const change = useMutation({ mutationFn: (kind: TitleKind) => api('PUT', `/library/folders/${f.id}${setup ? '?read=false' : ''}`, { path: f.path, kind, tag: f.tag, qualityId: null }) });
   const drop = useMutation({ mutationFn: () => api('DELETE', `/library/folders/${f.id}`), onSuccess: () => { onClose(); toast('Folder removed. Its files are untouched'); } });
   const gone = useMutation({ mutationFn: () => api('POST', `/library/folders/${f.id}/gone`), onSuccess: onClose });
   const stop = async () => { if (await ask({ title: 'Stop using this folder?', text: 'movo forgets what is in it. No file is deleted.', ok: 'Stop using it', danger: true })) drop.mutate(); };
@@ -67,6 +67,7 @@ function EditFolder({ of: f, setup, onClose }: { of: LibraryFolderView; setup?: 
       {f.state === 'emptied' ? <Note tone="need" title={`${many(f.vanished, 'file')} vanished`} actions={<Button busy={gone.isPending} onClick={() => gone.mutate()}>They are really gone</Button>}>This often means that the disk isn't connected. movo keeps the titles until you say that they are gone.</Note>
         : away && f.says && <Note tone="fail" title={f.state === 'gone' ? "This folder isn't there" : 'movo may not look in here'} actions={<CheckAgain />}>{f.says}</Note>}
       <Kind of={change.isPending ? change.variables : f.kind} onChange={(kind) => change.mutate(kind)} />
+      {!setup && <Level of={f} />}
       <ol className="ca-steps">
         <Line ok={!away}>movo can read it</Line>
         <Line ok={!away && f.state !== 'noWrite'}>movo can add files</Line>
@@ -75,6 +76,18 @@ function EditFolder({ of: f, setup, onClose }: { of: LibraryFolderView; setup?: 
       {error && <Note tone="fail" title="That didn't work">{problem(error, 'path') ?? problem(error)}</Note>}
       <div className="acts ca-gap"><Button danger busy={drop.isPending} onClick={() => void stop()}>Stop using this folder</Button></div>
     </Sheet>
+  );
+}
+
+/** A folder can take another quality than the rest. Not one whose rule depends on the file, such as 4K: there the quality comes first and the folder after it. */
+function Level({ of: f }: { of: LibraryFolderView }) {
+  const q = useQualities().data, change = useMutation({ mutationFn: (qualityId: string) => api('PUT', `/library/folders/${f.id}?read=false`, { path: f.path, kind: f.kind, tag: f.tag, qualityId }) });
+  if (!f.mayHaveQuality) return <p className="soft ca-gap">What goes in here depends on the file, so this folder has no quality of its own.</p>;
+  if (!q) return null;
+  const k = f.kind === 'series' ? 'series' : 'movies', usual = q.all.find((x) => x.id === q[k]) ?? q.all[0]!, id = change.isPending ? change.variables : f.qualityId ?? '', now = q.all.find((x) => x.id === id);
+  return (
+    <Field label="Quality" value={now?.id ?? ''} onChange={(v) => change.mutate(v)} options={[['', `As for all ${k}: ${usual.name}`], ...q.all.map((x): [string, string] => [x.id, x.name])]} error={problem(change.error, 'qualityId') ?? problem(change.error)}
+      help={`${(now ?? usual).movieText}. ${now ? `Only for new ${k} that go in here.` : 'Choose another one to have it only in this folder.'}`} />
   );
 }
 
@@ -101,13 +114,13 @@ export default function OneFolder({ id, onClose }: { id: string | null; onClose:
 
 /** The library's folders on one card, with adding, changing and removing them. */
 export function FolderGroup({ setup }: { setup?: boolean }) {
-  const folders = useFolders(), scan = useScan().data, [add, setAdd] = useState(false), [open, setOpen] = useState<string | null>(null), f = folders.data?.find((x) => x.id === open);
+  const qualities = useQualities().data?.all, own = (x: LibraryFolderView) => qualities?.find((q) => q.id === x.qualityId), folders = useFolders(), scan = useScan().data, [add, setAdd] = useState(false), [open, setOpen] = useState<string | null>(null), f = folders.data?.find((x) => x.id === open);
   return (
     <>
       {folders.error && <Note tone="fail" title="The folders didn't load">{problem(folders.error)}</Note>}
       <Group foot="Your files stay where they are. movo reads the folders and adds new files to them.">
         {folders.data?.map((x) => (
-          <Row key={x.id} k={`f-${x.id}`} icon={x.kind === 'series' ? 'tv' : 'film'} title={x.path} sub={`${holds(x.kind, x.tag)}. ${[x.titles > 0 && many(x.titles, 'title'), x.free != null && `${gb(x.free)} free`].filter(Boolean).join(', ')}`} trail={state(x)} onClick={() => setOpen(x.id)} />
+          <Row key={x.id} k={`f-${x.id}`} icon={x.kind === 'series' ? 'tv' : 'film'} title={x.path} sub={`${holds(x.kind, x.tag)}. ${[x.titles > 0 && many(x.titles, 'title'), x.free != null && `${gb(x.free)} free`].filter(Boolean).join(', ')}`} trail={state(x) ?? (own(x) && <Tag>{own(x)!.name}</Tag>)} onClick={() => setOpen(x.id)} />
         ))}
         <Row icon="plus" title="Add a folder" sub={folders.data?.length ? undefined : 'Where your movies or series are, or should go'} onClick={() => setAdd(true)} />
       </Group>

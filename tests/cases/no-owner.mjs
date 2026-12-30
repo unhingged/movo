@@ -17,8 +17,7 @@ export default async (t) => {
   await t.see('Choose a new password'); await t.see('For Nóra\'s account. All other devices are signed out.');
   await t.look('new');
   await t.type('New password', 'an invented phrase'); await t.press('Save and sign in');
-  // The stage is signed in as Nóra too
-  await t.see(`The password is changed, and ${t.real ? 3 : 2} devices signed out`);
+  await t.see('The password is changed, and 2 devices signed out');
   await t.see('Overview');
   if (!t.real) return;
   t.is((await t.api('GET', '/me')).person.role, 'owner', 'who is signed in');

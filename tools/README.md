@@ -15,6 +15,7 @@ It needs Docker, the .NET SDK, Node and Playwright. If Playwright isn't in `web/
 | Compare how it looks | `node tools/look.mjs tools/stage/pages.json /tmp/look` |
 | Compare what it does | `node tools/cases.mjs` |
 | Compare how it moves | `node tools/moves.mjs` |
+| Measure whether pages stand in the middle | `node tools/middle.mjs` |
 | Press quickly on a slow line | `node tools/quick.mjs` |
 | Stop | `tools/stage/stage.sh down` |
 

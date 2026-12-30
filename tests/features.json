@@ -3,37 +3,34 @@
   "family": "discover",
   "row": 0,
   "text": "Search with posters, cast, ratings and trailers",
-  "state": "part",
-  "why": "Search is on every page, forgives typing mistakes, missing accents and other names of a title, and lets somebody ask or watch right there. Trailers are finished and tested on the server, and hidden on the page because the prototype has none. The owner is asked whether to show them.",
-  "waits": "owner",
-  "files": ["server/Movo.Catalogue/Pages.cs", "server/Movo.Catalogue/Finder.cs", "server/Movo.Catalogue/Near.cs", "web/src/slices/catalogue/Search.tsx", "web/src/slices/catalogue/finding.ts", "web/src/slices/catalogue/Title.tsx"],
-  "tests": ["ApiTests.Search_finds_titles_and_people", "ApiTests.The_page_of_a_title_tells_each_person_what_they_may_know", "FinderTests.Finds_what_was_meant", "NearTests.The_browser_says_the_same"],
-  "cases": ["me-ask", "se-typo", "se-get", "se-people", "se-narrow", "se-none", "se-keys", "se-library"],
-  "browser": ["me-ask", "se-get", "se-keys", "se-library", "se-narrow", "se-none", "se-people", "se-typo"]
+  "state": "works",
+  "why": "Search is on every page, forgives typing mistakes, missing accents and other names of a title, and lets somebody ask or watch right there. The page of a title shows the scores of IMDb, and with a free key from OMDb those of Rotten Tomatoes and Metacritic. Its trailer plays in YouTube's own player, only after a press, and up to three are tried. The tests use a made-up player and made-up scores: no real trailer was played.",
+  "files": ["server/Movo.Catalogue/Pages.cs", "server/Movo.Catalogue/Scores.cs", "server/Movo.Catalogue/Imdb.cs", "server/Movo.Catalogue/Omdb.cs", "server/Movo.Catalogue/Finder.cs", "server/Movo.Catalogue/Near.cs", "web/src/slices/catalogue/Search.tsx", "web/src/slices/catalogue/finding.ts", "web/src/slices/catalogue/Title.tsx", "web/src/slices/catalogue/Top.tsx", "web/src/slices/catalogue/Trailer.tsx", "web/src/slices/catalogue/Scores.tsx", "web/src/slices/catalogue/ScoreSettings.tsx"],
+  "tests": ["ApiTests.Search_finds_titles_and_people", "ApiTests.The_page_of_a_title_tells_each_person_what_they_may_know", "ImdbTests.The_first_page_somebody_opens_makes_movo_get_the_file_and_waits_for_nothing", "OmdbTests.The_page_comes_first_and_the_scores_follow", "FactsTests.Trailers_are_in_the_language_of_the_browser_first_and_never_more_than_three", "FinderTests.Finds_what_was_meant", "NearTests.The_browser_says_the_same"],
+  "cases": ["me-ask", "se-typo", "se-get", "se-people", "se-narrow", "se-none", "se-keys", "se-library", "ti-here", "ti-fresh", "ti-trailer", "ti-mute", "ti-scores", "setup-scores"],
+  "browser": ["me-ask", "se-get", "se-keys", "se-library", "se-narrow", "se-none", "se-people", "se-typo", "setup-scores", "ti-fresh", "ti-here", "ti-mute", "ti-scores", "ti-trailer"]
  },
  {
   "family": "discover",
   "row": 1,
   "text": "Rows for trending, popular and coming soon",
-  "state": "part",
-  "why": "The page shows the rows of the prototype: popular this week, new in the library and series. Popular movies and coming soon are ready on the server and hidden. The owner is asked whether to show them.",
-  "waits": "owner",
-  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Discover.tsx"],
+  "state": "works",
+  "why": "Popular this week leads the page. Below it come what is popular now, new in the library, coming soon with the day on every cover, popular movies and series. No title is in two rows, and a row with fewer than four titles of its own is left out.",
+  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Discover.tsx", "web/src/slices/catalogue/pieces.tsx"],
   "tests": ["ApiTests.Discover_has_its_rows_and_says_where_every_title_stands"],
-  "cases": ["me-ask"],
-  "browser": ["me-ask"]
+  "cases": ["me-ask", "me-soon"],
+  "browser": ["me-ask", "me-soon"]
  },
  {
   "family": "discover",
   "row": 2,
   "text": "Filter by genre, year, rating, language and streaming service",
-  "state": "part",
-  "why": "Genre, year and rating can be chosen on the page Search, and the genre on Discover. Language and streaming service are ready on the server and hidden on the page. The owner is asked whether to show them.",
-  "waits": "owner",
-  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Discover.tsx", "web/src/slices/catalogue/Search.tsx", "web/src/slices/catalogue/Filters.tsx"],
+  "state": "works",
+  "why": "The genre stands on Discover, and one button next to it opens the rest: movies or series, the years, the rating, the language it was made in and the streaming services of the country. What is chosen stays on the page as chips and in the address.",
+  "files": ["server/Movo.Catalogue/Pages.cs", "web/src/slices/catalogue/Discover.tsx", "web/src/slices/catalogue/Narrowed.tsx", "web/src/slices/catalogue/Filters.tsx", "web/src/slices/catalogue/Search.tsx"],
   "tests": ["ApiTests.Discover_narrows_down"],
-  "cases": ["se-browse"],
-  "browser": ["se-browse"]
+  "cases": ["se-browse", "me-filter"],
+  "browser": ["me-filter", "se-browse"]
  },
  {
   "family": "discover",
@@ -52,10 +49,10 @@
   "text": "A page per title that says first if you can watch it, then what you would get and how soon",
   "state": "works",
   "why": "The page says first whether it can be watched, then what the best release would give and how long it takes.",
-  "files": ["server/Movo.Catalogue/Pages.cs", "server/Movo.Requests/Pages.cs", "web/src/slices/catalogue/Title.tsx", "web/src/slices/catalogue/answer.ts"],
+  "files": ["server/Movo.Catalogue/Pages.cs", "server/Movo.Requests/Pages.cs", "web/src/slices/catalogue/Title.tsx", "web/src/slices/catalogue/answer.ts", "web/src/slices/catalogue/Top.tsx", "web/src/slices/catalogue/About.tsx"],
   "tests": ["ApiTests.The_page_of_a_title_tells_each_person_what_they_may_know", "ApiTests.Says_whether_it_can_be_played", "ChangeTests.Every_choice_says_what_it_would_get_without_another_search"],
-  "cases": ["ti-movie", "ti-new", "ti-series"],
-  "browser": ["ti-movie", "ti-new", "ti-series"]
+  "cases": ["ti-movie", "ti-new", "ti-series", "ti-here", "ti-from", "ti-plain", "ti-fresh"],
+  "browser": ["ti-fresh", "ti-from", "ti-here", "ti-movie", "ti-new", "ti-plain", "ti-series"]
  },
  {
   "family": "discover",
@@ -86,9 +83,9 @@
   "state": "works",
   "why": "Whoever runs movo approves or declines with a reason, and whoever asked reads the reason.",
   "files": ["server/Movo.Requests/Desk.cs", "web/src/slices/requests/Request.tsx", "web/src/slices/requests/Decline.tsx"],
-  "tests": ["ChangeTests.Declined_with_a_reason_and_approved_after_all"],
-  "cases": ["admin-approve", "admin-decline", "me-declined"],
-  "browser": ["admin-approve", "admin-decline", "me-declined"]
+  "tests": ["ChangeTests.Declined_with_a_reason_and_approved_after_all", "GrowTests.Several_additions_make_one_message_that_says_all_of_it", "InsteadTests.In_movo_and_on_a_phone_there_is_one_message"],
+  "cases": ["admin-approve", "admin-decline", "me-declined", "rq-grows"],
+  "browser": ["admin-approve", "admin-decline", "me-declined", "rq-grows"]
  },
  {
   "family": "requests",
@@ -130,9 +127,9 @@
   "state": "works",
   "why": "Five steps from asked to ready, live, with progress and the minutes that are left.",
   "files": ["server/Movo.Requests/Pages.cs", "web/src/slices/requests/Request.tsx", "web/src/slices/requests/Mine.tsx"],
-  "tests": ["FlowTests.A_film_somebody_asks_for_is_in_the_library_and_they_hear_about_it", "AskTests.Several_downloads_are_one_request_with_one_honest_progress"],
-  "cases": ["me-arrive", "rq-moving", "rq-done"],
-  "browser": ["me-arrive", "rq-done", "rq-moving"]
+  "tests": ["FlowTests.A_film_somebody_asks_for_is_in_the_library_and_they_hear_about_it", "AskTests.Several_downloads_are_one_request_with_one_honest_progress", "ReplaceTests.Only_the_one_file_goes_and_what_lies_beside_it_stays", "ReplaceTests.One_that_changed_since_the_page_was_open_stays"],
+  "cases": ["me-arrive", "rq-moving", "rq-done", "rq-old", "rq-both"],
+  "browser": ["me-arrive", "rq-both", "rq-done", "rq-moving", "rq-old"]
  },
  {
   "family": "requests",
@@ -216,23 +213,23 @@
   "row": 0,
   "text": "A target quality and language per folder or per title",
   "state": "part",
-  "why": "Per title both can be chosen on the request page. Per folder neither can, and the prototype shows no place for it. The owner is asked.",
+  "why": "Per title both can be chosen on the request page, and a folder can take another quality than the rest. This title counts before its folder, and the folder before the household. A language for one folder isn't built. The owner is asked whether it is needed.",
   "waits": "owner",
-  "files": ["server/Movo.Requests/Desk.cs", "web/src/slices/requests/Choices.tsx"],
-  "tests": ["ChangeTests.Seasons_quality_and_sound_shape_the_download"],
-  "cases": ["admin-quality", "rq-series"],
-  "browser": ["admin-quality", "rq-series"]
+  "files": ["server/Movo.Requests/Looker.cs", "server/Movo.Requests/Desk.cs", "server/Movo.Downloads/Where.cs", "server/Movo.Catalogue/LibraryApi.cs", "web/src/slices/requests/Choices.tsx", "web/src/slices/catalogue/FolderEdit.tsx"],
+  "tests": ["ChangeTests.Seasons_quality_and_sound_shape_the_download", "QualityOrderTests.This_title_then_its_folder_then_the_household", "QualityOrderTests.A_folder_whose_quality_changes_while_a_request_is_searching", "FolderQualityTests.This_title_its_folder_and_the_household", "FolderQualityTests.A_whole_older_database_grows_and_keeps_its_folders", "BeforeTests.Goes_by_what_is_sure"],
+  "cases": ["admin-quality", "rq-series", "co-quality"],
+  "browser": ["admin-quality", "co-quality", "rq-series"]
  },
  {
   "family": "quality",
   "row": 1,
   "text": "Ready-made choices: Small files, Good on a TV, Best there is",
   "state": "works",
-  "why": "The three choices and one's own, each with an example of what movo would take.",
-  "files": ["server/Movo.Indexers/Quality.cs", "web/src/slices/indexers/Quality.tsx"],
-  "tests": ["QualityTests.Each_ready_choice_puts_its_own_kind_on_top", "QualityTests.What_was_chosen_reaches_the_request_page_and_stays_after_a_restart"],
-  "cases": ["first-setup"],
-  "browser": ["first-setup"]
+  "why": "The three choices, each with an example of what movo would take, and one's own: how sharp, HDR first, how much room, more languages, and whether a film may come in the language it was made in.",
+  "files": ["server/Movo.Indexers/Quality.cs", "web/src/slices/indexers/Quality.tsx", "web/src/slices/indexers/OwnQuality.tsx"],
+  "tests": ["QualityTests.Each_ready_choice_puts_its_own_kind_on_top", "QualityTests.What_was_chosen_reaches_the_request_page_and_stays_after_a_restart", "QualityTests.An_own_quality_can_be_changed_and_removed_but_not_while_it_is_chosen", "FolderQualityTests.One_of_your_own_that_a_folder_uses_stays"],
+  "cases": ["first-setup", "admin-own"],
+  "browser": ["admin-own", "first-setup"]
  },
  {
   "family": "quality",
@@ -517,11 +514,11 @@
   "row": 7,
   "text": "A temporary folder for unfinished downloads",
   "state": "works",
-  "why": "It is tested with a small file before it is used, and movo waits or goes around it when it is full.",
+  "why": "The page says what happens to a film. The folder is tested with a small file before it is used, and movo waits or goes around it when it is full.",
   "files": ["server/Movo.Downloads/Finder.cs", "web/src/slices/downloads/Places.tsx"],
   "tests": ["OutsideTests.The_temporary_folder_is_tested_before_it_is_used", "WayTests.A_full_temporary_folder_waits_or_is_skipped"],
-  "cases": ["fi-temp", "fi-full", "fi-inside", "fi-gone"],
-  "browser": ["fi-full", "fi-gone", "fi-inside", "fi-temp"]
+  "cases": ["fi-temp", "fi-none", "fi-full", "fi-inside", "fi-gone"],
+  "browser": ["fi-full", "fi-gone", "fi-inside", "fi-none", "fi-temp"]
  },
  {
   "family": "import",
@@ -583,11 +580,11 @@
   "row": 1,
   "text": "Open in Jellyfin, from the web and the phone",
   "state": "works",
-  "why": "A title that is here has a button that opens it in Jellyfin. The phone app can use GET /api/titles/{id}/play, which gives the same link.",
+  "why": "A title that is here has it behind the three dots, for homes that have Jellyfin too. The phone app can use GET /api/titles/{id}/play, which gives the same link.",
   "files": ["server/Movo.Downloads/Jellyfin.cs", "server/Movo.Catalogue/CatalogueApi.cs", "web/src/slices/catalogue/Watch.tsx"],
-  "tests": ["OutsideTests.Links_to_the_right_title_of_two_with_the_same_name", "ApiTests.Gives_the_players_link_to_everybody_who_is_signed_in"],
-  "cases": ["me-viewer", "ti-movie"],
-  "browser": ["me-viewer", "ti-movie"]
+  "tests": ["OutsideTests.Links_to_the_right_title_of_two_with_the_same_name", "ApiTests.Gives_the_players_link_to_everybody_who_is_signed_in", "OutsideTests.Says_where_one_person_is_in_a_series_and_nobody_else", "RealJellyfinTests.Everybody_has_their_own_place_in_a_series"],
+  "cases": ["me-viewer", "ti-movie", "ti-new"],
+  "browser": ["me-viewer", "ti-movie", "ti-new"]
  },
  {
   "family": "playing",
@@ -598,6 +595,17 @@
   "files": ["server/Movo.Downloads/Jellyfin.cs"],
   "tests": ["FlowTests.A_film_somebody_asks_for_is_in_the_library_and_they_hear_about_it", "OutsideTests.Jellyfin_hears_about_a_new_file_by_its_own_name_for_it", "OutsideTests.Jellyfin_hears_later_when_it_was_away"],
   "cases": [],
+  "browser": []
+ },
+ {
+  "family": "playing",
+  "row": 6,
+  "text": "Play films and series in the browser, with sound, subtitles and your place in them",
+  "state": "works",
+  "why": "One press plays, and goes on where somebody stopped. Sound, subtitles, size and speed change while it plays, and the next episode comes by itself. What a browser can't play is converted.",
+  "files": ["server/Movo.Play/PlayModule.cs", "server/Movo.Play/Engine/Engine.cs", "web/src/slices/play/Player.tsx", "web/src/slices/play/Parts.tsx", "web/src/slices/play/Bar.tsx"],
+  "tests": ["PlacesTests.A_film_goes_on_ten_seconds_before_the_place", "SeriesTests.A_series_goes_on_with_its_next_episode_by_itself", "ChoiceTests.What_somebody_chose_last_counts_for_a_title_they_have_not_chosen_for"],
+  "cases": ["pl-carry", "pl-film", "pl-sound", "pl-next", "pl-waits", "pl-seen", "pl-tv", "pl-busy", "pl-gone", "pl-full"],
   "browser": []
  },
  {
@@ -619,8 +627,8 @@
   "why": "A link with a role, a limit and an end, also as a code to scan and by email.",
   "files": ["server/Movo.People/Invites.cs", "web/src/slices/people/Invite.tsx", "web/src/slices/people/Join.tsx"],
   "tests": ["InviteTests.An_invite_carries_its_role_limit_and_approval_into_the_account", "InviteTests.Once_is_once_even_for_ten_people_at_the_same_moment", "InviteTests.By_email_when_movo_can_write"],
-  "cases": ["me-join", "me-old"],
-  "browser": ["me-join", "me-old"]
+  "cases": ["me-join", "me-inapp", "me-old"],
+  "browser": ["me-join", "me-inapp", "me-old"]
  },
  {
   "family": "people",
@@ -817,8 +825,8 @@
   "why": "A locked copy every night, the last seven are kept, and one can be put back here or on a new server.",
   "files": ["server/Movo.Notify/Backups.cs", "server/Movo.Notify/BackupPages.cs", "web/src/slices/notify/Backup.tsx"],
   "tests": ["BackupTests.Restoring_brings_everything_back_and_nobody_has_to_sign_in_again", "BackupTests.Moving_to_a_new_server_with_only_the_file", "BackupTests.Every_night_one_and_the_last_seven_stay", "StrangerTests.A_backup_can_only_be_put_back_with_the_code_and_a_refused_file_leaves_nothing"],
-  "cases": ["setup-restore", "server-update"],
-  "browser": ["server-update", "setup-restore"]
+  "cases": ["setup-restore", "server-update", "server-docker", "server-nokey"],
+  "browser": ["server-docker", "server-nokey", "server-update", "setup-restore"]
  },
  {
   "family": "setup",
@@ -836,10 +844,43 @@
   "row": 7,
   "text": "Numbered steps for every outside service, with a place to paste each value",
   "state": "works",
-  "why": "TMDB, qBittorrent, SABnzbd, Jellyfin, Resend, ntfy and each way into a site have steps with the real link and a field for each value.",
-  "files": ["web/src/slices/catalogue/KeyGuide.tsx", "web/src/slices/downloads/AppSheet.tsx", "web/src/slices/downloads/PlayerSheet.tsx", "web/src/slices/notify/EmailSheet.tsx", "web/src/slices/notify/Alerts.tsx", "web/src/slices/indexers/SignIn.tsx"],
-  "tests": ["ApiTests.Keeps_a_key_only_when_TMDB_takes_it", "EmailTests.Setting_it_up_step_by_step", "NtfyTests.An_own_server_needs_a_key_that_works"],
-  "cases": ["first-setup", "no-ntfy", "no-resend", "co-add"],
-  "browser": ["co-add", "first-setup", "no-ntfy", "no-resend"]
+  "why": "TMDB, OMDb, qBittorrent, SABnzbd, Jellyfin, Resend, ntfy and each way into a site have steps with the real link and a field for each value.",
+  "files": ["web/src/slices/catalogue/KeyGuide.tsx", "web/src/slices/downloads/AppSheet.tsx", "web/src/slices/downloads/PlayerSheet.tsx", "web/src/slices/notify/EmailSheet.tsx", "web/src/slices/notify/Alerts.tsx", "web/src/slices/indexers/SignIn.tsx", "web/src/slices/catalogue/OmdbGuide.tsx"],
+  "tests": ["ApiTests.Keeps_a_key_only_when_TMDB_takes_it", "EmailTests.Setting_it_up_step_by_step", "NtfyTests.An_own_server_needs_a_key_that_works", "OmdbTests.The_key_is_tried_locked_and_never_written_down"],
+  "cases": ["first-setup", "no-ntfy", "no-resend", "co-add", "setup-tmdb", "setup-scores", "ti-scores"],
+  "browser": ["co-add", "first-setup", "no-ntfy", "no-resend", "setup-scores", "setup-tmdb", "ti-scores"]
+ },
+ {
+  "family": "subtitles",
+  "row": 0,
+  "text": "Show which subtitles are missing",
+  "state": "works",
+  "why": "One line on the page of a film says which languages are there, and one page behind it says why one is missing. Seasons and episodes only say something when they lack one, and the library has a filter for it.",
+  "files": ["server/Movo.Subtitles/Views.cs", "server/Movo.Subtitles/Survey.cs", "web/src/slices/subtitles/TitleParts.tsx", "web/src/slices/subtitles/All.tsx", "web/src/slices/subtitles/One.tsx", "web/src/slices/subtitles/Eps.tsx", "web/src/slices/subtitles/Missing.tsx"],
+  "tests": ["ActionTests.While_it_looks_the_page_says_how_far_it_is", "ActionTests.A_member_sees_no_path_no_file_and_not_who_reads_what", "FindTests.What_the_film_speaks_or_has_is_never_looked_for", "FindTests.Until_somebody_signs_in_nothing_is_asked_and_nothing_warns"],
+  "cases": ["sb-film", "sb-none", "sb-series", "sb-library", "sb-late", "sb-ask"],
+  "browser": ["sb-ask", "sb-film", "sb-late", "sb-library", "sb-none", "sb-series"]
+ },
+ {
+  "family": "subtitles",
+  "row": 1,
+  "text": "Find and download them by itself",
+  "state": "works",
+  "why": "With a free account and a free key from OpenSubtitles, movo gets the languages of the home and of whoever asked before it says that a film is here. It takes the ones made for that copy first and never more than the service allows in a day. Everything can also be chosen by hand, put in from a file and taken back.",
+  "files": ["server/Movo.Subtitles/Finder.cs", "server/Movo.Subtitles/Judge.cs", "server/Movo.Subtitles/OpenSubtitles.cs", "server/Movo.Subtitles/Desk.cs", "server/Movo.Subtitles/Shelving.cs", "server/Movo.Subtitles/News.cs", "web/src/slices/subtitles/Settings.tsx", "web/src/slices/subtitles/SignIn.tsx", "web/src/slices/subtitles/Languages.tsx", "web/src/slices/subtitles/Step.tsx", "web/src/slices/subtitles/Mine.tsx", "web/src/slices/subtitles/Pick.tsx", "web/src/slices/subtitles/File.tsx", "web/src/slices/subtitles/History.tsx", "web/src/slices/subtitles/needs.tsx"],
+  "tests": ["FindTests.Ones_made_for_this_copy_are_taken_first_and_lie_beside_the_film", "FindTests.Films_from_before_wait_until_the_owner_switches_them_on", "ServiceTests.It_stops_at_the_limit_goes_on_when_the_service_says_and_counts_nothing_twice", "ServiceTests.The_password_and_the_key_are_only_on_the_disk_locked_and_in_no_answer_and_no_log", "ServiceTests.A_wrong_key_is_named_and_the_password_never_goes_out", "ServiceTests.A_key_from_the_start_wins_and_then_nobody_is_asked_for_one", "NewsTests.The_message_waits_until_movo_knows_and_then_says_it", "ActionTests.Removed_ones_stay_away_until_somebody_asks_and_can_be_brought_back", "FileTests.Somebody_elses_file_is_never_written_over", "FileTests.A_locked_folder_is_one_thing_to_do_and_costs_nothing_again"],
+  "cases": ["sb-first", "sb-setup", "sb-overview", "sb-langs", "sb-arrive", "sb-pick", "sb-file", "sb-history", "sb-limit", "sb-signin", "sb-key", "sb-readonly", "sb-down"],
+  "browser": ["sb-arrive", "sb-down", "sb-file", "sb-first", "sb-history", "sb-key", "sb-langs", "sb-limit", "sb-overview", "sb-pick", "sb-readonly", "sb-setup", "sb-signin"]
+ },
+ {
+  "family": "subtitles",
+  "row": 2,
+  "text": "Fix subtitles that are out of step",
+  "state": "works",
+  "why": "movo compares the lines with other subtitles of the same film, shows both and moves them when more lines fit. With nothing to compare, somebody moves them by hand. It puts wrong letters right, too. It does not listen to the voices yet.",
+  "files": ["server/Movo.Subtitles/Timing.cs", "server/Movo.Subtitles/Text.cs", "web/src/slices/subtitles/Time.tsx", "web/src/slices/subtitles/Wrong.tsx"],
+  "tests": ["TimingTests.It_finds_how_far_and_how_fast", "ActionTests.The_words_are_moved_only_when_more_lines_fit_and_it_can_be_taken_back", "ActionTests.Without_anything_to_compare_with_they_can_be_moved_by_hand", "ActionTests.Strange_letters_are_put_right_in_a_file_that_came_with_the_film"],
+  "cases": ["sb-time", "sb-film"],
+  "browser": ["sb-film", "sb-time"]
  }
 ] }

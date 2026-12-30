@@ -21,4 +21,8 @@ TestResults/
 /docs/building.md
 /prototype/*.html
 !/prototype/try.html
+/prototype/site/
+/prototype/player/
+/prototype/mark/
+/prototype/tv/
 /prototype/assets/open.js

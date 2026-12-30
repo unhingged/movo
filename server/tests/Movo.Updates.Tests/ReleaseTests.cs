@@ -148,7 +148,9 @@ public sealed class ReleaseTests : IDisposable
             await app.Services.GetRequiredService<Updates>().Once(scope.ServiceProvider, default);
         }
 
-        Assert.Equal("This movo was built by hand, so it doesn't look for new versions.", (await Of(app).Look()).Trouble);
+        Assert.Equal((false, "This movo can't check for new versions. The list of versions is on GitHub."), ((await Of(app).Look()).CanCheck, (await Of(app).Look()).Trouble));
+        // Nothing of it is written down, so the first movo with a key isn't told that it can't
+        Assert.Equal((false, null, null), ((await Of(app).State()).CanCheck, (await Of(app).State()).Trouble, (await Of(app).State()).LookedAt));
         Assert.Empty(shelf.Net.Asked);
     }
 
@@ -264,16 +266,56 @@ public sealed class ReleaseTests : IDisposable
         Assert.True(File.Exists(shelf.Home.Run));
     }
 
+    /// <summary>What the two scripts write is what movo believes, with a throw-away key. It is asked once a day, and by itself.</summary>
     [Fact]
-    public async Task In_Docker_there_is_a_command_and_no_button()
+    public async Task A_release_for_Docker_made_with_the_scripts()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        static string Here([System.Runtime.CompilerServices.CallerFilePath] string file = "") => file;
+        var scripts = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "../../../install/release"));
+        var box = Directory.CreateTempSubdirectory("movo-scripts-").FullName;
+        try
+        {
+            string In(string name) => Path.Combine(box, name);
+            void Run(string script, params string[] args)
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("sh", [Path.Combine(scripts, script), .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
+                (start.Environment["MOVO_KEY"], start.Environment["MOVO_PUB"]) = (In("movo.key"), In("movo.pub"));
+                using var p = System.Diagnostics.Process.Start(start)!;
+                var said = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                Assert.True(p.ExitCode == 0, said);
+            }
+
+            Run("new-key.sh", In("movo.key"));
+            File.WriteAllText(In("news.txt"), "Says when there is a new version\nStarts \"faster\"\n");
+            Run("make.sh", "99.0.0", In("out"), In("news.txt"), "docker");
+            shelf.Put("99.0.0");
+            foreach (var name in new[] { "release.json", "release.json.sig" }) shelf.Files[$"/{name}"] = () => File.ReadAllBytes(Path.Combine(In("out"), name));
+
+            await using var app = await TestApp.Start([new UpdatesModule()], s => s.AddHttpClient(Releases.Client).ConfigurePrimaryHttpMessageHandler(() => shelf.Net), "--Outside:Releases", "https://releases.example/latest", "--Updates:Key", In("movo.pub"));
+            await using var scope = app.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<Settings>().Save(new ServerInfo { SetupDone = true });
+            for (var i = 0; i < 3; i++) await app.Services.GetRequiredService<Updates>().Once(scope.ServiceProvider, default);
+            Assert.Single(shelf.Net.Asked, a => a.At.AbsolutePath == "/latest");
+            var state = await Of(app).State();
+            Assert.Equal(("99.0.0", true, false, null), (state.Newer!.Version, state.CanCheck, state.ByButton, state.Trouble));
+            Assert.Equal(["Says when there is a new version", "Starts \"faster\""], state.Newer.News);
+        }
+        finally { Directory.Delete(box, true); }
+    }
+
+    [Fact]
+    public async Task In_Docker_there_are_two_commands_and_no_button()
     {
         Environment.SetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER", "true");
         try
         {
-            shelf.Put("99.0.0");
+            // As install/release/make.sh writes it for Docker: no files at all
+            shelf.Put("99.0.0", change: r => r with { Files = new Dictionary<string, ReleaseFile>(), News = [.. Enumerable.Range(1, 8).Select(n => $"Line {n}")] });
             await using var app = await TestApp.Start([new UpdatesModule()], s => s.AddHttpClient(Releases.Client).ConfigurePrimaryHttpMessageHandler(() => shelf.Net), shelf.Settings[..4]);
             var state = await Of(app).Look();
-            Assert.Equal((false, "docker compose pull && docker compose up -d", "99.0.0"), (state.ByButton, state.Command, state.Newer!.Version));
+            Assert.Equal((false, "docker compose pull\ndocker compose up -d", "99.0.0", 6, null), (state.ByButton, state.Command, state.Newer!.Version, state.Newer.News.Count, state.Trouble));
             Assert.Equal("update", (await Assert.ThrowsAsync<Problem>(() => Of(app).Start())).Code);
         }
         finally { Environment.SetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER", null); }

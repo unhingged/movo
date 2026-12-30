@@ -7,6 +7,6 @@ export default async (t) => {
   await t.look('again');
   if (t.real) t.is((await stranger(t, 'POST', '/setup/owner', { name: 'Second', password: 'another good one', email: null, serverName: 'Home', code: null })).refused, 'taken', 'a second owner');
   await t.press('Sign in');
-  await t.see('This is Nóra\'s server.');
+  await t.see('Use the name and password you have in movo.');
   await t.look('signin');
 };

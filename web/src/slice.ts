@@ -8,6 +8,8 @@ export interface SliceRoute {
   element: () => Promise<{ default: ComponentType }>;
   /** Without the sidebar, and open to somebody who isn't signed in. */
   bare?: boolean;
+  /** Without the sidebar as well, and only for somebody who is signed in. */
+  alone?: boolean;
   /** Who may see it. Everybody who is signed in, when left out. */
   roles?: Role[];
   /** The path of the sidebar entry this page belongs to. The page then has a back button. */

@@ -25,13 +25,22 @@ public sealed record CheckNeeded(string DownloadId, string RequestId, string Che
 /// <summary>Downloads. The files are in the library.</summary>
 public sealed record DownloadLanded(string DownloadId, string RequestId, string TitleId, IReadOnlyList<HeldFile> Files);
 
+/// <summary>Downloads. Somebody wanted this film from before movo replaced, and that is settled now. Stays is null when it is gone. Otherwise both are here, and it says why.</summary>
+public sealed record OldFilmSettled(string DownloadId, string RequestId, OldFilm Film, string? Stays);
+
 public enum ReachableKind { DownloadApp, Indexer, Folder }
 
 /// <summary>Downloads, Indexers and Catalogue. Something that others wait for is there now: a download app or an indexer was connected, a library folder was added, or one answers again after it didn't. What waits for it goes on at once.</summary>
 public sealed record Reachable(ReachableKind Kind);
 
+/// <summary>Indexers and Catalogue. What movo takes is another now: the quality for movies or series, one of the household's own, a language, or the quality of a folder.</summary>
+public sealed record TasteChanged;
+
 /// <summary>Catalogue. The library has something new, or something is gone.</summary>
 public sealed record LibraryChanged(IReadOnlyList<string> TitleIds);
+
+/// <summary>Subtitles. movo has looked for some for this title, or somebody put some there. Whether there are any now is for whoever hears it to see.</summary>
+public sealed record SubtitlesLooked(string TitleId);
 
 /// <summary>Requests.</summary>
 public sealed record RequestMoved(string RequestId, string TitleId, RequestState From, RequestState To);

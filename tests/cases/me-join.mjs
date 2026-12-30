@@ -7,6 +7,7 @@ export default async (t) => {
   await t.see('Nóra invites you to movo');
   await t.see('Find a movie or a series, ask for it, and hear when it\'s ready to watch.');
   await t.look('join');
+  await t.gone('Open in the app');
   await t.press('Use a Jellyfin account instead');
   await t.see('Jellyfin checks it. movo doesn\'t keep it.');
   await t.look('jellyfin');

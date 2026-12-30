@@ -13,6 +13,8 @@ public sealed class DoorWall(Tmdb tmdb, Art art, IDbContextFactory<Db> dbs, Time
     const int Places = 12;
     /// <summary>The wall is kept among the answers. No question to TMDB looks like this.</summary>
     const string Key = "door";
+    /// <summary>What hung there before. A page that got its list a moment ago still loads these.</summary>
+    const string Before = "door-before";
 
     sealed record Hung(string Id, string Name, string File);
 
@@ -34,15 +36,17 @@ public sealed class DoorWall(Tmdb tmdb, Art art, IDbContextFactory<Db> dbs, Time
         catch (Problem) { return; }
         if (next.Count == 0) return;
         if (row is null) db.Add(row = new() { Key = Key, Json = "" });
+        else if (await db.Set<Answer>().FirstOrDefaultAsync(a => a.Key == Before, cancel) is { } old) (old.Json, old.At) = (row.Json, row.At);
+        else db.Add(new Answer { Key = Before, Json = row.Json, At = row.At });
         (row.Json, row.At) = (JsonSerializer.Serialize(next, Json.Options), clock.GetUtcNow());
         await db.SaveChangesAsync(cancel);
     }
 
-    async Task<IReadOnlyList<Hung>> Now(CancellationToken cancel)
+    async Task<IReadOnlyList<Hung>> Wall(string key, CancellationToken cancel)
     {
         if (await tmdb.Key(cancel) is null) return [];
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        return await db.Set<Answer>().Where(a => a.Key == Key).Select(a => a.Json).FirstOrDefaultAsync(cancel) is { } json ? Read(json) : [];
+        return await db.Set<Answer>().Where(a => a.Key == key).Select(a => a.Json).FirstOrDefaultAsync(cancel) is { } json ? Read(json) : [];
     }
 
     static List<Hung> Read(string json) => JsonSerializer.Deserialize<List<Hung>>(json, Json.Options)!;
@@ -50,10 +54,11 @@ public sealed class DoorWall(Tmdb tmdb, Art art, IDbContextFactory<Db> dbs, Time
     bool Hangs(IReadOnlyList<Hung> list) => list.All(h => art.Kept(h.File) is not null);
 
     /// <summary>Nothing until every picture is here: a page asks again while it gets nothing.</summary>
-    public async Task<IReadOnlyList<PosterView>> Look(CancellationToken cancel) => await Now(cancel) is var list && Hangs(list) ? [.. list.Select(h => new PosterView(h.Id, h.Name, true))] : [];
+    public async Task<IReadOnlyList<PosterView>> Look(CancellationToken cancel) => await Wall(Key, cancel) is var list && Hangs(list) ? [.. list.Select(h => new PosterView(h.Id, h.Name, true))] : [];
 
-    /// <summary>The picture of a title that hangs there. Null for every other title, known or not, so a stranger can't find out what movo has.</summary>
-    public async Task<Picture?> Of(string titleId, CancellationToken cancel) => (await Now(cancel)).FirstOrDefault(h => h.Id == titleId) is { } h ? art.Kept(h.File) : null;
+    /// <summary>The picture of a title that hangs there, or did until the last change. Null for every other title, known or not, so a stranger can't find out what movo has.</summary>
+    public async Task<Picture?> Of(string titleId, CancellationToken cancel) =>
+        ((await Wall(Key, cancel)).FirstOrDefault(h => h.Id == titleId) ?? (await Wall(Before, cancel)).FirstOrDefault(h => h.Id == titleId)) is { } h ? art.Kept(h.File) : null;
 }
 
 public sealed class DoorLoop : Loop

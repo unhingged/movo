@@ -17,12 +17,14 @@ public sealed class RequestsModule : IModule
         Hears<DownloadStuck>(services);
         Hears<DownloadFreed>(services);
         Hears<Reachable>(services);
+        Hears<TasteChanged>(services);
         Hears<DownloadFailed>(services);
         Hears<CheckNeeded>(services);
         Hears<DownloadLanded>(services);
         Hears<LibraryChanged>(services);
         Hears<PersonLeft>(services);
         Hears<DataRestored>(services);
+        Hears<OldFilmSettled>(services);
     }
 
     static void Hears<T>(IServiceCollection services) => services.AddScoped(s => (IHandle<T>)(object)s.GetRequiredService<Ears>());
@@ -56,11 +58,12 @@ public sealed class RequestsModule : IModule
             f.Property(x => x.Offer).AsJson();
             f.Property(x => x.Brings).AsJson();
             f.Property(x => x.Stuck).AsJson();
+            f.Property(x => x.Old).AsJson();
             f.Ignore(x => x.Name).Ignore(x => x.Key);
         });
         model.Entity<Step>(s => { s.ToTable("RequestSteps"); s.HasIndex(x => x.RequestId); });
         model.Entity<Question>().ToTable("RequestQuestions");
-        model.Entity<Telling>(t => { t.ToTable("RequestTellings"); t.HasIndex(x => x.After); t.Property(x => x.Note).AsJson(); });
+        model.Entity<Telling>(t => { t.ToTable("RequestTellings"); t.HasIndex(x => x.After); t.Property(x => x.Note).AsJson(); t.Property(x => x.Grown).AsJson(); });
         model.Entity<Look>(l => { l.ToTable("RequestLooks"); l.HasKey(x => x.TitleId); l.Property(x => x.Scopes).AsJson(); l.Property(x => x.Offers).AsJson(); });
         model.Entity<Refusal>(r => { r.ToTable("RequestRefusals"); r.HasKey(x => new { x.TitleId, x.Key }); });
         model.Entity<Follow>(f => { f.ToTable("RequestFollows"); f.HasKey(x => x.TitleId); f.Property(x => x.Tell).AsJson(); });
@@ -106,7 +109,8 @@ public sealed class RequestsModule : IModule
         run.MapPost("/again", (Caller who, string id, Desk d, CancellationToken c) => d.TryAgain(who, id, c));
         run.MapPost("/test", (Caller who, string id, Desk d, CancellationToken c) => d.TestApp(who, id, c));
         run.MapPost("/look", (string id, Pages p, CancellationToken c) => p.LookAgain(id, c));
-        run.MapPost("/take", (Caller who, string id, TakeRelease t, Desk d, CancellationToken c) => d.Take(who, id, t.OfferId, t.Anyway, c));
+        run.MapPost("/take", (Caller who, string id, TakeRelease t, Desk d, CancellationToken c) => d.Take(who, id, t.OfferId, t.Anyway, c, t.Old));
+        run.MapPost("/old", (Caller who, string id, OldChoice o, Desk d, CancellationToken c) => d.Old(who, id, o.Delete, c));
         run.MapPost("/link", (Caller who, string id, TakeLink l, Desk d, CancellationToken c) => d.Link(who, id, l.Link, l.Anyway, c));
         run.MapGet("/files", (Caller who, string id, Desk d, CancellationToken c) => d.Files(who, id, c));
         run.MapPost("/file", (Caller who, string id, TakeFile f, Desk d, CancellationToken c) => d.File(who, id, f.Path, c));

@@ -153,7 +153,7 @@ public static class ServerPages
     }
 
     public static UpdateView Of(UpdateState now) =>
-        new(now.Newer?.Version, now.Newer?.News ?? [], now.ByButton, now.Command, now.Step is { } step ? Enum.Parse<UpdateStage>(step.ToString()) : null, now.Failed, now.Why, now.LookedAt, now.Trouble);
+        new(now.Newer?.Version, now.Newer?.News ?? [], now.ByButton, now.Command, now.Step is { } step ? Enum.Parse<UpdateStage>(step.ToString()) : null, now.Failed, now.Why, now.LookedAt, now.Trouble, now.CanCheck);
 
     static bool InContainer => Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true";
 

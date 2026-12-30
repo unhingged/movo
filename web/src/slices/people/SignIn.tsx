@@ -5,7 +5,7 @@ import { api, problem } from '../../api/client';
 import { useMe } from '../../api/me';
 import type { PersonView } from '../../api/types';
 import { Button, Field, Load, Note } from '../../kit';
-import { boss, cameIn, useDoor, useSetup } from './api';
+import { cameIn, useDoor, useSetup } from './api';
 import { AskSheet } from './AskSheet';
 import { backTo, Front } from './Front';
 import { Secret } from './password';
@@ -23,7 +23,7 @@ export default function SignIn() {
       <Load of={door}>{(d) => (
         <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (ready && !go.isPending) go.mutate(); }}>
           <h1>Sign in</h1>
-          <p>{jellyfin ? 'Use the name and password you have in Jellyfin.' : `This is ${boss(d)}'s server.`}</p>
+          <p>Use the name and password you have in {jellyfin ? 'Jellyfin' : 'movo'}.</p>
           {problem(go.error) && <Note tone="fail" title={problem(go.error)} />}
           <Field label={d.email && !jellyfin ? 'Name or email' : 'Name'} value={name} onChange={setName} auto="username" />
           <Secret label="Password" value={password} onChange={setPassword} error={problem(go.error, 'password')} />

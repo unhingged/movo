@@ -29,8 +29,8 @@ public static class OnceLinks
 
     public static async Task<IReadOnlyList<Ntfy.Pressed>> For(Db db, string personId, Push push, string message, string home, DateTimeOffset now, CancellationToken cancel)
     {
-        // Sent a second time, it takes the place of the first on the phone
-        await db.Set<Once>().Where(o => o.Until < now || o.Message == message).ExecuteDeleteAsync(cancel);
+        // Sent a second time, it takes the place of the first on the phone. The buttons of one that asked for less stay, to say why they do nothing
+        await db.Set<Once>().Where(o => o.Until < now || o.Message == message && o.PersonId == personId && o.Wants == push.Wants).ExecuteDeleteAsync(cancel);
         var (yes, no) = (Ids.Secret(), Ids.Secret());
         foreach (var (secret, approve) in new[] { (yes, true), (no, false) })
             db.Add(new Once { Hash = Hash(secret), PersonId = personId, RequestId = push.RequestId, Wants = push.Wants, Message = message, Approve = approve, Until = now + Life });

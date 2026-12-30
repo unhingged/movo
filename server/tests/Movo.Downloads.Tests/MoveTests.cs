@@ -172,6 +172,29 @@ public sealed class MoveTests
         Assert.Equal("Movie, 1080p, English, Hungarian", (await nora.Send("POST", "/api/downloads/m-438631/fix/preview", new FixChange(null, null, null)).Read<FixView>()).Says);
     }
 
+    /// <summary>Its page only looks, so it shows the tags. Whoever wants to change something hears why that can't be.</summary>
+    [Fact]
+    public async Task A_title_in_a_folder_movo_may_not_write_to_still_shows_its_tags()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await using var home = await Open();
+        var nora = await home.App.SignIn("Nora", Role.Owner);
+        await home.Arrives("m-438631", "Dune.2021.1080p.Hungarian.English", new() { ["Dune.2021.1080p.mkv"] = FakeFilm.Matroska(155, ["eng", "hun"]) }, request: "r2");
+        Task<HttpResponseMessage> Look(FixChange change) => nora.Send("POST", "/api/downloads/m-438631/fix/preview", change);
+        var before = await Look(new(null, null, null)).Read<FixView>();
+        var movies = before.Folders.First(f => f.Tag is null).Path;
+        var mode = File.GetUnixFileMode(movies);
+        File.SetUnixFileMode(movies, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var locked = await Look(new(null, null, null)).Read<FixView>();
+            Assert.Equal((before.Says, before.Path, false, false, false), (locked.Says, locked.Path, locked.Moves, locked.Changed, locked.Busy));
+            Assert.Equal(before.Tags, locked.Tags);
+            Assert.Equal(422, (int)(await Look(new(null, null, "movies"))).StatusCode);
+        }
+        finally { File.SetUnixFileMode(movies, mode); }
+    }
+
     /// <summary>The page of a series is open while movo adds an episode to it.</summary>
     [Fact]
     public async Task While_movo_works_on_a_title_its_page_says_so_and_nothing_can_be_changed()

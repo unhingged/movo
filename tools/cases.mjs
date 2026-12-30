@@ -16,11 +16,16 @@
 //   t.look(name)          keeps the page of both: afterwards headings, buttons and labels have to be the same, in the same order
 //   t.real                true in the real app; t.api('GET', '/requests') asks its server; t.proto(fn, arg) runs in the prototype
 //   t.is(value, wanted, what)
+//   t.youtube.is = 'refused'   what the made-up trailer does from now on in the real app: tools/youtube.mjs
+//   export const phone = true   a use case that only has a phone. It is tried in the prototype alone, because the app for phones runs on no page
+//   export const phone = 'pad'  the same for an iPad that lies
+//   export const agent = '…'     what the browser calls itself, for pages that look different on a phone
 //   t.refused(422)        right before a press that movo has to refuse, such as a wrong password: allows one refusal, and it has to come
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { youtube } from './youtube.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), args = process.argv.slice(2);
 const take = (name, other) => { const i = args.indexOf(name); return i < 0 ? other : args.splice(i, 2)[1]; }, flag = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0; };
@@ -30,6 +35,9 @@ const store = `${homedir()}/Library/Caches/ms-playwright`, shells = existsSync(s
 const shell = shells.length ? readdirSync(`${store}/${shells.at(-1)}`).map((d) => `${store}/${shells.at(-1)}/${d}/chrome-headless-shell`).find(existsSync) : undefined;
 const ALONE = `.board-header, .cases, .strip, .wire, .slot > header, .slot:not(.webby) { display: none !important; }
   .slot.webby .web { position: fixed !important; inset: 0; z-index: 99; width: auto !important; height: auto !important; border-radius: 0 !important; }`;
+const HAND = `.board-header, .cases, .strip, .wire, .slot > header, .island, .slot:not(:first-child) { display: none !important; }
+  .device { position: fixed !important; inset: 0; z-index: 99; width: 402px !important; height: 874px !important; padding: 0 !important; border-radius: 0 !important; zoom: 1 !important; rotate: none !important; transition: none !important; } .device > .mv { border-radius: 0 !important; }`;
+const PAD = HAND.replace('402px', '1210px').replace('874px', '834px').replace('zoom: 1', 'transform: none !important; zoom: 1');
 const flat = (s) => s.replace(/\s+/g, ' ').trim(), WAIT = 5000;
 if (out) mkdirSync(out, { recursive: true });
 
@@ -57,11 +65,11 @@ const listen = (sel) => {
 const plain = (m) => `${m.text.replace(/[\d.,]+/g, '#').replace(/\s+/g, ' ').trim()}${m.undo ? ' [Undo]' : ''}`;
 
 class Walk {
-  constructor(page, id, real, at) { Object.assign(this, { page, id, real, at, scope: real ? 'body' : '.slot.webby .web', looks: {}, first: new Set(), refusals: [], said: [], shown: {}, step: 'start' }); }
+  constructor(page, id, real, at, kind = 'web') { Object.assign(this, { page, id, real, at, kind, scope: real ? 'body' : { phone: '.slot .mv.phone', pad: '.slot .mv.pad' }[kind] ?? '.slot.webby .web', looks: {}, first: new Set(), refusals: [], said: [], shown: {}, step: 'start' }); }
   async start() {
     if (this.real) { await this.reset(); return; }
     await this.page.goto(`file://${root}prototype/try.html?theme=light&still&case=${this.id}`);
-    await this.page.addStyleTag({ content: ALONE }); await this.page.waitForTimeout(150);
+    await this.page.addStyleTag({ content: { phone: HAND, pad: PAD }[this.kind] ?? ALONE }); await this.page.waitForTimeout(150);
     if (!await this.page.evaluate((id) => Movo.cases.some((c) => c.id === id), this.id)) throw new Error('the prototype has no use case with this name');
   }
   // The stage fills the data of the use case, signs the right person in and says where it starts: { "path": "/requests/r1" }
@@ -109,16 +117,16 @@ class Walk {
       const moved = this.page.url().startsWith(this.at) && await this.page.evaluate((to) => { if (!document.querySelector('.web-shell')) return false; history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate', { state: null })); return true; }, path);
       if (!moved) await this.page.goto(this.at + path);
       await this.page.waitForLoadState('networkidle').catch(() => {}); await this.page.waitForTimeout(150); }
-    else { await this.page.evaluate(([v, p]) => { const c = Movo.stage.screens.find((s) => s.kind === 'web'); c.root(v, p); Movo.stage.draw(); }, [view, params]); await this.page.waitForTimeout(150); }
+    else { await this.page.evaluate(([v, p, k]) => { const c = Movo.stage.screens.find((s) => s.kind === k); c.root(v, p); Movo.stage.draw(); }, [view, params, this.kind]); await this.page.waitForTimeout(150); }
   }
   async as(who, view, params) {
     this.step = `${who} looks`;
-    if (this.real) { await this.page.context().clearCookies({ name: /^(?!stage$)/ }); const r = await this.page.goto(`${this.at}/stage/as/${who}`); if (!r.ok()) throw new Error(`the stage can't sign ${who} in (${r.status()})`); } else await this.page.evaluate((w) => { Movo.stage.screens.find((s) => s.kind === 'web').v.as = w; }, who);
+    if (this.real) { await this.page.context().clearCookies({ name: /^(?!stage$)/ }); const r = await this.page.goto(`${this.at}/stage/as/${who}`); if (!r.ok()) throw new Error(`the stage can't sign ${who} in (${r.status()})`); } else await this.page.evaluate(([w, k]) => { Movo.stage.screens.find((s) => s.kind === k).v.as = w; }, [who, this.kind]);
     await this.go(view, params);
   }
   async time(steps = 1) { if (this.real) await this.page.request.post(`${this.at}/stage/time/${steps}`, { timeout: 120_000 }); else await this.page.evaluate((n) => { for (let i = 0; i < n; i++) Movo.tick(Movo.stage.world.W, true); Movo.stage.draw(); }, steps); await this.page.waitForTimeout(this.real ? 250 : 40); }
   async until(text, most = 60) { for (let i = 0; i < most; i++) { if ((await this.words()).includes(flat(text))) return; await this.time(1); } this.step = `let time run until "${text}"`; throw new Error(`"${text}" never came`); }
-  async look(name) { this.step = `look "${name}"`; await this.page.waitForTimeout(this.real ? 500 : 350); this.looks[name] = await this.page.evaluate(outline, this.scope); this.shown[name] = await this.page.evaluate((sel) => { const t = document.querySelector(sel)?.querySelector('.toasts .toast'); return t && { text: t.querySelector('span')?.textContent ?? '', undo: !!t.querySelector('button') }; }, this.scope); if (!this.real && await this.page.evaluate(() => !Movo.stage.screens.find((c) => c.kind === 'web').v.stack.length)) this.first.add(name); if (out) await this.page.screenshot({ path: `${out}/${this.id}-${name}-${this.real ? 'real' : 'proto'}.png` }); }
+  async look(name) { this.step = `look "${name}"`; await this.page.waitForTimeout(this.real ? 500 : 350); this.looks[name] = await this.page.evaluate(outline, this.scope); this.shown[name] = await this.page.evaluate((sel) => { const t = document.querySelector(sel)?.querySelector('.toasts .toast'); return t && { text: t.querySelector('span')?.textContent ?? '', undo: !!t.querySelector('button') }; }, this.scope); if (!this.real && await this.page.evaluate((k) => !Movo.stage.screens.find((c) => c.kind === k).v.stack.length, this.kind)) this.first.add(name); if (out) await this.page.screenshot({ path: `${out}/${this.id}-${name}-${this.real ? 'real' : 'proto'}.png` }); }
   async api(method, path, body) { const r = await this.page.request.fetch(`${this.at}/api${path}`, { method, headers: { 'X-Movo': '1' }, data: body }); return r.headers()['content-type']?.includes('json') ? r.json() : r.text(); }
   // Right before a press that movo has to refuse, such as a wrong password. The browser writes that into its console by itself. Allows exactly one, and it has to come
   refused(status) { if (this.real) this.refusals.push(status); }
@@ -130,10 +138,10 @@ const browser = await pw.chromium.launch({ executablePath: shell }), other = saf
 // Each test has a world of its own in the stage, and this cookie names it. When too many are open, the stage gives the oldest to somebody else
 const world = async (ctx) => (await ctx.cookies()).find((c) => c.name === 'stage')?.value;
 async function go(id, real, at, again = 0) {
-  const module = await import(`${root}tests/cases/${id}.mjs`), test = module.default, ctx = await (real ? other : browser).newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', ...(real && safari ? {} : { permissions: ['clipboard-read', 'clipboard-write'] }) }), page = await ctx.newPage(), wrong = [];
+  const module = await import(`${root}tests/cases/${id}.mjs`), test = module.default, ctx = await (real ? other : browser).newContext({ viewport: module.phone === 'pad' ? { width: 1210, height: 834 } : module.phone ? { width: 402, height: 874 } : { width: 1440, height: 900 }, colorScheme: 'light', ...(module.agent && { userAgent: module.agent }), ...(real && safari ? {} : { permissions: ['clipboard-read', 'clipboard-write'] }) }), page = await ctx.newPage(), wrong = [];
   page.on('pageerror', (e) => wrong.push(`error on the page: ${e.message.split('\n')[0]}`)); page.on('console', (m) => { // The listener for messages also goes to the frame of a letter, which rightly runs no script
     if (m.type() !== 'error' || !real || m.text().startsWith("Blocked script execution in 'about:srcdoc'")) return; const at = w.refusals.indexOf(+(/^Failed to load resource.* status of (\d+)/.exec(m.text())?.[1] ?? 0)); if (at >= 0) w.refusals.splice(at, 1); else wrong.push(`console: ${m.text().slice(0, 160)}${/^Failed to load/.test(m.text()) && m.location().url ? ` (${new URL(m.location().url).pathname})` : ''}`); });
-  const w = new Walk(page, id, real, at); w.safari = safari;
+  const w = new Walk(page, id, real, at, module.phone === 'pad' ? 'pad' : module.phone ? 'phone' : 'web'); w.safari = safari; w.youtube = await youtube(ctx);
   await page.exposeFunction('movoSaid', (m) => { w.said.push(JSON.parse(m)); }); await page.addInitScript(listen, w.scope);
   // A long list leaves out what isn't on screen, and each engine draws that line somewhere else. A test reads all of it
   await page.addInitScript(() => { const all = new CSSStyleSheet(); all.replaceSync('* { content-visibility: visible !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, all]; });
@@ -156,14 +164,14 @@ let next = 0;
 const broke = (e) => ({ wrong: [`it didn't start: ${e.message.split('\n')[0]}`], looks: {} });
 await Promise.all((alone ? ['', '', '', ''] : stages).map(async (at) => {
   while (next < todo.length) {
-    const id = todo[next++], [p, r] = await Promise.all([go(id, false).catch(broke), alone ? null : go(id, true, at).catch(broke)]), notes = p.wrong.map((x) => `the test is wrong, in the prototype ${x}`).concat((r?.wrong ?? []).map((x) => `real app, ${x}`));
+    const id = todo[next++], hand = await import(`${root}tests/cases/${id}.mjs`).then((m) => m.phone, () => false), [p, r] = await Promise.all([go(id, false).catch(broke), alone || hand ? null : go(id, true, at).catch(broke)]), notes = p.wrong.map((x) => `the test is wrong, in the prototype ${x}`).concat((r?.wrong ?? []).map((x) => `real app, ${x}`));
     if (r) for (const [name, a] of Object.entries(p.looks)) { const b = r.looks[name], ok = (known[`${id}/${name}`] ?? []).map((k) => k.split(': ').slice(0, 2).join(': ')); if (!b) continue; const x = a.filter((q) => !ok.includes(q)), y = b.filter((q) => !ok.includes(q) && !(q === 'control: Back' && p.first?.has(name) && !a.includes(q))); if (JSON.stringify(x) !== JSON.stringify(y)) { const gone = x.filter((q) => !y.includes(q)), extra = y.filter((q) => !x.includes(q)); notes.push(`look "${name}": ${gone.length || extra.length ? [gone.length && `missing ${gone.join(' | ')}`, extra.length && `too much ${extra.join(' | ')}`].filter(Boolean).join('; ') : `another order, first at ${x.findIndex((q, i) => q !== y[i]) + 1}: ${x.find((q, i) => q !== y[i])} | in the real app ${y.find((q, i) => q !== x[i])}`}`); } }
     // What one side shows in a look, the other has to have said too, at whatever moment
     if (r?.said && p.said && !notes.some((n) => / at /.test(n))) for (const [a, b, who] of [[p, r, 'movo never said'], [r, p, 'the prototype never says']]) for (const m of new Set(Object.values(a.shown).filter(Boolean).map(plain))) if (!b.said.includes(m) && !(known[`${id}/says`] ?? []).some((k) => k.startsWith(m))) notes.push(`${who} "${m}", only: ${b.said.join(' | ') || 'nothing'}`);
     results.push({ id, notes }); console.log(`${notes.length ? 'FAIL' : 'ok  '} ${id}${notes.map((n) => `\n       ${n}`).join('')}`);
   }
 }));
-// The phone app comes later, so only use cases with a web screen count. _known.json can leave one out: { "without": { "si-check": "reason" } }
+// The app for phones isn't a page, so only use cases with a web screen have to have a test. _known.json can leave one out: { "without": { "si-check": "reason" } }
 const page = await browser.newPage(); await page.goto(`file://${root}prototype/try.html?still`);
 const web = await page.evaluate(() => Movo.cases.filter((c) => !c.proposal && c.screens.some((s) => s.kind === 'web')).map((c) => c.id)), without = known.without ?? {}, missing = web.filter((id) => !all.includes(id) && !without[id]);
 await browser.close(); if (safari) await other.close();

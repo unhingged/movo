@@ -55,6 +55,8 @@ static class Doors
         // For what waits for an hour of the day, such as a download at night: /stage/clock/320 is 320 minutes later
         at.MapPost("/clock/{minutes:double}", async (double minutes) => { w.Clock.Skip(TimeSpan.FromMinutes(minutes)); await w.Rounds.Settle(); return new { now = w.Clock.GetUtcNow() }; });
 
+        // The made-up OpenSubtitles answers at once, and what movo says meanwhile is gone before anybody sees it. From now on each answer takes this long
+        at.MapPost("/slow/{ms:int}", (int ms) => { w.Outside.Words.Before = _ => Task.Delay(Math.Min(ms, 5000)); return new { ms }; });
         at.MapPost("/break/{what}", async (string what, string? path, double? free, bool settle = true) => await Break(w, what, path, free, true, settle));
         at.MapPost("/mend/{what}", async (string what, string? path, double? free, bool settle = true) => await Break(w, what, path, free, false, settle));
 
@@ -103,8 +105,13 @@ static class Doors
             "activity" => "/downloads",
             "check" => w.Use<Db, string>(async db => $"/checks?id={(await db.Set<Job>().Where(j => j.RequestId == id && j.Stage == Stage.Checking).FirstOrDefaultAsync())?.Id ?? id}").GetAwaiter().GetResult(),
             "indexer" => $"/indexers/{IndexerId(w, id)}",
-            "settings-folders" or "settings-quality" or "settings-downloads" or "settings-backup" or "settings-about" or "settings-places" or "settings-tags" => $"/settings/{view.Replace("settings-", "")}",
+            "settings-folders" or "settings-quality" or "settings-downloads" or "settings-backup" or "settings-about" or "settings-places" or "settings-tags" or "settings-scores" => $"/settings/{view.Replace("settings-", "")}",
             "settings-player" => "/settings/jellyfin",
+            "settings-playing" => "/settings/playing",
+            "tv" => "/tv",
+            "watch" => $"/watch/{Worlds.Title(id).MovoId}{(P("s") is { } season ? $"?season={season}&episode={P("n")}{(P("at") is { } from ? $"&from={from}" : "")}" : P("at") is { } since ? $"?from={since}" : "")}",
+            "settings-subtitles" => "/settings/subtitles",
+            "settings-subtitles-log" => "/settings/subtitles/history",
             "settings-alerts" => "/settings/notifications",
             "join" => $"/join#{w.Secrets.GetValueOrDefault(P("code") ?? "old") ?? P("code") ?? "old"}",
             "notes" or "account" => $"/{view}",
@@ -131,6 +138,9 @@ static class Doors
             case "sabnzbd": o.Programs.SabnzbdDown = on; break;
             case "jellyfin": o.Player.Down = on; break;
             case "tmdb": o.Movies.Down = on; break;
+            case "imdb": o.Scores.ImdbDown = on; break;
+            case "omdb": o.Scores.OmdbDown = on; break;
+            case "opensubtitles": o.Words.Down = on; break;
             case "slow": o.Movies.Slow = on ? (int)(free ?? 400) : 0; break;
             case "mail": o.Resend.UsedToday = on ? 100 : 3; break;
             case "sharing": foreach (var t in o.Programs.Torrents) t.Alone = on; break;
@@ -139,7 +149,7 @@ static class Doors
             case "data": if (on) throw new KeyNotFoundException("Only the use case data-folder begins with it."); await w.Unlock(); return new { what, on };
             case "site": o.Web.Set(path ?? "northlight.example", new(Out: on)); break;
             case "key": o.Web.Set(path ?? "northlight.example", new(Wrong: on)); break;
-            default: throw new KeyNotFoundException($"The stage can't break \"{what}\". It knows qbittorrent, sabnzbd, jellyfin, tmdb, slow, mail, sharing, disk, gone, site and key.");
+            default: throw new KeyNotFoundException($"The stage can't break \"{what}\". It knows qbittorrent, sabnzbd, jellyfin, tmdb, imdb, omdb, slow, mail, sharing, disk, gone, site and key.");
         }
 
         if (settle) await w.Rounds.Settle();

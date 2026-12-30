@@ -1,15 +1,16 @@
 // The image and the compose file for real, in Docker on this computer: first start, restart, a new version over old data and back, wrong rights, a taken port,
 // another user, a new password for the owner, a clean stop, and the image for the other kind of processor.
-//   node install/test/docker.mjs <scratch folder>      Uses the port 6707. Makes and removes only its own containers, volumes and images (movo-install-test).
+//   node install/test/docker.mjs <scratch folder>      Uses the port 6707. Makes and removes only its own containers, volumes and images (movo-install-test, or the name in MOVO_IMAGE).
 // It makes one container called movo, like the compose file. When there is one already, it stops before it touches anything.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { aloneRun, shut } from './alone.mjs';
-import { own } from './own.mjs';
+import { clear, image, onlyOne, own } from './own.mjs';
+await onlyOne();
 
-const root = fileURLToPath(new URL('../..', import.meta.url)), at = own('docker'), port = 6707, image = 'movo-install-test', base = `http://127.0.0.1:${port}`;
+const root = fileURLToPath(new URL('../..', import.meta.url)), at = own('docker'), port = 6707, base = `http://127.0.0.1:${port}`;
 if (!at) { console.log('node install/test/docker.mjs <scratch folder>'); process.exit(1); }
 const sh = (args, o = {}) => { const r = spawnSync('docker', args, { encoding: 'utf8', ...o }); return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() }; };
 const docker = (...args) => { const r = sh(args); if (r.code !== 0) throw new Error(`docker ${args.join(' ')}\n${r.out}`); return r.out; };
@@ -49,18 +50,31 @@ const askCode = async () => { await api('POST', '/api/setup/code', { code: '' })
 const stopped = () => { const s = JSON.parse(docker('inspect', '-f', '{{json .State}}', 'movo')); return s; };
 const owns = (path) => docker('exec', 'movo', 'stat', '-c', '%u:%g %a', path);
 
+/** In a folder that Docker lends from a Mac, a file that was just made has no locks for others. So another program asks here whether it can see movo's: on SQLite's shared file, and on movo's own. */
+const seen = () => docker('exec', 'movo', 'perl', '-MFcntl=:DEFAULT,:flock', '-e', 'open(my $a, "+<", "/config/movo.db-shm") or die; my $ask = pack("s s x4 q q i x4", F_WRLCK, 0, 128, 1, 0); fcntl($a, F_GETLK, $ask) or die; my ($held) = unpack("s", $ask); open(my $b, "+<", "/config/in-use") or die; print(($held == F_UNLCK ? "free" : "held"), " ", (flock($b, LOCK_EX | LOCK_NB) ? "free" : "held"))');
+const three = () => Promise.all([1, 2, 3].map(() => new Promise((go) => { let out = ''; const p = spawn('docker', ['exec', 'movo', 'movo', 'new-password', 'owner']); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('close', () => go(out.trim())); })));
+const rounds = +(process.env.MOVO_ROUNDS ?? 4), nobody = 'This movo has no owner yet. Open it to set it up.', waits = 'Another movo is opening this folder right now. This one goes on as soon as that is done.';
+
 try {
+  console.log('\nThree ask for a password while a new movo makes its database'); yaml('0.1.0'); const bad = [];
+  for (let i = 1; i <= rounds; i++) {
+    mkdirSync(`${folder}/movo`); up(); const said = await three(); await ready(); const log = docker('logs', 'movo');
+    if (said.some((o) => o.replace(waits, '').trim() !== nobody) || /Exception|^fail/m.test(log)) bad.push(`round ${i}: ${said.join(' / ')} ${log.match(/.*Exception.*/)?.[0] ?? ''}`); if (i === rounds) ok(seen() === 'held held', `others see that movo holds its files: ${seen()}`);
+    compose('down'); clear(`${folder}/movo`);
+  }
+  ok(!bad.length, `${rounds} rounds, and nobody was in the way of anybody${bad.length ? `: ${bad.join('\n      ')}` : ''}`);
+
   console.log('\nFirst start'); yaml('0.1.0'); mkdirSync(`${folder}/movo`); const began = Date.now(); up(); const early = sh(['exec', 'movo', 'movo', 'new-password', 'owner']); await ready(); console.log(`      answers after ${Date.now() - began} ms`); ok(early.code === 1 && early.out === 'This movo has no owner yet. Open it to set it up.' && stopped().Pid > 0 && +docker('inspect', '-f', '{{.RestartCount}}', 'movo') === 0, `somebody who asks for a password before the database is there hurts nothing: ${early.out.split('\n')[0]}`);
   await health('healthy'); ok(true, 'Docker says healthy');
   const page = await api('GET', '/', undefined, true); ok(page.status === 200 && page.body.includes('<title>movo'), 'the page is there');
   const setup = (await api('GET', '/api/setup')).body; ok(setup.hasOwner === false, 'it asks for the first account');
-  ok(docker('exec', 'movo', 'id').startsWith('uid=1000 gid=1000'), docker('exec', 'movo', 'id')); ok(docker('exec', 'movo', 'cat', '/proc/1/comm') === 'movo', 'movo itself is the first process, so it hears when Docker stops it');
+  ok(/^uid=1000\S* gid=1000\S* groups=1000[^,]*$/.test(docker('exec', 'movo', 'id')), docker('exec', 'movo', 'id')); ok(docker('exec', 'movo', 'cat', '/proc/1/comm') === 'movo', 'movo itself is the first process, so it hears when Docker stops it');
   ok(setup.needsCode === true, 'from another computer it wants the code from its window'); const code = await askCode(); ok(!!code, 'docker logs movo shows the code');
   const none = sh(['exec', 'movo', 'movo', 'new-password', 'owner']); ok(none.code === 1 && none.out === 'This movo has no owner yet. Open it to set it up.', `without an owner: ${none.out}`);
   const made = await api('POST', '/api/setup/owner', { ...person, email: null, serverName: 'Home', code }); ok(made.status === 200, `the owner has an account${made.status === 200 ? '' : ` ${JSON.stringify(made)}`}`); await api('POST', '/api/setup/done');
   ok(readdirSync(`${folder}/movo`).includes('movo.db'), 'the data is in ./movo');
 
-  console.log('\nRestart'); const t = Date.now(); docker('restart', 'movo'); await until('it answers', async () => (await me())?.person); ok((await me()).person.name === 'Nora', `still signed in after ${Date.now() - t} ms`);
+  console.log('\nRestart'); const t = Date.now(); docker('restart', 'movo'); await until('it answers', async () => (await me())?.person); ok((await me()).person.name === 'Nora', `still signed in after ${Date.now() - t} ms`); ok(seen() === 'held held', `and others see that movo holds its files: ${seen()}`);
 
   // Killed from outside its container, as when memory runs out or the power goes. "docker kill" would count as somebody's wish, and then Docker leaves it alone
   console.log('\nmovo dies'); const pid = String(stopped().Pid), box = docker('inspect', '-f', '{{.Config.Hostname}}', 'movo'), died = docker('run', '--rm', '--cap-add', 'SYS_PTRACE', '--pid=host', '--network', 'none', '-u', '0', '--name', `${image}-help`, '--entrypoint', 'sh', `${image}:0.1.0`, '-c', `[ "$(cat /proc/${pid}/comm) $(cat /proc/${pid}/root/etc/hostname)" = "movo ${box}" ] && kill -9 ${pid} && echo gone`), dead = Date.now(); ok(died === 'gone', 'it is gone in the middle of its work');
@@ -76,12 +90,12 @@ try {
   await api('PUT', '/api/setup/name', { name: 'Home later' }); ok(readdirSync(`${folder}/movo`).includes('before'), 'the data from before is kept for the way back');
   yaml('0.1.0'); up(); await until('0.1.0 answers', async () => (await me())?.version === '0.1.0'); ok((await signIn()) && (await me()).serverName === 'Home', 'one line changed back: movo 0.1.0 with the data from before the update'); ok(readdirSync(`${folder}/movo`).includes('after'), 'and what was new is kept aside');
 
-  console.log('\nA clean stop'); const s = Date.now(); compose('stop'); const how = stopped(); ok(how.ExitCode === 0 && Date.now() - s < 8000, `stops with ${how.ExitCode} after ${Date.now() - s} ms`); ok(!readdirSync(`${folder}/movo`).some((f) => /-wal|-shm|^running/.test(f)), 'nothing half written is left');
+  console.log('\nA clean stop'); const s = Date.now(); compose('stop'); const how = stopped(); ok(how.ExitCode === 0 && Date.now() - s < 8000, `stops with ${how.ExitCode} after ${Date.now() - s} ms`); ok(statSync(`${folder}/movo/movo.db-wal`).size === 0 && !readdirSync(`${folder}/movo`).some((f) => /^running/.test(f)), 'nothing half written is left');
   said = compose('run', '--rm', '--no-deps', '--name', `${image}-once`, 'movo', 'new-password', 'owner'); ok(said.code === 0 && /https?:\/\//.test(said.out), `while it is stopped: docker compose run --rm movo new-password owner${said.code ? ` ${said.out}` : ''}`);
 
   console.log('\nThe port is taken'); const other = createServer((q, r) => r.end('another program')); await new Promise((r) => other.listen(port, '127.0.0.1', r)); const taken = compose('up', '-d', '--pull', 'never'); ok(taken.code !== 0 && /port|address/.test(taken.out), taken.out.split('\n').at(-1)); await new Promise((r) => { other.closeAllConnections(); other.close(r); });
   yaml('0.1.0', (y) => y.replace(`:${port}:`, `:${port}:`)); up(); await ready(); ok(await signIn(), 'and with a free one it starts'); compose('down');
-  const twice = sh(['run', '--rm', '--network', 'none', '--name', `${image}-port`, '--entrypoint', 'sh', `${image}:0.1.0`, '-c', 'nc -lk -p 6686 -e true & sleep 1; movo; echo "ends with $?"']); ok(/Port 6686 is taken\./.test(twice.out) && /ends with 76/.test(twice.out), 'inside, with a shared network, movo says it in one line and ends with 76');
+  const twice = sh(['run', '--rm', '--network', 'none', '--name', `${image}-port`, '--entrypoint', 'sh', `${image}:0.1.0`, '-c', 'perl -MIO::Socket::INET -e "@held = IO::Socket::INET->new(LocalPort => 6686, Listen => 5) or die; sleep 60" & sleep 1; movo; echo "ends with $?"']); ok(/Port 6686 is taken\./.test(twice.out) && /ends with 76/.test(twice.out), 'inside, with a shared network, movo says it in one line and ends with 76');
 
   // On a Mac Docker pretends that everybody owns the folder, so a volume with real Linux rights stands in for ./movo
   console.log('\nWrong rights on the data folder'); const volume = `${image}-data`; docker('volume', 'create', volume); const help = (...cmd) => docker('run', '--rm', '-u', '0', '--network', 'none', '--name', `${image}-help`, '--entrypoint', cmd[0], '-v', `${volume}:/config`, `${image}:0.1.0`, ...cmd.slice(1)); help('sh', '-c', 'touch /config/something && chown -R 0:0 /config');

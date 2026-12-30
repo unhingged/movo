@@ -376,13 +376,30 @@ public class EmailTests
             Assert.Equal(5, home.Resend.Inbox.Last().Pictures.Count);
             shelf.Away = true;
             await home.At("http://192.168.1.20:6686");
-            var plain = await Tell(new(NoteKind.Ready, ["nora"], "Parasite is ready to watch", "m-1"));
+            var plain = await Tell(new(NoteKind.Ready, ["nora"], "Parasite is ready to watch", "m-1", "r1"));
             Assert.Equal(("Parasite is ready to watch", 0), (plain.Subject, plain.Pictures.Count));
-            Assert.StartsWith("Parasite is ready\n\nIt's in the library, so you can watch it right away.\n\nOpen in movo", plain.Text);
+            Assert.StartsWith("Parasite is ready\n\nIt's in the library, so you can watch it right away.\n\nWatch in movo:\nhttp://192.168.1.20:6686/title/m-1\n\nIt opens movo at Nora's, so it works only at home, on the same Wi-Fi.", plain.Text);
             await home.Do(n => n.Write(new(LetterKind.Invite, "dora@example.com", "Dora", "https://movo.example.com/join/x", "Nora", home.Clock.Now.AddDays(7))));
             Assert.DoesNotContain("cid:", home.Resend.Inbox.Last().Html);
         }
         finally { File.Delete(file); }
+    }
+
+    [Theory]
+    [InlineData(NoteKind.Ready, "m-1", "r1", "Watch in movo:\nhttp://192.168.1.20:6686/title/m-1\n")]
+    [InlineData(NoteKind.Ready, null, "r1", "Open in movo:\nhttp://192.168.1.20:6686/requests/r1\n")]
+    [InlineData(NoteKind.Approved, "m-1", "r1", "See how far it is:\nhttp://192.168.1.20:6686/requests/r1\n")]
+    public async Task What_is_ready_is_watched_on_its_page_in_movo(NoteKind kind, string? title, string? request, string button)
+    {
+        await using var home = await Home.Start(change: s => s.AddSingleton<ICatalogue>(new Shelf("")));
+        await home.WithEmail();
+        await home.At("http://192.168.1.20:6686");
+        await home.Do(n => n.Tell(new(kind, ["nora"], "Parasite", title, request)));
+        await home.Run<Outbox>();
+        var mail = Assert.Single(home.Resend.Inbox);
+        Assert.Contains(button, mail.Text);
+        Assert.Contains($"href=\"{button.Split('\n')[1]}\"", mail.Html);
+        Assert.DoesNotContain("Jellyfin", mail.Html);
     }
 
     [Fact]

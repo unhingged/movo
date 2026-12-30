@@ -35,7 +35,7 @@ public sealed record Push(string Title, string Body, string Path, NewsKind? Kind
         NewsKind.Joined => "Somebody joined movo",
         NewsKind.SignIn => "New sign-in",
         _ => "Something needs a look",
-    }, "Open movo to see what it is", "/notes", Kind);
+    }, "Open movo to see what it is", "/notes", Kind, InPlaceOf: InPlaceOf);
 }
 
 /// <summary>Two ways, and both can be on: ntfy.sh for everybody, and a server of their own. Address, Key and Trouble are about the second.</summary>
@@ -97,7 +97,7 @@ public sealed class Ntfy(IHttpClientFactory clients, IConfiguration settings, Se
         if (!server.ShowTitles) push = push.Quiet();
         var home = (await all.Get<ServerInfo>(cancel)).Address;
         // Buttons only through a server of their own: whoever reads the message could press them. Not without the title either, or nobody knows what they approve
-        var buttons = home is not null && own && (push is { RequestId: not null, Wants: not null } || push == Example) ? await OnceLinks.For(db, one.PersonId!, push, one.Id, home, clock.GetUtcNow(), cancel) : null;
+        var buttons = home is not null && own && (push is { RequestId: not null, Wants: not null } || push == Example) ? await OnceLinks.For(db, one.PersonId!, push, push.InPlaceOf ?? one.Id, home, clock.GetUtcNow(), cancel) : null;
         var outcome = await Publish(address, own ? server.Key : null, new(secrets.Open(me.Topic), push.Title, push.Body, home is null ? null : home + push.Path, push.InPlaceOf ?? one.Id, buttons), cancel);
 
         // What goes wrong during a test belongs to the person who is testing

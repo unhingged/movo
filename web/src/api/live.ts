@@ -13,7 +13,10 @@ export function useLive(on: boolean) {
       .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (c) => wait(c.previousRetryCount) })
       .configureLogging(LogLevel.None)
       .build();
-    hub.on('changed', (topics: string[]) => topics.forEach((topic) => void queries.invalidateQueries({ queryKey: [topic] })));
+    const ask = (topic: string) => void queries.invalidateQueries({ queryKey: [topic] });
+    hub.on('changed', (topics: string[]) => topics.forEach(ask));
+    // What changed before this connection, and how many milliseconds ago. The page can only have missed what is younger than itself
+    hub.on('lately', (topics: Record<string, number>) => Object.entries(topics).forEach(([topic, ago]) => { if (ago <= performance.now()) ask(topic); }));
     // Anything may have happened while nobody was listening
     hub.onreconnected(() => void queries.invalidateQueries());
 

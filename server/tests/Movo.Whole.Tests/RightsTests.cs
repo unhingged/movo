@@ -51,7 +51,10 @@ public sealed class RightsTests
         Signed GET /titles/{}
         Signed GET /titles/{}/seasons/{}
         Signed GET /titles/{}/like
+        Signed GET /titles/{}/collection
         Signed GET /titles/{}/play
+        Signed GET /titles/{}/place
+        Signed GET /art/door/{}
         Signed GET /art/{}/poster
         Signed GET /art/{}/backdrop
         Signed GET /art/{}/lettering
@@ -77,8 +80,20 @@ public sealed class RightsTests
         Signed POST /requests/{}/undo
         Signed POST /requests/{}/answer
         Signed GET /wrong/{}
+        Signed GET /subtitles
+        Signed GET /subtitles/titles/{}
+        Signed GET /subtitles/titles/{}/{}
+        Signed GET /subtitles/mine
+        Signed PUT /subtitles/mine
+        Signed DELETE /subtitles/mine
         Signed POST /wrong
         Asks   POST /requests
+        Asks   POST /subtitles/titles/{}/{}/look
+        Asks   PUT /subtitles/titles/{}/{}/tell
+        Asks   POST /subtitles/titles/{}/{}/wrong
+        Asks   GET /subtitles/titles/{}/{}/timing
+        Asks   PUT /subtitles/titles/{}/{}/timing
+        Asks   POST /subtitles/titles/{}/{}/timing/still
 
         Runs   GET /people
         Runs   GET /people/{}
@@ -117,6 +132,28 @@ public sealed class RightsTests
         Runs   POST /notify/ntfy/test
         Runs   POST /notify/ntfy/on
         Runs   POST /notify/ntfy/undo
+
+        Open   GET /pair/{}
+        Open   POST /pair
+        Signed DELETE /play/carry-on/{}
+        Signed DELETE /play/{}
+        Signed GET /pair/code/{}
+        Signed GET /play/carry-on
+        Signed GET /play/light/{}
+        Signed GET /play/seen
+        Signed GET /play/titles/{}
+        Signed GET /play/unseen
+        Signed GET /play/{}
+        Signed POST /pair/code/{}
+        Signed POST /play
+        Signed POST /play/carry-on/{}/undo
+        Signed PUT /play/titles/{}/place
+        Signed PUT /play/titles/{}/watched
+        Signed PUT /play/{}
+        Signed PUT /play/{}/place
+        Runs   GET /play/busy
+        Runs   GET /play/settings
+        Runs   PUT /play/settings
         Runs   DELETE /notify/ntfy/draft
         Runs   DELETE /notify/ntfy
         Runs   GET /health
@@ -124,6 +161,10 @@ public sealed class RightsTests
         Runs   GET /catalogue
         Owner  PUT /catalogue/key
         Runs   PUT /catalogue/region
+        Runs   GET /catalogue/scores
+        Runs   PUT /catalogue/scores
+        Runs   PUT /catalogue/scores/key
+        Runs   DELETE /catalogue/scores/key
         Runs   DELETE /library/titles/{}
         Runs   GET /library/scan
         Runs   POST /library/scan
@@ -227,12 +268,30 @@ public sealed class RightsTests
         Runs   POST /requests/{}/again
         Runs   POST /requests/{}/look
         Runs   POST /requests/{}/take
+        Runs   POST /requests/{}/old
         Runs   POST /requests/{}/test
         Runs   POST /requests/{}/link
         Runs   GET /requests/{}/files
         Runs   POST /requests/{}/file
         Runs   POST /wrong/{}/fine
         Runs   POST /wrong/{}/not-fine
+        Runs   GET /subtitles/titles/{}/{}/offers
+        Runs   POST /subtitles/titles/{}/{}/offers/{}
+        Runs   POST /subtitles/titles/{}/{}/file
+        Runs   PUT /subtitles/titles/{}/{}/file/{}
+        Runs   DELETE /subtitles/titles/{}/{}
+        Runs   GET /subtitles/settings
+        Runs   PUT /subtitles/settings
+        Runs   POST /subtitles/site/try
+        Runs   PUT /subtitles/site
+        Runs   DELETE /subtitles/site
+        Runs   POST /subtitles/site/undo
+        Runs   POST /subtitles/site/check
+        Runs   POST /subtitles/folders/check
+        Runs   GET /subtitles/needs
+        Runs   GET /subtitles/history
+        Runs   POST /subtitles/history/{}/undo
+        Runs   POST /subtitles/history/{}/again
 
         Owner  PUT /setup/name
         Owner  PUT /setup/place
@@ -323,7 +382,7 @@ public sealed class RightsTests
     public async Task What_the_server_says_to_somebody_who_does_not_run_movo(Role role)
     {
         await using var h = await Whole.Open();
-        await h.SetUp(player: true);
+        await h.SetUp(player: true, subtitles: true);
         var lili = await h.Join("Lili");
         var id = (await lili.Send("POST", "/api/requests", new { titleId = "m-101" }).Json()).Text("requestId")!;
         await lili.Send("PUT", $"/api/requests/{id}/note", new { text = "For my birthday" }).Json();
@@ -332,7 +391,7 @@ public sealed class RightsTests
         var second = (await lili.Send("POST", "/api/requests", new { titleId = "s-201", seasons = new[] { 1 } }).Json()).Text("requestId")!;
 
         var somebody = await h.Join("Aron", role);
-        string[] secret = [h.Movies, h.Series, h.Downloads, h.Data, "Lili", "birthday", "Northlight", "-HARBOR", "-GRANITE", "qbittorrent", "invented", "test-key"];
+        string[] secret = [h.Movies, h.Series, h.Downloads, h.Data, "Lili", "birthday", "Northlight", "-HARBOR", "-GRANITE", "qbittorrent", "invented", "test-key", "umbrellas", ".srt"];
         List<string> wrong = [];
         foreach (var (method, path) in Addresses.Of(h).Where(a => a.Method == "GET" && May.GetValueOrDefault(Bare(a.Method, a.Path)) is "Open" or "Signed"))
             foreach (var thing in new[] { "m-101", "s-201", id, second }.Take(path.Contains('{') ? 4 : 1))

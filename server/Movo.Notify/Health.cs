@@ -189,6 +189,7 @@ public sealed class OwnHealth(DataFolder data, Damage damage) : IHealth
         {
             using var file = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = data.In("movo.db"), Pooling = false, DefaultTimeout = 15 }.ToString());
             file.Open();
+            Stays.On(file);
             using var command = file.CreateCommand();
             command.CommandText = "PRAGMA quick_check(1)";
             if (command.ExecuteScalar() as string != "ok") return "Part of it is damaged. Restore the last backup.";

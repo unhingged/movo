@@ -55,6 +55,8 @@ interface RowProps {
   /** What stands at the end. A row that can be pressed can't have a button or a switch in it. */
   trail?: ReactNode;
   to?: string;
+  /** Another website, in a new tab. */
+  href?: string;
   onClick?: () => void;
   /** The arrow at the end. On by itself when the row can be pressed. */
   chevron?: boolean;
@@ -64,7 +66,7 @@ interface RowProps {
   className?: string;
 }
 
-export function Row({ title, sub, icon, img, tone, trail, to, onClick, chevron = !!(to || onClick), label, k = to ?? (onClick && typeof title === 'string' ? `r-${title.replace(/\d+/g, '').trim()}` : undefined), className = '' }: RowProps) {
+export function Row({ title, sub, icon, img, tone, trail, to, href, onClick, chevron = !!(to || onClick), label, k = to ?? (onClick && typeof title === 'string' ? `r-${title.replace(/\d+/g, '').trim()}` : undefined), className = '' }: RowProps) {
   const cls = `row ${className}`;
   const inner = (
     <>
@@ -75,6 +77,7 @@ export function Row({ title, sub, icon, img, tone, trail, to, onClick, chevron =
     </>
   );
   if (to) return <Go to={to} className={cls} aria-label={label} data-k={k} onClick={onClick}>{inner}</Go>;
+  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className={cls} aria-label={label} data-k={k} onClick={onClick}>{inner}</a>;
   if (onClick) return <button type="button" className={cls} aria-label={label} data-k={k} onClick={onClick}>{inner}</button>;
   return <div className={cls} data-k={k}>{inner}</div>;
 }

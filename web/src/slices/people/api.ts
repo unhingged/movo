@@ -19,9 +19,8 @@ export function cameIn() {
 
 /** Not under 'me': its answer to somebody who was just signed out would ask for 'me' again, over and over. */
 export const useAccount = () => useQuery({ queryKey: ['people', 'account', usePerson().id], queryFn: () => api<AccountView>('GET', '/account') });
-/** What works in front of the door, and whose server it is. */
+/** What works in front of the door. */
 export const useDoor = () => useQuery({ queryKey: ['me', 'door'], queryFn: () => api<DoorView>('GET', '/session') });
-export const boss = (door: DoorView | undefined) => door?.owner ?? 'the person who runs the server';
 
 /** Only the owner hears where the guide stopped, so the answer belongs to whoever asked. */
 export const useSetup = (enabled = true) => useQuery({ queryKey: ['me', 'setup', useMe().data?.person?.id], queryFn: () => api<SetupView>('GET', '/setup'), enabled });

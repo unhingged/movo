@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router';
 import { ApiProblem, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
-import type { OfferView, RequestPage } from '../../api/types';
-import { ago, Button, Empty, Face, Field, Frames, Icon, list, Load, many, Note, Page, Poster, say as saying, useToast } from '../../kit';
+import type { OfferView, OldChoice, OldFile, RequestPage } from '../../api/types';
+import { ago, Button, Empty, Face, Field, Frames, Icon, list, Load, many, Note, Page, Poster, say as saying, useAsk, useToast } from '../../kit';
 import { failed, useDo, useNote, useParts, useRequest, useUndoable } from './api';
 import { Choices, Summary } from './Choices';
 import { Decline } from './Decline';
+import { deleteOld, OldPath } from './old';
 import { Progress, Result } from './Result';
 import { AskSheet, FileSheet, LinkSheet, Releases } from './sheets';
 import { Cancel, type SheetName, type View } from './view';
@@ -50,6 +51,7 @@ function Body({ p: page }: { p: RequestPage }) {
     <div className="rq-b">
       {wrong && <Note tone="fail" title={wrong} />}
       {p.fileProblem && <Note tone="need" title="movo couldn't use the file you chose" actions={<Button onClick={() => setSheet('file')}>Choose another file</Button>}>{p.fileProblem}{onItsWay(r.state) && ' Until then it looks for a release.'}</Note>}
+      {p.both && admin && <Both {...v} />}
       {p.qualityGone && <Note tone="need" title={`The quality it was asked for is gone, so movo uses "${p.choices.all.find((q) => q.id === p.choices.default)?.name}"`}>{open && 'You can choose another one below.'}</Note>}
       {more && admin && <Note tone="need" title={`${list(more.by.map((x) => x.name))} ${more.by.length > 1 ? 'ask' : 'asks'} for ${pieces(more.seasons, more.episodes)} too`} actions={<><Button busy={act.isPending} onClick={() => run('approve', `Approved. ${list(more.by.map((x) => x.name))} will hear about it.`)}>Approve</Button><Button onClick={() => setSheet('decline')}>Decline</Button></>}>The rest is on its way already.</Note>}
       {more && !admin && <Note tone="off" title={`${cap(pieces(more.seasons, more.episodes))} ${more.seasons.length + more.episodes.length > 1 ? 'wait' : 'waits'} for a yes`}>{p.boss} decides about that. The rest is on its way.</Note>}
@@ -63,6 +65,17 @@ function Body({ p: page }: { p: RequestPage }) {
       {sheet === 'file' && <FileSheet id={id} by={r.by} onClose={() => setSheet(undefined)} />}
       {sheet === 'ask' && <AskSheet id={id} name={r.by[0]?.name ?? ''} questions={p.questions} onClose={() => setSheet(undefined)} />}
     </div>
+  );
+}
+
+/** movo was to replace a film from before it and didn't, so both are here. */
+function Both({ p, act }: View) {
+  const sure = useAsk(), toast = useToast(), old = p.old, say = (gone: OldFile | null, said: string) => act.mutate({ act: 'old', body: { delete: gone } satisfies OldChoice, done: () => toast(said) });
+  return (
+    <Note tone="need" title="Two copies are here" actions={<>
+      {old && <Button busy={act.isPending} onClick={() => void sure(deleteOld(old)).then((yes) => { if (yes) say(old, 'The old one is deleted'); })}>Delete the old one</Button>}
+      <Button disabled={act.isPending} onClick={() => say(null, 'Both copies stay')}>Keep both</Button>
+    </>}>{p.both}{old && <> The older one is <OldPath of={old} />.</>}</Note>
   );
 }
 

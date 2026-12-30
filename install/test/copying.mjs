@@ -1,11 +1,12 @@
 // movo ends while it copies a film to another disk: by its own Restart, by Docker's stop, and by the power cut. Afterwards the film is whole, once, and in its new place.
-//   node install/test/copying.mjs <scratch folder>      Port 6707, made-up movie database on 7707. Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1), dotnet, and 3 GB of room.
+//   node install/test/copying.mjs <scratch folder>      Port 6707, made-up movie database on 7707. Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1, or another name in MOVO_IMAGE), dotnet, and 3 GB of room.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { shut } from './alone.mjs';
 import { renumber } from './container.mjs';
-import { clear, own, shared } from './own.mjs';
+import { clear, onlyOne, ours, own, shared } from './own.mjs';
+await onlyOne();
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), at = own('copying'), art = shared('built'), base = 'http://127.0.0.1:6707', volume = 'movo-install-second-disk', name = 'The Quiet Harbor (2021)'; let failed = 0, cookie = '';
 const ok = (good, what) => { if (!good) failed++; console.log(`${good ? 'ok  ' : 'FAIL'}  ${what}`); }, wait = (ms) => new Promise((r) => setTimeout(r, ms)); setInterval(() => {}, 1000);
@@ -19,10 +20,10 @@ if (docker('ps', '-aq', '--filter', 'name=^movo$').out) { console.log('There is 
 for (const d of ['movo', `media/Movies/${name}`]) mkdirSync(`${at}/${d}`, { recursive: true });
 execFileSync('dotnet', ['build', `${root}server/Movo.Fakes`, '-v', 'q', '--artifacts-path', art], { stdio: 'ignore' }); const fake = spawn('dotnet', [`${art}/bin/Movo.Fakes/debug/Movo.Fakes.dll`, '--port', '7707'], { stdio: 'ignore', env: { ...process.env, MOVO_FAKE_FOLDER: `${at}/sabnzbd` } });
 const film = `media/Movies/${name}/${name}.mkv`; execFileSync('dd', ['if=/dev/urandom', `of=${at}/${film}`, 'bs=1m', 'count=2500'], { stdio: 'ignore' }); const sum = execFileSync('openssl', ['dgst', '-sha256', '-r', `${at}/${film}`], { encoding: 'utf8' }).split(' ')[0];
-writeFileSync(`${at}/compose.yaml`, `${shut(readFileSync(`${root}install/docker/compose.yaml`, 'utf8'), { Outside__Tmdb: 'http://host.docker.internal:7707/tmdb/', Outside__TmdbImages: 'http://host.docker.internal:7707/tmdb/' }).replace('ghcr.io/unhingged/movo:latest', 'movo-install-test:0.1.0').replace('"6686:6686"', '"127.0.0.1:6707:6686"').replace('/mnt/storage', `${at}/media`).replace('/media\n', `/media\n      - ${volume}:/second\n`)}volumes:\n  ${volume}:\n    external: true\n`);
+writeFileSync(`${at}/compose.yaml`, `${shut(readFileSync(`${root}install/docker/compose.yaml`, 'utf8'), { Outside__Tmdb: 'http://host.docker.internal:7707/tmdb/', Outside__TmdbImages: 'http://host.docker.internal:7707/tmdb/' }).replace('ghcr.io/unhingged/movo:latest', ours).replace('"6686:6686"', '"127.0.0.1:6707:6686"').replace('/mnt/storage', `${at}/media`).replace('/media\n', `/media\n      - ${volume}:/second\n`)}volumes:\n  ${volume}:\n    external: true\n`);
 const part = () => +inside('find /media /second -name "*.part" -exec stat -c %s {} + 2>/dev/null | head -1') || 0;
 try {
-  docker('volume', 'create', volume); docker('run', '--rm', '-u', '0', '--network', 'none', '--name', 'movo-install-help', '--entrypoint', 'sh', '-v', `${volume}:/second`, 'movo-install-test:0.1.0', '-c', 'mkdir -p /second/Movies && chown -R 1000:1000 /second');
+  docker('volume', 'create', volume); docker('run', '--rm', '-u', '0', '--network', 'none', '--name', 'movo-install-help', '--entrypoint', 'sh', '-v', `${volume}:/second`, ours, '-c', 'mkdir -p /second/Movies && chown -R 1000:1000 /second');
   const up = compose('up', '-d', '--pull', 'never'); if (up.code !== 0) throw new Error(up.out); await answers();
   await api('POST', '/setup/code', { code: '' }); const code = docker('logs', 'movo').out.match(/type this code there: (\S+)/)?.[1];
   await must('POST', '/setup/owner', { name: 'Nora', password: 'a long made up password 7', email: null, serverName: 'Home', code }); await must('PUT', '/catalogue/key', { key: 'a-made-up-key-0123456789', region: 'US' });

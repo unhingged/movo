@@ -189,13 +189,20 @@ public class FinderTests
             Assert.Equal((1, 1), (here.Total, here.Here));
             Assert.Equal(typed is "glas orchrad" ? "Glass Orchard" : typed is "üvegkret" ? "Üvegkert" : null, here.Instead);
             Assert.Equal(here.Instead is null ? 1 : 0, (await Ask(aron, typed, "&only=library&exact=true")).Here);
+            // From the page movo had read when the film came, so nobody is asked
+            Assert.NotNull(here.Titles[0].Minutes);
         }
+
+        // Halfway through "Glass Orchard" and "The Quiet Harbor"
+        foreach (var typed in new[] { "gl", "Glass o" }) Assert.Equal(["m-103"], (await Ask(aron, typed, "&only=library")).Titles.Select(t => t.Id));
+        foreach (var typed in new[] { "th", "the", "The q" }) Assert.Empty((await Ask(aron, typed, "&only=library")).Titles);
 
         Assert.Empty((await Ask(aron, "low tide", "&only=library")).Titles);
         Assert.Empty(home.Tmdb.Asked);
         var both = await Ask(aron, "glass orchard");
         Assert.Equal((1, 2), (both.Here, both.Total));
         Assert.Equal(StandingKind.Here, both.Titles[0].Standing.Kind);
+        Assert.Equal((true, true), (both.Titles[0].Minutes is > 0, both.Titles.Skip(1).All(t => t.Minutes is null)));
     }
 
     [Fact]
@@ -216,6 +223,12 @@ public class FinderTests
         Assert.Equal(["m-103"], (await FinderTests.Ask(aron, "orchad", "&only=library")).Titles.Select(t => t.Id));
         Assert.Null((await Ask("q=orchard")).Instead);
         Assert.Null((await Ask("q=zzzz")).Instead);
+        // Halfway through "The Quiet Harbor"
+        foreach (var typed in new[] { "t", "th", "the", "the%20", "the%20q" }) Assert.Equal("m-101", (await List($"q={typed}")).Split(' ')[^1]);
+        Assert.Equal("m-101", await List("q=the"));
+        // And the same in the search of the whole library
+        foreach (var typed in new[] { "th", "the", "The q" }) Assert.Equal(["m-101"], (await FinderTests.Ask(aron, typed, "&only=library")).Titles.Select(t => t.Id));
+        Assert.Null((await Ask("q=the")).Instead);
         Assert.Equal("m-103", await List("q=%C3%BCvegkert"));
         Assert.Equal("s-201", await List("q=ap%C3%A1ly"));
         Assert.Equal("", await List("q=low%20tide&kind=movie"));

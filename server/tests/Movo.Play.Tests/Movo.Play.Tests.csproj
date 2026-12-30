@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../Movo.Fakes/Movo.Fakes.csproj" />
+    <ProjectReference Include="../../Movo.Play/Movo.Play.csproj" />
+    <ProjectReference Include="../../Movo.People/Movo.People.csproj" />
+    <ProjectReference Include="../../Movo.Notify/Movo.Notify.csproj" />
+    <!-- Only for the test that starts on top of what movo 0.2.0 has saved -->
+    <ProjectReference Include="../../Movo.Catalogue/Movo.Catalogue.csproj" />
+    <ProjectReference Include="../../Movo.Downloads/Movo.Downloads.csproj" />
+    <ProjectReference Include="../../Movo.Indexers/Movo.Indexers.csproj" />
+    <ProjectReference Include="../../Movo.Requests/Movo.Requests.csproj" />
+    <None Include="../Movo.Whole.Tests/Stored/0.2.0.*" LinkBase="Stored" CopyToOutputDirectory="PreserveNewest" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

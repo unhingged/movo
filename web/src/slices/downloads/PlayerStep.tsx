@@ -6,7 +6,7 @@ import { PlayerRow } from './PlayerSheet';
 export default function PlayerStep({ onDone, onSkip }: SetupStepProps) {
   const on = usePlayerOn();
   return (
-    <StepBody title="Where do you watch?" text="movo opens a title in Jellyfin as soon as it's ready, and your household can sign in with the accounts it already has there." skip="Without it, movo can't open titles for you." onSkip={on ? undefined : onSkip} main={{ label: 'Continue', onClick: onDone, disabled: !on }}>
+    <StepBody title="Do you use Jellyfin?" text="You don't need it, because movo plays films itself. If your household already uses it, new films show up there too, and people can sign in with the accounts they have." skip="Without it, you watch in movo." onSkip={on ? undefined : onSkip} main={{ label: 'Continue', onClick: onDone, disabled: !on }}>
       <PlayerRow />
     </StepBody>
   );

@@ -14,6 +14,7 @@ using Movo.Downloads;
 using Movo.Indexers;
 using Movo.Notify;
 using Movo.People;
+using Movo.Play;
 using Movo.Requests;
 
 namespace Movo.Whole.Tests;
@@ -27,12 +28,12 @@ static class Stored
     public static readonly string Folder = Here();
     static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
-    public static IReadOnlyList<IModule> Modules => [new PeopleModule(), new NotifyModule(), new CatalogueModule(), new IndexersModule(), new DownloadsModule(), new RequestsModule()];
+    public static IReadOnlyList<IModule> Modules => [new PeopleModule(), new NotifyModule(), new CatalogueModule(), new IndexersModule(), new DownloadsModule(), new RequestsModule(), new PlayModule()];
 
     public static Db Open(string path) => new(new DbContextOptionsBuilder<Db>().UseSqlite($"Data Source={path};Pooling=False").Options, Modules);
 
     /// <summary>What no table and no setting names: it is locked before it is saved, or it is a file.</summary>
-    static readonly string[] Others = ["Movo.Indexers.Secret", "Movo.Grab", "Movo.Notify.Mail", "Movo.Notify.Push", "Movo.Notify.Backups+KeptKey", "Movo.Notify.Backups+Inside", "Movo.Notify.Vault+Start", "Movo.Care+Note", "Movo.Indexers.NCore+Missed"];
+    static readonly string[] Others = ["Movo.Indexers.Secret", "Movo.Grab", "Movo.Notify.Mail", "Movo.Notify.Push", "Movo.Notify.Backups+KeptKey", "Movo.Notify.Backups+Inside", "Movo.Notify.Vault+Start", "Movo.Care+Note", "Movo.Indexers.NCore+Missed", "Movo.Catalogue.Omdb+Said"];
 
     // ---------- As JSON ----------
 

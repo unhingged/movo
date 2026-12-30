@@ -105,7 +105,7 @@ public enum OutsideWay { Tailscale, Domain }
 public enum UpdateStage { Backup, Download, Start, Check }
 
 /// <summary>The same as UpdateState in Ports.cs, for the page.</summary>
-public sealed record UpdateView(string? Newer, IReadOnlyList<string> News, bool ByButton, string? Command, UpdateStage? Step, string? Failed, string? Why, DateTimeOffset? LookedAt, string? Trouble);
+public sealed record UpdateView(string? Newer, IReadOnlyList<string> News, bool ByButton, string? Command, UpdateStage? Step, string? Failed, string? Why, DateTimeOffset? LookedAt, string? Trouble, bool CanCheck = true);
 
 /// <summary>Home is how people at home reach movo. OnlyHere: no other device can reach it. Runs says how, such as "In Docker".</summary>
 public sealed record ServerView(string Name, string Version, string Runs, string Home, bool OnlyHere, string? Outside, OutsideWay? Way, bool CanRestart, UpdateView Update);

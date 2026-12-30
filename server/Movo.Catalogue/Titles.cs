@@ -37,7 +37,7 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
     public async Task<IReadOnlyList<EpisodeInfo>> Episodes(string titleId, int season, CancellationToken cancel = default)
     {
         if (Tmdb.Read(titleId).Kind is TitleKind.Movie) return [];
-        return [.. ((await tmdb.Season(titleId, season, cancel))?.Value.Episodes ?? []).Select(e => new EpisodeInfo(season, e.EpisodeNumber, e.Name is { Length: > 0 } n ? n : $"Episode {e.EpisodeNumber}", Dates.Of(e.AirDate)))];
+        return [.. ((await tmdb.Season(titleId, season, cancel))?.Value.Episodes ?? []).Select(e => new EpisodeInfo(season, e.EpisodeNumber, e.Name is { Length: > 0 } n ? n : $"Episode {e.EpisodeNumber}", Dates.Of(e.AirDate), e.StillPath is not null, e.Runtime is > 0 ? e.Runtime : null))];
     }
 
     public async Task<IReadOnlyList<TitleGuess>> Guess(string name, int? year, TitleKind? kind, CancellationToken cancel = default) =>
@@ -134,6 +134,8 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
     const string To = "aaaaaaaaacccddeeeeeeegiiiiiiilnnnoooooooodrrsssstttuuuuuuuuyyzzz";
 
     // ---------- What movo knows by itself ----------
+
+    public Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => services.GetRequiredService<Pages>().Newest(take, without, who, cancel);
 
     public Task<Dictionary<string, Known>> Known(IReadOnlyCollection<string> ids, CancellationToken cancel) => Known(ids, k => k, k => k.Id, cancel);
 

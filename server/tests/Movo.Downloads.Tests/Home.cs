@@ -55,7 +55,7 @@ sealed class Home : IAsyncDisposable
             s.AddSingleton<TimeProvider>(_ => home!.Clock);
             s.AddSingleton<Func<Home>>(() => home!);
             s.AddScoped<IHandle<DownloadMoved>, Ear<DownloadMoved>>().AddScoped<IHandle<DownloadFinished>, Ear<DownloadFinished>>().AddScoped<IHandle<DownloadStuck>, Ear<DownloadStuck>>().AddScoped<IHandle<DownloadFreed>, Ear<DownloadFreed>>()
-                .AddScoped<IHandle<Reachable>, Ear<Reachable>>().AddScoped<IHandle<DownloadFailed>, Ear<DownloadFailed>>().AddScoped<IHandle<CheckNeeded>, Ear<CheckNeeded>>().AddScoped<IHandle<DownloadLanded>, Ear<DownloadLanded>>();
+                .AddScoped<IHandle<Reachable>, Ear<Reachable>>().AddScoped<IHandle<DownloadFailed>, Ear<DownloadFailed>>().AddScoped<IHandle<CheckNeeded>, Ear<CheckNeeded>>().AddScoped<IHandle<DownloadLanded>, Ear<DownloadLanded>>().AddScoped<IHandle<OldFilmSettled>, Ear<OldFilmSettled>>();
         });
         home = new() { App = app, Root = root, Torrents = torrents, Usenet = sab, Jellyfin = jelly };
         home.Library.All.Clear();
@@ -105,8 +105,23 @@ sealed class Home : IAsyncDisposable
     public Task<Job> Job(string id) => With<Db, Job>(async db => await db.Set<Job>().AsNoTracking().FirstAsync(j => j.Id == id));
     public Task<List<Job>> Jobs() => With<Db, List<Job>>(db => db.Set<Job>().AsNoTracking().OrderBy(j => j.At).ToListAsync());
 
-    public Task<string> Start(string titleId, string release, byte[]? torrent = null, Sharing? sharing = null, IReadOnlyList<int>? seasons = null, IReadOnlyList<EpisodeRef>? episodes = null, string request = "r1", string? folder = null) =>
-        With<IDownloads, string>(d => d.Start(new(Protocol.Torrent, release, torrent ?? TorrentFile.Make(release, [1, 2, 3], "x"), null, sharing), new(request, Titles.Of(titleId), seasons ?? [], episodes ?? [], folder)));
+    public Task<string> Start(string titleId, string release, byte[]? torrent = null, Sharing? sharing = null, IReadOnlyList<int>? seasons = null, IReadOnlyList<EpisodeRef>? episodes = null, string request = "r1", string? folder = null, OldFilm? old = null) =>
+        With<IDownloads, string>(d => d.Start(new(Protocol.Torrent, release, torrent ?? TorrentFile.Make(release, [1, 2, 3], "x"), null, sharing), new(request, Titles.Of(titleId), seasons ?? [], episodes ?? [], folder) { Old = old }));
+
+    /// <summary>A film somebody had before movo, with subtitles of their own. The library knows the film.</summary>
+    public async Task<string> Had(string titleId, string file, byte[] content)
+    {
+        var path = Path.Combine(Movies, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, content);
+        File.SetLastWriteTimeUtc(path, new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await File.WriteAllTextAsync(Path.ChangeExtension(path, "en.srt"), "mine");
+        await Library.Add(titleId, [new(path, content.Length, new Names().Read(Path.GetFileName(file)), [])], []);
+        return path;
+    }
+
+    /// <summary>Nora looks at the page and presses "Replace it with this".</summary>
+    public async Task<OldFilm> Seen(string titleId) => (await With<IDownloads, OldFilm?>(d => d.FromBefore(titleId)))! with { By = "Nora" };
 
     /// <summary>One look at the apps and one round of filing, as the loops do it.</summary>
     public async Task Round()
@@ -124,9 +139,9 @@ sealed class Home : IAsyncDisposable
     }
 
     /// <summary>The download is complete, with these files in it.</summary>
-    public async Task<string> Arrives(string titleId, string release, Dictionary<string, byte[]> files, Sharing? sharing = null, IReadOnlyList<int>? seasons = null, IReadOnlyList<EpisodeRef>? episodes = null, string request = "r1", string? folder = null)
+    public async Task<string> Arrives(string titleId, string release, Dictionary<string, byte[]> files, Sharing? sharing = null, IReadOnlyList<int>? seasons = null, IReadOnlyList<EpisodeRef>? episodes = null, string request = "r1", string? folder = null, OldFilm? old = null)
     {
-        var id = await Start(titleId, release, sharing: sharing, seasons: seasons, episodes: episodes, request: request, folder: folder);
+        var id = await Start(titleId, release, sharing: sharing, seasons: seasons, episodes: episodes, request: request, folder: folder, old: old);
         Torrents.Finish((await Job(id)).AppId!, files);
         await Round();
         return id;

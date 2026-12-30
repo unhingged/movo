@@ -135,22 +135,22 @@ public class ServerTests
         await using var home = await Home.Start(change: s => s.AddSingleton<IUpdates, StandInUpdates>());
         var nora = await home.App.SignIn("Nora", Role.Owner);
         var updates = (StandInUpdates)home.App.Services.GetRequiredService<IUpdates>();
-        (updates.Pace, updates.Newer, updates.Bad) = (TimeSpan.FromMilliseconds(10), new("0.2.0", ["Faster start"]), true);
+        (updates.Pace, updates.Newer, updates.Bad) = (TimeSpan.FromMilliseconds(10), new("99.0.0", ["Faster start"]), true);
         Task<ServerView> Look() => nora.Send("GET", "/api/server").Read<ServerView>();
         var before = await Look();
-        Assert.Equal(("0.2.0", "Faster start", null), (before.Update.Newer, before.Update.News.Single(), before.Update.Step));
+        Assert.Equal(("99.0.0", "Faster start", null), (before.Update.Newer, before.Update.News.Single(), before.Update.Step));
 
         await nora.Send("POST", "/api/server/update");
         await updates.Running;
         var after = await Look();
-        Assert.Equal((before.Version, "0.2.0", "0.2.0"), (after.Version, after.Update.Failed, after.Update.Newer));
-        Assert.Equal([($"Update to 0.2.0 failed", true), ("Backup made", false)], (await History(nora)).Select(h => (h.Title, h.Problem)));
+        Assert.Equal((before.Version, "99.0.0", "99.0.0"), (after.Version, after.Update.Failed, after.Update.Newer));
+        Assert.Equal([($"Update to 99.0.0 failed", true), ("Backup made", false)], (await History(nora)).Select(h => (h.Title, h.Problem)));
         Assert.Equal("Before the update", (await History(nora))[1].Text);
 
         await nora.Send("POST", "/api/server/update");
         await updates.Running;
         after = await Look();
-        Assert.Equal(("0.2.0", null, null), (after.Version, after.Update.Failed, after.Update.Newer));
+        Assert.Equal(("99.0.0", null, null), (after.Version, after.Update.Failed, after.Update.Newer));
 
         await nora.Send("POST", "/api/server/restart");
         Assert.Equal(1, updates.Restarts);
@@ -228,7 +228,7 @@ public class ServerTests
             string made;
             await using (var old = await Home.Start())
             {
-                old.App.Services.GetRequiredService<IConfiguration>()["running"] = "0.2.0";
+                old.App.Services.GetRequiredService<IConfiguration>()["running"] = "99.0.0";
                 var owner = await old.App.SignIn("Nora", Role.Owner);
                 await old.App.With(async s => { await s.GetRequiredService<IBackups>().OwnerSaid("nora", "blue tomato soup"); return 0; });
                 var one = await owner.Send("POST", "/api/backup").Read<BackupView>();
@@ -242,16 +242,16 @@ public class ServerTests
             Directory.CreateDirectory(view.Folder);
             File.Copy(made, Path.Combine(view.Folder, Path.GetFileName(made)));
             var found = Assert.Single((await fresh.Send("GET", "/api/backup").Read<BackupsView>()).Backups);
-            Assert.Equal(("0.2.0", true, false), (found.Version, found.TooNew, found.Here));
+            Assert.Equal(("99.0.0", true, false), (found.Version, found.TooNew, found.Here));
             Assert.Equal("newer", (await fresh.Send("POST", $"/api/backup/{found.Id}/restore", new RestoreBackup("blue tomato soup")).Problem()).Code);
             Assert.Equal("update", (await fresh.Send("POST", "/api/backup/update").Problem()).Code);
 
             var updates = (StandInUpdates)home.App.Services.GetRequiredService<IUpdates>();
-            (updates.Pace, updates.Newer) = (TimeSpan.FromMilliseconds(5), new("0.2.0", []));
+            (updates.Pace, updates.Newer) = (TimeSpan.FromMilliseconds(5), new("99.0.0", []));
             await fresh.Send("POST", "/api/backup/update");
             await updates.Running;
             var after = await fresh.Send("GET", "/api/backup").Read<BackupsView>();
-            Assert.Equal(("0.2.0", false), (after.Version, after.Backups.Single(b => b.Id == found.Id).TooNew));
+            Assert.Equal(("99.0.0", false), (after.Version, after.Backups.Single(b => b.Id == found.Id).TooNew));
             await fresh.Send("POST", $"/api/backup/{found.Id}/restore", new RestoreBackup("blue tomato soup")).Read<RestoredView>();
             Assert.Equal("signed-out", (await fresh.Send("GET", "/api/backup").Problem()).Code);
             await home.App.Services.GetRequiredService<History>().Asking;

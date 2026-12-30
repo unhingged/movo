@@ -18,8 +18,18 @@ export interface Addresses {
 
 export type AfterDownload = 'auto' | 'link' | 'copy' | 'move';
 
+export interface AgeRating {
+  label: string;
+  country: string;
+}
+
 export interface AnswerRequest {
   yes: boolean;
+}
+
+export interface AppDevice {
+  kind: ScreenKind;
+  name: string;
 }
 
 export type AppKind = 'qBittorrent' | 'sabnzbd';
@@ -205,6 +215,20 @@ export interface BetterCopies {
   speed: number | null;
   language: string | null;
   stays: boolean;
+  old: OldFile | null;
+}
+
+export interface CarryOn {
+  titleId: string;
+  name: string;
+  kind: TitleKind;
+  season: number | null;
+  episode: number | null;
+  episodeName: string | null;
+  at: number;
+  length: number | null;
+  watchedAt: string;
+  hasStill: boolean;
 }
 
 export interface CatalogueKey {
@@ -292,6 +316,17 @@ export interface ClueView {
   text: string;
 }
 
+export interface CollectionPart {
+  name: string;
+  part: number | null;
+  of: number | null;
+}
+
+export interface CollectionView {
+  name: string;
+  titles: TitleCard[];
+}
+
 export type Computer = 'docker' | 'windows' | 'mac' | 'linux';
 
 export interface ConnectNtfy {
@@ -337,13 +372,12 @@ export interface DiscoverView {
   lead: TitleCard[];
   rows: DiscoverRow[];
   oldSince: string | null;
+  popular: TitleCard[];
 }
 
 export interface DoorView {
   jellyfin: boolean;
   email: boolean;
-  owner: string | null;
-  helpers: PersonRef[];
   on: Computer | null;
 }
 
@@ -457,6 +491,8 @@ export interface FiledView {
   size: number;
   at: string;
 }
+
+export type FindState = 'missing' | 'looking' | 'none' | 'waits';
 
 export interface FitsView {
   count: number;
@@ -600,6 +636,16 @@ export interface HelloView {
   id: string;
 }
 
+export interface ImdbView {
+  on: boolean;
+  state: ScoresState;
+  titles: number;
+  bytes: number;
+  madeAt: string | null;
+  lookedAt: string | null;
+  says: string | null;
+}
+
 export interface IndexerChange {
   name: string | null;
   on: boolean | null;
@@ -739,11 +785,13 @@ export interface JoinForm {
   name: string;
   password: string;
   email: string | null;
+  device: AppDevice | null;
 }
 
 export interface JoinedView {
   person: PersonView;
   new: boolean;
+  token: string | null;
 }
 
 export interface KeptFile {
@@ -786,6 +834,7 @@ export interface LibraryFolderForm {
   path: string;
   kind: TitleKind;
   tag: string | null;
+  qualityId: string | null;
 }
 
 export interface LibraryFolderView {
@@ -800,6 +849,8 @@ export interface LibraryFolderView {
   says: string | null;
   vanished: number;
   readAt: string | null;
+  qualityId: string | null;
+  mayHaveQuality: boolean;
 }
 
 export interface LibraryTitle {
@@ -810,6 +861,7 @@ export interface LibraryTitle {
   episodesMissing: number;
   goneAt: string | null;
   seasons: number[];
+  lacks: SubtitleLack | null;
 }
 
 export interface LibraryView {
@@ -819,6 +871,7 @@ export interface LibraryView {
   genres: string[];
   newest: string | null;
   instead: string | null;
+  lacking: number;
 }
 
 export interface Limit {
@@ -834,6 +887,13 @@ export interface LinkAnswer {
 
 export interface ListRefreshed {
   mended: string[];
+}
+
+export interface LockedFolder {
+  path: string;
+  titles: number;
+  inContainer: boolean;
+  runsAs: string;
 }
 
 export interface LogView {
@@ -882,6 +942,14 @@ export interface MyNews {
   topic: string | null;
   choices: NewsChoice[];
   owner: string;
+}
+
+export interface MySubtitles {
+  languages: string[];
+  sounds: boolean;
+  same: boolean;
+  home: SubtitleLanguage[];
+  all: SubtitleLanguage[];
 }
 
 export interface NameForm {
@@ -984,6 +1052,30 @@ export interface OfferView {
   whyNot: string[];
 }
 
+export interface OldChoice {
+  delete: OldFile | null;
+}
+
+export interface OldFile {
+  path: string;
+  size: number;
+  changedAt: string;
+}
+
+export interface OmdbKey {
+  key: string;
+}
+
+export interface OmdbView {
+  on: boolean;
+  state: ScoresState;
+  key: string | null;
+  fixed: boolean;
+  asked: number;
+  most: number;
+  says: string | null;
+}
+
 export interface OpenOutside {
   way: OutsideWay;
   address: string;
@@ -1011,6 +1103,29 @@ export interface PageCopyView {
   results: number;
   removed: number;
   at: string;
+}
+
+export interface PairAsk {
+  name: string;
+  kind: ScreenKind;
+}
+
+export interface PairForm {
+  kind: ScreenKind;
+  name: string;
+}
+
+export interface PairStart {
+  ticket: string;
+  code: string;
+  until: string;
+}
+
+export type PairState = 'waiting' | 'yes' | 'late';
+
+export interface PairView {
+  state: PairState;
+  token: string | null;
 }
 
 export interface PasswordCodeForm {
@@ -1134,6 +1249,169 @@ export interface PlacesView {
   docker: boolean;
 }
 
+export interface PlayAsk {
+  titleId: string;
+  screen: PlayScreen;
+  season: number | null;
+  episode: number | null;
+  fileId: string | null;
+  from: number | null;
+  sound: string | null;
+  most: number | null;
+}
+
+export interface PlayBusy {
+  watching: number;
+  converting: number;
+}
+
+export interface PlayChange {
+  sound: string | null;
+  most: number | null;
+  from: number | null;
+  burn: string | null;
+  subtitle: string | null;
+}
+
+export interface PlayChapter {
+  at: number;
+  name: string;
+}
+
+export interface PlayCopy {
+  id: string;
+  size: number;
+  facts: string[];
+}
+
+export interface PlayEpisode {
+  season: number;
+  episode: number;
+  here: boolean;
+  at: number | null;
+  length: number | null;
+  watched: boolean;
+}
+
+export interface PlayFind {
+  language: SubtitleLanguage;
+  reads: boolean;
+  state: FindState;
+  why: string | null;
+}
+
+export type PlayHow = 'asIs' | 'repack' | 'convert';
+
+export interface PlayLate {
+  at: number;
+  length: number;
+  when: string;
+  season: number | null;
+  episode: number | null;
+}
+
+export interface PlayNext {
+  season: number;
+  episode: number;
+  name: string | null;
+  length: number | null;
+  hasStill: boolean;
+}
+
+export interface PlayPlace {
+  at: number;
+  playing: boolean;
+}
+
+export interface PlayScreen {
+  kind: ScreenKind;
+  containers: string[];
+  video: ScreenVideo[];
+  hdr: string[];
+  sound: ScreenSound[];
+  most: number | null;
+}
+
+export interface PlaySettings {
+  atOnce: number;
+}
+
+export interface PlaySound {
+  id: string;
+  language: string | null;
+  name: string;
+  codec: string;
+  channels: number;
+  on: boolean;
+}
+
+export interface PlaySpan {
+  from: number;
+  to: number;
+}
+
+export interface PlayStart {
+  id: string;
+  how: PlayHow;
+  why: string[];
+  url: string;
+  hls: boolean;
+  from: number;
+  length: number;
+  titleId: string;
+  name: string;
+  season: number | null;
+  episode: number | null;
+  episodeName: string | null;
+  facts: string[];
+  sounds: PlaySound[];
+  subtitles: PlaySubtitle[];
+  chapters: PlayChapter[];
+  next: PlayNext | null;
+  subtitle: string | null;
+  rate: number;
+  intro: PlaySpan | null;
+  credits: number | null;
+  waits: EpisodeRef | null;
+  strip: PlayStrip | null;
+  finds: PlayFind[] | null;
+}
+
+export interface PlayStrip {
+  url: string;
+  every: number;
+  wide: number;
+  high: number;
+  across: number;
+  down: number;
+  count: number;
+}
+
+export interface PlaySubtitle {
+  id: string;
+  language: string | null;
+  name: string;
+  forced: boolean;
+  sounds: boolean;
+  picture: boolean;
+  url: string | null;
+  fresh: boolean;
+}
+
+export interface PlayTitle {
+  titleId: string;
+  at: number | null;
+  length: number | null;
+  watched: boolean;
+  facts: string[];
+  sound: string[];
+  subtitles: string[];
+  next: PlayNext | null;
+  episodes: PlayEpisode[];
+  waits: EpisodeRef | null;
+  files: PlayCopy[];
+}
+
 export interface PlayView {
   connected: boolean;
   link: string | null;
@@ -1182,6 +1460,13 @@ export interface PlayerView {
   libraries: PlayerLibrary[];
 }
 
+export interface PosterLight {
+  h1: number;
+  c1: number;
+  h2: number;
+  c2: number;
+}
+
 export interface PosterView {
   id: string;
   name: string;
@@ -1211,6 +1496,11 @@ export interface ProxyView {
   user: string | null;
 }
 
+export interface PutSubtitleFile {
+  season: number | null;
+  episode: number | null;
+}
+
 export interface QualityChange {
   movies: string | null;
   series: string | null;
@@ -1230,6 +1520,7 @@ export interface QualityChoices {
   all: QualityChoice[];
   default: string;
   languages: string[];
+  folder: string | null;
 }
 
 export interface QualityDraft {
@@ -1301,6 +1592,8 @@ export type Reach = 'anywhere' | 'home' | 'here' | 'unknown';
 export interface ReadNotes {
   ids: string[] | null;
 }
+
+export type ReasonTone = 'good' | 'know' | 'bad';
 
 export interface ReleaseFacts {
   title: string | null;
@@ -1446,6 +1739,9 @@ export interface RequestPage {
   comes: string | null;
   fileProblem: string | null;
   qualityGone: boolean;
+  old: OldFile | null;
+  stays: boolean;
+  both: string | null;
 }
 
 export interface RequestPart {
@@ -1612,6 +1908,11 @@ export interface SaveMyNews {
   own: boolean | null;
 }
 
+export interface SaveMySubtitles {
+  languages: string[];
+  sounds: boolean;
+}
+
 export interface SaveNtfyDraft {
   did: NtfyStep | null;
   key: string | null;
@@ -1624,6 +1925,27 @@ export interface SavePhones {
   again: NtfyStep | null;
 }
 
+export interface SaveSubtitleSettings {
+  home: string[] | null;
+  skip: boolean | null;
+  foreign: boolean | null;
+  sounds: boolean | null;
+  old: boolean | null;
+}
+
+export interface SaveTiming {
+  move: number;
+  stretch: number;
+  season: number | null;
+  episode: number | null;
+}
+
+export interface SayWrong {
+  what: SubtitleWrong;
+  season: number | null;
+  episode: number | null;
+}
+
 export interface ScanView {
   running: boolean;
   reading: string | null;
@@ -1634,6 +1956,42 @@ export interface ScanView {
   unsure: number;
   wall: PosterView[];
   problem: string | null;
+}
+
+export interface Score {
+  from: ScoreFrom;
+  value: number;
+  outOf: number;
+  votes: number | null;
+  url: string | null;
+  oldSince: string | null;
+}
+
+export type ScoreFrom = 'imdb' | 'rottenTomatoes' | 'metacritic' | 'tmdb';
+
+export type ScoresState = 'off' | 'waiting' | 'fine' | 'missing' | 'untested' | 'refused' | 'usedUp' | 'away';
+
+export interface ScoresSwitch {
+  imdb: boolean | null;
+  omdb: boolean | null;
+}
+
+export interface ScoresView {
+  imdb: ImdbView;
+  omdb: OmdbView;
+}
+
+export type ScreenKind = 'browser' | 'iphone' | 'ipad' | 'android' | 'appleTv' | 'androidTv';
+
+export interface ScreenSound {
+  codec: string;
+  channels: number;
+}
+
+export interface ScreenVideo {
+  codec: string;
+  bits: number;
+  height: number;
 }
 
 export interface SearchView {
@@ -1741,6 +2099,7 @@ export interface ShowTitles {
 export interface SignInForm {
   name: string;
   password: string;
+  device: AppDevice | null;
 }
 
 export interface SignedInDevice {
@@ -1749,6 +2108,11 @@ export interface SignedInDevice {
   startedAt: string;
   seenAt: string;
   here: boolean;
+}
+
+export interface SignedInView {
+  person: PersonView;
+  token: string;
 }
 
 export type SiteAccess = 'open' | 'free' | 'members';
@@ -1859,6 +2223,12 @@ export interface StraysView {
   first: StrayView[];
 }
 
+export interface StreamingView {
+  country: string;
+  services: Choice[];
+  credit: string;
+}
+
 export interface Stuck {
   code: StuckCode;
   text: string;
@@ -1868,10 +2238,213 @@ export interface Stuck {
 
 export type StuckCode = 'nothing' | 'stalled' | 'client' | 'space' | 'check' | 'sites';
 
+export interface SubtitleChange {
+  id: string;
+  at: string;
+  title: TitleRef;
+  season: number | null;
+  episode: number | null;
+  language: SubtitleLanguage;
+  text: string;
+  by: PersonRef | null;
+  undone: boolean;
+  canUndo: boolean;
+}
+
+export interface SubtitleCredit {
+  text: string;
+  name: string;
+  url: string;
+}
+
+export interface SubtitleDetail {
+  language: TitleLanguage;
+  piece: SubtitlePiece;
+  lines: SubtitleLine[];
+}
+
+export interface SubtitleDone {
+  undo: string | null;
+  piece: SubtitlePiece;
+}
+
+export interface SubtitleFile {
+  ticket: string | null;
+  name: string;
+  problem: ProblemView | null;
+  looks: SubtitleLanguage | null;
+  steps: TrialStep[];
+  lines: SubtitleLine[];
+  stem: string | null;
+}
+
+export type SubtitleFit = 'sure' | 'likely';
+
+export type SubtitleFrom = 'service' | 'film' | 'hand' | 'file' | 'copy';
+
+export interface SubtitleHistory {
+  changes: SubtitleChange[];
+  total: number;
+}
+
+export interface SubtitleLack {
+  language: SubtitleLanguage;
+  episodes: number;
+}
+
+export interface SubtitleLanguage {
+  code: string;
+  name: string;
+}
+
+export interface SubtitleLine {
+  at: number;
+  text: string;
+}
+
+export interface SubtitleLook {
+  season: number | null;
+  episodes: number[] | null;
+}
+
+export interface SubtitleNeed {
+  id: string;
+  kind: SubtitleNeedKind;
+  titles: number;
+  path: string | null;
+  title: TitleRef | null;
+  season: number | null;
+  episode: number | null;
+  language: SubtitleLanguage | null;
+  by: PersonRef | null;
+}
+
+export type SubtitleNeedKind = 'signIn' | 'folder' | 'outOfStep' | 'key';
+
+export interface SubtitleOffer {
+  id: string;
+  title: string;
+  best: boolean;
+  taken: boolean;
+  why: SubtitleReason[];
+}
+
+export interface SubtitleOffers {
+  offers: SubtitleOffer[];
+  noneFits: boolean;
+  left: number;
+  goesOnAt: string | null;
+}
+
+export interface SubtitlePiece {
+  season: number | null;
+  episode: number | null;
+  state: SubtitleState;
+  step: SubtitleStep | null;
+  found: number | null;
+  from: SubtitleFrom | null;
+  fit: SubtitleFit | null;
+  movedBy: number | null;
+  at: string | null;
+  sounds: boolean;
+  foreign: boolean;
+  tries: number;
+  passedOver: number;
+  lastAt: string | null;
+  nextAt: string | null;
+  mine: boolean;
+  saidBy: PersonRef | null;
+  file: string | null;
+}
+
+export interface SubtitleReader {
+  person: PersonRef;
+  languages: SubtitleLanguage[];
+  sounds: boolean;
+}
+
+export interface SubtitleReason {
+  tone: ReasonTone;
+  text: string;
+}
+
+export type SubtitleService = 'off' | 'fine' | 'usedUp' | 'refused' | 'away';
+
+export interface SubtitleSettings {
+  service: SubtitleService;
+  user: string | null;
+  used: number;
+  most: number;
+  goesOnAt: string | null;
+  since: string | null;
+  home: string[];
+  skip: boolean;
+  foreign: boolean;
+  sounds: boolean;
+  old: boolean;
+  all: SubtitleLanguage[];
+  readers: SubtitleReader[];
+  waiting: number;
+  oldCount: number;
+  sweep: SubtitleSweep | null;
+  locked: LockedFolder[];
+  last: SubtitleChange | null;
+  credit: SubtitleCredit;
+  key: string | null;
+  keyFixed: boolean;
+  keyRefused: boolean;
+}
+
+export interface SubtitleSignIn {
+  user: string;
+  password: string;
+  key: string | null;
+}
+
+export interface SubtitleStart {
+  ticket: string;
+  old: boolean | null;
+}
+
+export type SubtitleState = 'inside' | 'here' | 'wrong' | 'looking' | 'notNeeded' | 'notSaved' | 'noneYet' | 'waiting' | 'usedUp' | 'refused' | 'away' | 'off' | 'older';
+
+export type SubtitleStep = 'asking' | 'comparing' | 'saving';
+
+export interface SubtitleSweep {
+  done: number;
+  of: number;
+}
+
+export interface SubtitleTell {
+  on: boolean;
+}
+
+export interface SubtitleTrial {
+  trial: Trial;
+  ticket: string | null;
+  most: number | null;
+}
+
+export type SubtitleWrong = 'step' | 'letters' | 'other' | 'poor';
+
+export interface SubtitlesView {
+  service: SubtitleService;
+  left: number | null;
+  most: number | null;
+  goesOnAt: string | null;
+  since: string | null;
+  boss: string;
+  home: SubtitleLanguage[];
+  mine: SubtitleLanguage[];
+  credit: SubtitleCredit | null;
+  keyRefused: boolean;
+}
+
 export interface SwapCopy {
   offerId: string | null;
   season: number | null;
   kind: WrongKind | null;
+  old: OldFile | null;
 }
 
 export interface TagCount {
@@ -1913,6 +2486,7 @@ export interface TakeLink {
 export interface TakeRelease {
   offerId: string;
   anyway: boolean;
+  old: OldFile | null;
 }
 
 export interface TestFailure {
@@ -1940,6 +2514,21 @@ export interface TestStep {
   title: string;
   text: string | null;
   state: StepState;
+}
+
+export interface TimingView {
+  against: SubtitleLanguage | null;
+  lines: number;
+  before: number;
+  after: number;
+  move: number;
+  stretch: number;
+  from: number;
+  to: number;
+  others: WordSpan[];
+  words: WordSpan[];
+  countsFrom: number;
+  counts: number[];
 }
 
 export interface TitleAsk {
@@ -1978,6 +2567,7 @@ export interface TitleCard {
   hasLettering: boolean;
   minutes: number | null;
   seasons: number | null;
+  comes: string | null;
 }
 
 export interface TitleFile {
@@ -1989,6 +2579,14 @@ export interface TitleFile {
 }
 
 export type TitleKind = 'movie' | 'series';
+
+export interface TitleLanguage {
+  language: SubtitleLanguage;
+  home: boolean;
+  mine: boolean;
+  told: boolean;
+  pieces: SubtitlePiece[];
+}
 
 export interface TitlePage {
   titles: TitleCard[];
@@ -2017,6 +2615,22 @@ export interface TitleRequest {
   seasons: number[];
   episodes: EpisodeRef[];
   swap: boolean;
+}
+
+export interface TitleSeen {
+  titleId: string;
+  watched: boolean;
+  part: number | null;
+}
+
+export type TitleStatus = 'rumored' | 'planned' | 'inProduction' | 'postProduction' | 'pilot' | 'released' | 'returning' | 'ended' | 'canceled';
+
+export interface TitleSubtitles {
+  titleId: string;
+  kind: TitleKind;
+  here: boolean;
+  languages: TitleLanguage[];
+  gets: SubtitleLanguage[];
 }
 
 export interface TitleView {
@@ -2048,11 +2662,32 @@ export interface TitleView {
   hasPoster: boolean;
   oldSince: string | null;
   frees: number | null;
+  hasBackdrop: boolean;
+  hasLettering: boolean;
+  scores: Score[];
+  scoreCredits: string[];
+  awards: string | null;
+  trailers: TrailerView[];
+  tagline: string | null;
+  status: TitleStatus | null;
+  age: AgeRating | null;
+  countries: string[];
+  studios: string[];
+  networks: string[];
+  collection: CollectionPart | null;
+  streaming: StreamingView | null;
 }
 
 export interface TitleWith {
   title: TitleCard;
   names: string[];
+}
+
+export interface TrailerView {
+  key: string;
+  name: string;
+  language: string | null;
+  official: boolean;
 }
 
 export interface Trial {
@@ -2116,9 +2751,36 @@ export interface UpdateView {
   why: string | null;
   lookedAt: string | null;
   trouble: string | null;
+  canCheck: boolean;
+}
+
+export interface WatchView {
+  next: EpisodeRef;
+  percent: number;
+  seen: EpisodeRef[];
+  link: string | null;
+}
+
+export interface WatchedForm {
+  on: boolean;
+  season: number | null;
+  episode: number | null;
+}
+
+export interface WordSpan {
+  at: number;
+  long: number;
+}
+
+export interface WrongAnswered {
+  outcome: WrongOutcome;
+  letters: number;
+  piece: SubtitlePiece;
 }
 
 export type WrongKind = 'language' | 'subtitles' | 'picture' | 'other';
+
+export type WrongOutcome = 'timing' | 'fixed' | 'right' | 'replacing' | 'noted';
 
 export interface WrongPage {
   titleId: string;

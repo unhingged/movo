@@ -116,7 +116,7 @@ public sealed class Sabnzbd : IApp
             "Repairing" => ("checking", "Repairing the files"),
             "Fetching" => ("checking", "Fetching repair files"),
             "Extracting" => ("checking", "Unpacking"),
-            "Moving" => ("checking", "Moving to the finished folder"),
+            "Moving" => ("checking", "Complete, and moving over"),
             _ => ("checking", "Finishing up"),
         };
         var full = state == "failed" && (s.Failed?.Contains("disk full", StringComparison.OrdinalIgnoreCase) == true || s.Failed?.Contains("no space", StringComparison.OrdinalIgnoreCase) == true || s.Failed?.Contains("not enough space", StringComparison.OrdinalIgnoreCase) == true);

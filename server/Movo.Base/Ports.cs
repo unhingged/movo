@@ -20,7 +20,7 @@ public sealed record TitleInfo(string Id, TitleKind Kind, string Name, string Or
 
 public sealed record SeasonInfo(int Number, int Episodes, DateOnly? Airs);
 
-public sealed record EpisodeInfo(int Season, int Number, string Name, DateOnly? Airs);
+public sealed record EpisodeInfo(int Season, int Number, string Name, DateOnly? Airs, bool Picture = false, int? Minutes = null);
 
 public interface ICatalogue
 {
@@ -45,6 +45,9 @@ public interface ICatalogue
         return known;
     }
 
+    /// <summary>What is in the library, the newest first, as the pages show it to this person. Without the titles somebody names. From movo's own tables, and never from outside.</summary>
+    Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<TitleCard>>([]);
+
     /// <summary>The file with the poster on this server's disk, for a letter. Null when there is none, or when it can't be fetched now.</summary>
     Task<string?> Poster(string titleId, CancellationToken cancel = default) => Task.FromResult<string?>(null);
 }
@@ -56,7 +59,11 @@ public sealed record TitleBrief(string Id, TitleKind Kind, string Name, int? Yea
 public sealed record TitleGuess(TitleInfo Title, double Sure);
 
 /// <summary>Tag is null for the ordinary folder of its kind; otherwise only downloads with that tag go there.</summary>
-public sealed record LibraryFolder(string Id, string Path, TitleKind Kind, string? QualityId, string? Tag);
+public sealed record LibraryFolder(string Id, string Path, TitleKind Kind, string? QualityId, string? Tag)
+{
+    /// <summary>Whether it is sure what goes into a folder with this tag before there is a release. Only such a folder can have a quality of its own: with 4K, HDR or a language the release comes first.</summary>
+    public static bool Sure(string? tag) => tag is null or "kids" or "animation" or "documentary";
+}
 
 /// <summary>Path is the whole path as movo sees it.</summary>
 public sealed record HeldFile(string Path, long Size, ReleaseFacts Facts, IReadOnlyList<EpisodeRef> Episodes);
@@ -124,7 +131,14 @@ public interface IReleases
 // ---------- Downloads: the download apps, the folders, and what happens to a finished file ----------
 
 /// <summary>FolderId is a library folder somebody chose for this request. Null when movo chooses.</summary>
-public sealed record Order(string RequestId, TitleInfo Title, IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes, string? FolderId = null);
+public sealed record Order(string RequestId, TitleInfo Title, IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes, string? FolderId = null)
+{
+    /// <summary>The film from before movo that goes once this one is in its place. Only there when somebody who runs movo looked at that very file and said so.</summary>
+    public OldFilm? Old { get; init; }
+}
+
+/// <summary>A film that was in the library before movo, as it lay on the disk when somebody saw it. Stamp is how Downloads knows it again, By the name of whoever wants it gone.</summary>
+public sealed record OldFilm(string Path, long Size, DateTimeOffset ChangedAt, string Stamp, string By = "");
 
 /// <summary>Free is null when nobody can tell.</summary>
 public sealed record Room(string Folder, long? Free, bool Enough);
@@ -148,11 +162,23 @@ public interface IDownloads
     Task Remove(string downloadId, CancellationToken cancel = default);
     Task<Room> RoomFor(TitleKind kind, long size, CancellationToken cancel = default);
 
+    /// <summary>
+    /// The library folder a title goes into, as far as that is sure before there is a release: the one somebody chose for it, one for kids, animation or documentaries, or the
+    /// ordinary one of its kind. Its QualityId is only there when the folder has a quality of its own that counts.
+    /// </summary>
+    Task<LibraryFolder?> FolderOf(TitleInfo title, string? chosen, CancellationToken cancel = default) => Task.FromResult<LibraryFolder?>(null);
+
     /// <summary>What lies in the finished folder and belongs to no request, for "Use a file you have".</summary>
     Task<IReadOnlyList<LooseFile>> Loose(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<LooseFile>>([]);
 
     /// <summary>Which of these library files movo filed itself, and nobody changed since. Only they go when a newer copy comes. One that was there before movo stays beside it.</summary>
     Task<IReadOnlyList<string>> Ours(IReadOnlyCollection<string> paths, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<string>>([.. paths]);
+
+    /// <summary>The one file of this movie that was there before movo, as it lies on the disk now. Null when movo would leave it alone: there are several, it is reached through a link, it belongs to another title too, or a download app uses it right there.</summary>
+    Task<OldFilm?> FromBefore(string titleId, CancellationToken cancel = default) => Task.FromResult<OldFilm?>(null);
+
+    /// <summary>Two copies are here, and somebody looked at both and wants the older one gone. The same checks as when a new one arrives. Throws a <see cref="Problem"/> with the reason when it stays.</summary>
+    Task LetGo(string downloadId, OldFilm film, CancellationToken cancel = default) => throw new NotSupportedException();
 
     /// <summary>Whether everything is paused, from the small menu next to the clock.</summary>
     Task<bool> AllPaused(CancellationToken cancel = default) => Task.FromResult(false);
@@ -180,6 +206,12 @@ public interface IPlayer
 
     /// <summary>Whether it answered the last time movo asked. A title page that got no link says why.</summary>
     bool Answers => true;
+
+    /// <summary>Where one person is in a series. Null before they began it, after its last episode, and when Jellyfin doesn't say.</summary>
+    Task<WatchView?> PlaceIn(string titleId, string jellyfinId, CancellationToken cancel = default) => Task.FromResult<WatchView?>(null);
+
+    /// <summary>Something about these videos changed, or these are gone, so Jellyfin looks at them again. What it doesn't hear now it hears later.</summary>
+    Task Changed(IReadOnlyList<string> here, IReadOnlyList<string> gone, CancellationToken cancel = default) => Task.CompletedTask;
 }
 
 // ---------- Every part: how it is doing, for the health page ----------
@@ -208,6 +240,32 @@ public interface IRequests
 
     /// <summary>How many titles these people may still ask for now, by person. Whoever has no limit isn't in it. The list of people shows it.</summary>
     Task<IReadOnlyDictionary<string, int>> Left(IReadOnlyCollection<string> personIds, CancellationToken cancel = default) => Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int>());
+
+    /// <summary>Who asked for these titles, by title, also when they are here for long. Subtitles gets what these people read.</summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> Askers(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default) => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(new Dictionary<string, IReadOnlyList<string>>());
+
+    /// <summary>Adds a line to what happened on the last request for this title. Runs is for people who run movo, Plain for everybody. Nothing happens when nobody asked for it.</summary>
+    Task Log(string titleId, string runs, string plain, CancellationToken cancel = default) => Task.CompletedTask;
+}
+
+// ---------- Subtitles ----------
+
+public interface ISubtitles
+{
+    /// <summary>
+    /// What belongs behind "… is ready to watch" for each of these people: ", with Hungarian subtitles" or ". Hungarian subtitles come later". Whoever there is nothing to say to isn't in
+    /// it. Null while movo is still at it: ask again in a few seconds. With now it always says something, and whoever hears "come later" gets a message when they come.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>?> Behind(string titleId, IReadOnlyCollection<string> personIds, bool now, CancellationToken cancel = default);
+
+    /// <summary>What titles in the library lack, by title, as this person may know it. Empty when movo doesn't look for subtitles.</summary>
+    Task<IReadOnlyDictionary<string, SubtitleLack>> Lacking(Caller who, CancellationToken cancel = default);
+
+    /// <summary>
+    /// The languages of subtitles that this film or episode lacks and that somebody can have movo look for while they watch, the ones they read first. Null when movo doesn't look for
+    /// subtitles, or when this person may not ask.
+    /// </summary>
+    Task<IReadOnlyList<PlayFind>?> Finds(string titleId, int? season, int? episode, Caller who, CancellationToken cancel = default);
 }
 
 // ---------- People ----------
@@ -242,7 +300,14 @@ public enum NoteKind { Asked, Approved, Declined, Ready, Stuck, Check, Question,
 /// More is the sentence under it in a letter: "7 found, none fits. movo looks again every few hours.", 'Nóra wrote: "We have it on disc"', "Seasons 1 and 2".
 /// Short is the line on a phone, where the title stands above it: "Declined: We have it on disc". Without it Notify makes one from the kind.
 /// About belongs to the request and says which seasons and episodes the message names. A button in it hands it back to <see cref="IRequests.Decide"/>.</summary>
-public sealed record Note(NoteKind Kind, IReadOnlyList<string> To, string Text, string? TitleId = null, string? RequestId = null, string? Link = null, string? Key = null, string? More = null, string? Short = null, string? About = null);
+public sealed record Note(NoteKind Kind, IReadOnlyList<string> To, string Text, string? TitleId = null, string? RequestId = null, string? Link = null, string? Key = null, string? More = null, string? Short = null, string? About = null)
+{
+    /// <summary>
+    /// This one says what is asked for now, so it takes the place of what these people were told about the same request since then: in movo, and on a phone. An email that is out can't be
+    /// taken back, so after the first one at most one more goes.
+    /// </summary>
+    public DateTimeOffset? Since { get; init; }
+}
 
 public enum LetterKind { Invite, NewPassword, PasswordChanged }
 
@@ -274,10 +339,14 @@ public enum UpdateStep { Backup, Download, Start, Check }
 public sealed record NewerMovo(string Version, IReadOnlyList<string> News);
 
 /// <summary>
-/// ByButton is false in Docker, and when nothing would start the new version. Then Command is the line to copy, or null when there is none.
+/// ByButton is false in Docker, and when nothing would start the new version. Then Command is what to type, one command on each line, or null when there is none.
 /// Step is set while an update runs. Failed is the version that didn't start, and Why the sentence for the page. Trouble says why the last look for a newer version didn't work.
 /// </summary>
-public sealed record UpdateState(NewerMovo? Newer, bool ByButton, string? Command, UpdateStep? Step, string? Failed, string? Why, DateTimeOffset? LookedAt, string? Trouble);
+public sealed record UpdateState(NewerMovo? Newer, bool ByButton, string? Command, UpdateStep? Step, string? Failed, string? Why, DateTimeOffset? LookedAt, string? Trouble)
+{
+    /// <summary>False when this movo has no key to tell a real release from another one. Then it asks nobody, and the page leads to the versions on GitHub.</summary>
+    public bool CanCheck { get; init; } = true;
+}
 
 public interface IUpdates
 {
@@ -323,4 +392,23 @@ public sealed record NamedDisk(string Path, string? Name, string? Kind);
 public interface ILengths
 {
     int? Minutes(string path);
+}
+
+/// <summary>What a video says about its languages, as English names. Speed is in pictures a second.</summary>
+public sealed record VideoFacts(double? Minutes, double? Speed, IReadOnlyList<string> Sound, IReadOnlyList<VideoText> Subtitles);
+
+/// <summary>Subtitles inside a video. Forced: only the foreign words. Sounds: they describe sounds. Words is false for pictures.</summary>
+public sealed record VideoText(long Number, string? Language, bool Forced, bool Sounds, bool Words);
+
+/// <summary>In seconds. Text is only there for the lines that were asked for.</summary>
+public sealed record VideoLine(double At, double Long, string? Text);
+
+/// <summary>Downloads knows how to look into a video, and Subtitles asks. Nothing here reads the whole film.</summary>
+public interface ITracks
+{
+    /// <summary>Null when it is a kind of file movo can't look into.</summary>
+    VideoFacts? Read(string path);
+
+    /// <summary>When the lines of subtitles inside a video begin, with the text of a few of them from different places. Empty when the file has no list of them.</summary>
+    IReadOnlyList<VideoLine> Lines(string path, long number, int texts);
 }

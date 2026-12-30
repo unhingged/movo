@@ -88,6 +88,13 @@ public sealed class Where(Settings settings, ILibrary library, Apps apps, DiskNa
     public static LibraryFolder? For(IReadOnlyList<LibraryFolder> folders, TitleKind kind, IReadOnlyList<string> tags) => Wanting(folders, kind, tags).FirstOrDefault() ?? folders.FirstOrDefault(f => f.Kind == kind && f.Tag is null);
 
     /// <summary>
+    /// The folder a title goes into as far as that is sure without a release. One that waits for a 4K release or for a language can still take it, but then its quality was
+    /// chosen already. That is why such a folder has none.
+    /// </summary>
+    public static LibraryFolder? Before(IReadOnlyList<LibraryFolder> folders, TitleKind kind, IReadOnlyList<string> tags, string? chosen) =>
+        folders.FirstOrDefault(f => f.Id == chosen && f.Kind == kind) is { } own ? LibraryFolder.Sure(own.Tag) ? own : own with { QualityId = null } : For([.. folders.Where(f => LibraryFolder.Sure(f.Tag))], kind, tags);
+
+    /// <summary>
     /// Link, copy or move. With a rule of the site to share for a while, moving would break the rule, so movo links or copies and cleans up when the time is over.
     /// </summary>
     public static How How(AfterDownload after, Job job, string from, string to)
@@ -157,11 +164,11 @@ public sealed class Where(Settings settings, ILibrary library, Apps apps, DiskNa
         if (why == "locked") return new("locked", "movo can't add files here", "The folder belongs to another user on the server. Choose another one.");
         if (what is null) return null;
         if ((await library.Folders(cancel)).FirstOrDefault(f => Disk.Inside(path, f.Path)) is { } inside)
-            return new("inside", what == "unfinished" ? "Unfinished downloads land in your library" : "Finished downloads land in your library", $"{path} is inside {inside.Path}. Jellyfin would show {(what == "unfinished" ? "half finished files as movies" : "everything twice")}.");
+            return new("inside", what == "unfinished" ? "Half-finished films land in your library" : "Downloads land inside your library", $"{path} is inside {inside.Path}, so Jellyfin would show {(what == "unfinished" ? "films that are only half there" : "everything twice")}.");
         var (saved, places) = (await Apps(cancel), await Places(cancel));
-        if (what == "unfinished" && (await Finished(cancel)).Path is { } done && Disk.SameFolder(path, done)) return new("same", "Finished downloads go here", "Choose another folder, so finished and unfinished ones stay apart.");
-        if (what == "finished" && places is { Temp: true, Unfinished: { } u } && Disk.SameFolder(path, u)) return new("same", "Unfinished downloads wait here", "Choose another folder, so finished and unfinished ones stay apart.");
-        if (what == "unfinished" && places is { Temp: true, TheirUnfinished: null } && places.Unfinished == path && saved.Of(AppKind.QBittorrent) is not null) return new("blind", "qBittorrent can't see this folder", $"movo finds {path}, qBittorrent doesn't.{(Reach.InDocker ? " Its container needs the same folder in the compose file." : "")} Until then downloads go straight to the finished folder.");
+        if (what == "unfinished" && (await Finished(cancel)).Path is { } done && Disk.SameFolder(path, done)) return new("same", "Complete downloads go here", "Choose another folder, so half-finished films stay apart from complete ones.");
+        if (what == "finished" && places is { Temp: true, Unfinished: { } u } && Disk.SameFolder(path, u)) return new("same", "Films wait here while they download", "Choose another folder, so half-finished films stay apart from complete ones.");
+        if (what == "unfinished" && places is { Temp: true, TheirUnfinished: null } && places.Unfinished == path && saved.Of(AppKind.QBittorrent) is not null) return new("blind", "qBittorrent can't see this folder", $"movo finds {path}, qBittorrent doesn't.{(Reach.InDocker ? " Its container needs the same folder in the compose file." : "")} Until then films download straight to {(await Finished(cancel)).Path ?? "its own folder"}.");
         return null;
     }
 

@@ -13,7 +13,7 @@ const Cards = () => <div className="shelf">{films.map(([id, name]) => <Go key={i
 const Shelf = ({ title, lit }: { title: string; lit: string }) => <Page title={title} wide light={[lit, 0.42]}><Cards /></Page>;
 
 // The section that leads Discover, with made-up titles
-const LEAD = ([['shogun', 'Shōgun'], ['dune', 'Dune']] as const).map(([id, name]): TitleCard => ({ id, name, kind: 'series', year: 2024, overview: '', rating: 8.5, genres: ['Drama'], standing: { kind: 'none', requestId: null, state: null, seasonsHere: 0, seasonsMissing: 0, percent: 0, stuck: null, holdUntil: null, paused: false }, hasPoster: true, hasBackdrop: false, hasLettering: false, minutes: null, seasons: 1 }));
+const LEAD = ([['shogun', 'Shōgun'], ['dune', 'Dune']] as const).map(([id, name]): TitleCard => ({ id, name, kind: 'series', year: 2024, overview: '', rating: 8.5, genres: ['Drama'], standing: { kind: 'none', requestId: null, state: null, seasonsHere: 0, seasonsMissing: 0, percent: 0, stuck: null, holdUntil: null, paused: false }, hasPoster: true, hasBackdrop: false, hasLettering: false, minutes: null, seasons: 1, comes: null }));
 function Discover() {
   const of = useFeatured(LEAD);
   return <Page title="Discover" wide light={[of.title!.id, 0.95]}><Featured of={of} over="Popular this week">{null}</Featured><Cards /></Page>;
@@ -21,7 +21,7 @@ function Discover() {
 
 function Title() {
   const id = useParams().id!;
-  return <Page title={id} art light={[id, 1]}><div className="kit-title" data-land=""><Poster id={id} title={id} /></div><h1>{id}</h1><Cards /><Cards /></Page>;
+  return <Page title={id} art light={[id, 1]}><div className="kit-title" data-land="full" data-ghost=""><Poster id={id} title={id} /></div><h1>{id}</h1><Cards /><Cards /></Page>;
 }
 
 function Loads() {

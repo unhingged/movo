@@ -134,6 +134,38 @@ static class Cuts
         await NothingLeftOver(home);
     }, Apart: apart, Least: 14);
 
+    const string Mine = "Past Lives (2023)/Past.Lives.2023.DVDRip.avi";
+    static readonly byte[] Avi = [.. Enumerable.Range(0, 200_000).Select(n => (byte)(n * 7))];
+
+    /// <summary>A film from before movo gives way to a new one. At every single moment one of the two is there, whole.</summary>
+    static Story Before(AfterDownload after = AfterDownload.Auto, bool apart = false) => new(async home =>
+    {
+        if (home.Notes.Add("there"))
+        {
+            await home.Set<Places>(p => p.After = after);
+            var mine = await home.Had("m-666277", Mine, Avi);
+            var cut = home.Between.Cut;
+            home.Between.Cut = s =>
+            {
+                Assert.True(File.Exists(mine) && File.ReadAllBytes(mine).SequenceEqual(Avi) || File.ReadAllBytes(Path.Combine(home.Movies, "Past Lives (2023)", "Past Lives (2023).mkv")).SequenceEqual(Film), $"No whole film at \"{s}\"");
+                cut?.Invoke(s);
+            };
+        }
+
+        var id = await home.With<IDownloads, string?>(d => d.Find("r1", PastLives)) ?? await home.Start("m-666277", PastLives, old: await home.Seen("m-666277"));
+        for (var i = 0; (await home.Job(id)).Stage is Stage.Sending && i < 5; i++) try { await home.Round(); } catch (PowerCut) { }
+        if (home.Notes.Add("arrived")) home.Torrents.Finish((await home.Job(id)).AppId!, Movie);
+    }, async home =>
+    {
+        Assert.Equal(["Movies/Past Lives (2023)/Past Lives (2023).hu.srt", "Movies/Past Lives (2023)/Past Lives (2023).mkv", "Movies/Past Lives (2023)/Past.Lives.2023.DVDRip.en.srt"], home.InLibrary);
+        Assert.Equal(Film, await File.ReadAllBytesAsync(Path.Combine(home.Movies, "Past Lives (2023)", "Past Lives (2023).mkv")));
+        Assert.Equal("Past Lives (2023).mkv", Path.GetFileName(Assert.Single(home.Library.Holdings["m-666277"].Files).Path));
+        Assert.All(home.Said.OfType<OldFilmSettled>(), s => Assert.Equal(("Nora", null), (s.Film.By, s.Stays)));
+        Assert.Contains(home.Said, s => s is OldFilmSettled);
+        Assert.True((await home.Jobs()).Single().Old is { Over: true, Told: true, Stays: null });
+        await NothingLeftOver(home);
+    }, Apart: apart, Copies: after is AfterDownload.Copy, Least: 16);
+
     /// <summary>Somebody asked for season 1, and season 2 is inside as well. movo asks about it once, and what was asked for doesn't wait.</summary>
     static Story Along(bool kept) => new(async home =>
     {
@@ -200,6 +232,10 @@ static class Cuts
         ["a film is moved to another disk"] = Filing(AfterDownload.Move, apart: true),
         ["a better copy takes over, and the library is never empty"] = Better(),
         ["a better copy takes over on another disk"] = Better(apart: true),
+        ["a film from before movo is replaced"] = Before(),
+        ["a film from before movo is replaced by a copy"] = Before(AfterDownload.Copy),
+        ["a film from before movo is replaced, and sharing ends"] = Before(AfterDownload.Move),
+        ["a film from before movo is replaced from another disk"] = Before(apart: true),
         ["a Usenet season is one download"] = new(async home =>
         {
             home.Usenet.Brings = _ => Episodes;
@@ -277,7 +313,7 @@ static class Cuts
 
     // ---------- A backup comes back ----------
 
-    sealed record Tale(AfterDownload After, bool Cleaned = false, bool Usenet = false)
+    sealed record Tale(AfterDownload After, bool Cleaned = false, bool Usenet = false, bool Before = false)
     {
         int count;
         readonly SemaphoreSlim one = new(1);
@@ -307,7 +343,8 @@ static class Cuts
             }
             else
             {
-                await home.Arrives("m-666277", PastLives, Movie, After is AfterDownload.Move ? null : new(1, null));
+                if (Before) await home.Had("m-666277", Mine, Avi);
+                await home.Arrives("m-666277", PastLives, Movie, After is AfterDownload.Move ? null : new(1, null), old: Before ? await home.Seen("m-666277") : null);
                 if (Cleaned && After is not AfterDownload.Move) { home.Torrents.Now(home.Torrents.All.Keys.Single(), d => d with { Ratio = 1.2 }); await home.Round(); }
             }
 
@@ -321,6 +358,7 @@ static class Cuts
         ["a film is linked"] = new(AfterDownload.Link), ["a film is linked, and sharing is over"] = new(AfterDownload.Link, Cleaned: true),
         ["a film is copied"] = new(AfterDownload.Copy), ["a film is copied, and sharing is over"] = new(AfterDownload.Copy, Cleaned: true),
         ["a film is moved"] = new(AfterDownload.Move, Cleaned: true),
+        ["a film from before movo is replaced"] = new(AfterDownload.Link, Before: true), ["a film from before movo is replaced, and sharing ends"] = new(AfterDownload.Move, Before: true),
         ["a Usenet season"] = new(AfterDownload.Auto, Cleaned: true, Usenet: true), ["a Usenet season, copied"] = new(AfterDownload.Copy, Cleaned: true, Usenet: true),
     };
 
@@ -337,7 +375,7 @@ static class Cuts
             await using var home = await RestoreTests.Open(tale.After, tale.Usenet);
             var backup = (await tale.Play(home))[at];
             var (library, apps) = (home.InLibrary.ToArray(), home.Torrents.All.Keys.ToArray());
-            Assert.Equal(tale.Usenet ? 6 : 2, library.Length);
+            Assert.Equal(tale.Usenet ? 6 : tale.Before ? 3 : 2, library.Length);
             try
             {
                 await backup.Restore(home);

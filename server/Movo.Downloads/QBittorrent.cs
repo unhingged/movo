@@ -265,7 +265,7 @@ public sealed class QBittorrent : IApp
             "queuedDL" => ("waiting", "Waiting its turn"),
             "allocating" => ("waiting", "Making room on the disk"),
             "checkingDL" or "checkingUP" or "checkingResumeData" => ("checking", "Checking the files"),
-            "moving" => ("checking", "Moving to the finished folder"),
+            "moving" => ("checking", "Complete, and moving over"),
             "pausedDL" or "stoppedDL" => ("paused", "Paused in qBittorrent"),
             "uploading" or "forcedUP" or "stalledUP" or "queuedUP" => ("done", "Complete, and sharing"),
             "pausedUP" or "stoppedUP" => ("done", "Complete"),

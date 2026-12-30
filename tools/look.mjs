@@ -3,7 +3,8 @@
 //   node tools/look.mjs <pages.json> <out folder> [name ...]
 //
 // pages.json: { "at": "http://localhost:6700", "pages": [{ "name": "requests", "proto": "screens=web:nora:requests", "real": "/requests",
-//   "as": "/stage/as/nora", "press": ["text=All 24"], "pressReal": ["text=All 24"], "sizes": [[1440, 900]], "dark": true }] }
+//   "as": "/stage/as/nora", "press": ["text=All 24"], "pressReal": ["text=All 24"], "scroll": "[data-k=sh-soon]", "set": "c.f.kind = 'gaps'", "hide": ".ti-film > *", "tube": "refused", "sizes": [[1440, 900]], "dark": true }] }
+// set: what to change in the prototype first, with W (its world) and c (its web screen). hide: what can't be the same. tube: tools/youtube.mjs.
 // For every page: <name>-<width>[-dark].png with the prototype on the left, the real app on the right and what differs in red below,
 // and in the terminal: words, order, styles and sizes that differ. "Only here" are parts by class name.
 //
@@ -12,6 +13,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { youtube } from './youtube.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), [file, out, ...only] = process.argv.slice(2);
 if (!file || !out) { console.log('node tools/look.mjs <pages.json> <out folder> [name ...]'); process.exit(1); }
@@ -54,6 +56,7 @@ async function one(p, [w, h], dark, again = 0) {
   const name = `${p.name}-${w}${dark ? '-dark' : ''}`, look = { viewport: { width: w, height: h }, colorScheme: dark ? 'dark' : 'light', reducedMotion: 'reduce' };
   const [a, b] = await Promise.all([browser.newContext(look), browser.newContext(look)]), [x, y] = await Promise.all([a.newPage(), b.newPage()]);
   for (const q of [x, y]) q.setDefaultTimeout(6000);
+  await Promise.all([youtube(a), youtube(b, p.tube)]);
   let mine, lost = false;
   try {
     // A world of its own for this page, so nobody else's test changes it meanwhile
@@ -61,11 +64,17 @@ async function one(p, [w, h], dark, again = 0) {
     mine = await world(b);
     if (p.as) { const r = await y.goto(plan.at + p.as); if (!r.ok()) throw new Error(`${p.as} answers ${r.status()}: ${(await r.text()).slice(0, 120)}`); }
     await Promise.all([open(x, `file://${root}prototype/try.html?theme=${dark ? 'dark' : 'light'}&still&${p.proto}`, ALONE), open(y, plan.at + p.real)]);
+    // Something the prototype can't be asked for in its address, such as a chosen filter
+    if (p.set) { await x.evaluate((s) => { const { world, screens } = window.Movo.stage; new Function('W', 'c', s)(world.W, screens[0]); window.Movo.stage.draw(); }, p.set); await x.waitForTimeout(300); }
     await Promise.all([press(x, p.press, '.slot.webby'), press(y, p.pressReal ?? p.press, 'body')]);
+    // What stands further down, such as one row of Discover: both sides bring it to the same height
+    if (p.scroll) for (const [page, where] of [[x, '.slot.webby'], [y, 'body']]) await page.locator(where).locator(p.scroll).first().evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })).then(() => page.waitForTimeout(500));
     // The prototype has everything at once, and the real app may still be asking its server
     await y.waitForFunction(() => ![...document.querySelectorAll('.loading, [role=status]')].some((e) => e.textContent.trim() === 'Loading' && e.getClientRects().length), null, { timeout: 15_000 }).catch(() => {});
     // Somebody else may have been given this world meanwhile. Then the page shows theirs, and nothing here means anything
     if (mine && mine !== await world(b) || p.as && !/nobody/.test(p.as) && !(await signedIn(y, plan.at))) { lost = true; throw new Error('its world was taken'); }
+    // What can't be the same: in the prototype a few pictures stand in for the trailer
+    if (p.hide) for (const q of [x, y]) await q.addStyleTag({ content: `${p.hide} { visibility: hidden !important; }` });
     const [m, n] = await Promise.all([x.evaluate(read, '.slot.webby .web'), y.evaluate(read, 'body')]);
     // Two pages that don't exist look much alike
     if (m.words.some((q) => q.text === "This screen isn't drawn yet.")) throw new Error('the prototype has no such screen');

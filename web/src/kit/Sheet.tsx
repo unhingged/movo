@@ -7,7 +7,8 @@ interface SheetProps {
   title: string;
   /** Close, Escape and a press beside it all come here. Stop drawing the sheet, and it leaves by itself. */
   onClose: () => void;
-  size?: 's' | 'm' | 'l';
+  /** near: on a wide window it lies over the page under its button, so that what it changes can be seen changing. */
+  size?: 's' | 'm' | 'l' | 'near';
   /** What the sheet is for. Enter in a field presses it too. */
   main?: { label: string; onClick: () => void; busy?: boolean; disabled?: boolean; danger?: boolean };
   /** The other button. "Cancel" when there is a main one, "Done" when there isn't. */

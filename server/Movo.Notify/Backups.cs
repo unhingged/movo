@@ -488,7 +488,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
     /// <summary>SQLite's own backup: a whole copy of one moment, while others go on writing.</summary>
     void CopyLive(string to)
     {
-        using var from = Open(data.In("movo.db"));
+        using var from = Live();
         using var copy = Open(to);
         Copy(from, copy);
     }
@@ -497,7 +497,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
     void Replace(string with)
     {
         using var from = Open(with);
-        using var live = Open(data.In("movo.db"));
+        using var live = Live();
         Copy(from, live);
     }
 
@@ -511,6 +511,13 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
             }
             // Somebody is writing. SQLite doesn't wait by itself here
             catch (SqliteException e) when (e.SqliteErrorCode is 5 or 6 && tries < 60) { Thread.Sleep(250); }
+    }
+
+    SqliteConnection Live()
+    {
+        var file = Open(data.In("movo.db"));
+        Stays.On(file);
+        return file;
     }
 
     // Without a pool, so that the file is free again when it is closed

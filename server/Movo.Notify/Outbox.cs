@@ -21,6 +21,8 @@ public sealed class Outgoing
     /// <summary>Locked, because a letter can hold a link that opens an account. Gone once it is sent.</summary>
     public string? Payload { get; set; }
     public string? Subject { get; init; }
+    /// <summary>The request whose yes it asks for. A newer message about it takes its place.</summary>
+    public string? About { get; init; }
     public DateTimeOffset At { get; init; }
     /// <summary>Not after this: a link that has run out helps nobody.</summary>
     public DateTimeOffset Until { get; init; }
@@ -66,13 +68,13 @@ public sealed class Outbox(IServiceScopeFactory scopes, IDbContextFactory<Db> db
 
     public string Lock<T>(T payload) => secrets.Lock(JsonSerializer.Serialize(payload, Json.Options));
 
-    public Outgoing New(Way way, PostKind kind, string? personId, string to, string payload, TimeSpan life) =>
-        new() { Id = Ids.New(), Way = way, Kind = kind, PersonId = personId, To = to, Payload = payload, At = clock.GetUtcNow(), NextAt = clock.GetUtcNow(), Until = clock.GetUtcNow() + life };
+    public Outgoing New(Way way, PostKind kind, string? personId, string to, string payload, TimeSpan life, string? about = null) =>
+        new() { Id = Ids.New(), About = about, Way = way, Kind = kind, PersonId = personId, To = to, Payload = payload, At = clock.GetUtcNow(), NextAt = clock.GetUtcNow(), Until = clock.GetUtcNow() + life };
 
-    public Outgoing Letter(PostKind kind, string? personId, string to, Mail mail, TimeSpan life)
+    public Outgoing Letter(PostKind kind, string? personId, string to, Mail mail, TimeSpan life, string? about = null)
     {
         var now = clock.GetUtcNow();
-        return new() { Id = Ids.New(), Way = Way.Email, Kind = kind, PersonId = personId, To = to, Subject = mail.Subject, Payload = Lock(mail), At = now, NextAt = now, Until = now + life };
+        return new() { Id = Ids.New(), About = about, Way = Way.Email, Kind = kind, PersonId = personId, To = to, Subject = mail.Subject, Payload = Lock(mail), At = now, NextAt = now, Until = now + life };
     }
 
     /// <summary>Somebody waits for the answer: it is sent now, or it fails now with the reason.</summary>
@@ -132,7 +134,8 @@ public sealed class Outbox(IServiceScopeFactory scopes, IDbContextFactory<Db> db
         var settings = new Settings(db);
         if (await settings.Get<EmailWas>(cancel) is { Account: not null } mail && today - mail.At > Undo) await db.Change<EmailWas>(w => w.Account = today - w.At > Undo ? null : w.Account, cancel);
         if (await settings.Get<NtfyWas>(cancel) is { Server: not null } push && today - push.At > Undo) await db.Change<NtfyWas>(w => w.Server = today - w.At > Undo ? null : w.Server, cancel);
-        moved |= await all.Where(x => x.SentAt < today.AddDays(-7) || x.FailedAt < today.AddDays(-7)).ExecuteDeleteAsync(cancel) > 0;
+        // A request can wait for a long time, and movo has to know that it wrote about it
+        moved |= await all.Where(x => x.SentAt < today.AddDays(-7) && (x.About == null || x.SentAt < today.AddDays(-90)) || x.FailedAt < today.AddDays(-7)).ExecuteDeleteAsync(cancel) > 0;
         if (moved) await Say();
     }
 
@@ -238,7 +241,13 @@ public sealed class Outbox(IServiceScopeFactory scopes, IDbContextFactory<Db> db
         }
 
         // Written down even when movo is stopping: it has been sent
-        await db.SaveChangesAsync(outcome.Fate is Fate.Sent ? default : cancel);
+        try { await db.SaveChangesAsync(outcome.Fate is Fate.Sent ? default : cancel); }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A newer message took its place while this one was on its way, so nobody has to send it again
+            db.ChangeTracker.Clear();
+            return;
+        }
 
         // When nothing gets through, one is enough to find out. The rest waits as long as it does
         if (outcome.Fate is Fate.Refused or Fate.Later)

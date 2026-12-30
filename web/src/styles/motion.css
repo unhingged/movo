@@ -52,11 +52,11 @@
 :root[data-motion="on"] .mv :is(.su-wall, .mo-wall) .poster::before { animation: mo-flash .8s ease-out both; }
 @keyframes mo-flash { 20% { opacity: 1; translate: -20% -10%; } to { opacity: 0; translate: 40% 20%; } }
 
-/* Less movement: colour and opacity may still change softly, nothing travels */
-:root[data-motion="less"] .mv :is(*, *::before, *::after):not(.spin, .topbar, .inline, .light) { animation: none !important; }
-:root[data-motion="less"] .mv :is(*, *::before, *::after) { transition-property: opacity, background-color, border-color, color !important; transition-duration: .12s !important; }
+/* Less movement: colour and opacity may still change softly, nothing travels. A pseudo element inside :is() counts for nothing, so each has its own part */
+:root[data-motion="less"] .mv *:not(.spin, .topbar, .inline, .light), :root[data-motion="less"] .mv *:not(.spin, .topbar, .inline, .light)::before, :root[data-motion="less"] .mv *:not(.spin, .topbar, .inline, .light)::after { animation: none !important; }
+:root[data-motion="less"] .mv *, :root[data-motion="less"] .mv *::before, :root[data-motion="less"] .mv *::after { transition-property: opacity, background-color, border-color, color !important; transition-duration: .12s !important; }
 @media (prefers-reduced-motion: reduce) {
-  .mv :is(*, *::before, *::after):not(.spin, .topbar, .inline, .light) { animation: none !important; }
+  .mv *:not(.spin, .topbar, .inline, .light), .mv *:not(.spin, .topbar, .inline, .light)::before, .mv *:not(.spin, .topbar, .inline, .light)::after { animation: none !important; }
 }
 
 @keyframes mo-late { from { opacity: 0; } }

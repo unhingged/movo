@@ -1,6 +1,6 @@
 import { files, fresh, paths } from './_files.mjs';
 
-// One file from the temporary folder to the finished one and into the library, where it's the same file under a second name
+// One file from the folder it downloads to into the one for complete downloads and into the library, where it's the same file under a second name
 export default async (t) => {
   await t.see('Blade Runner 2049');
   await t.see('On its way');
@@ -20,7 +20,7 @@ export default async (t) => {
     t.is([half.length, done.length, here.length], [0, 1, 1], 'where the film is');
     t.is(here[0].path.startsWith('/media/Movies/Blade Runner 2049 (2017)/Blade Runner 2049 (2017)'), true, 'its name in the library');
     t.is([here[0].size, here[0].id], [done[0].size, done[0].id], 'one file with two names');
-    t.is((await paths(t, '/media')).filter((p) => /movo-/.test(p)), [], 'half finished files');
+    t.is((await paths(t, '/media')).filter((p) => /movo-/.test(p)), [], 'test and part files');
   }
   await t.go('activity');
   await t.see('Filed lately');

@@ -6,7 +6,7 @@ const HOME = 'It opens movo at Nóra\'s, so it works only at home, on the same W
 const ALL = [
   ['Choose a new password for movo', 'lili@example.com', ['Choose a new password', 'Type this code where you asked for it, or use the button.', 'Both work once, for 30 minutes.', HOME, 'Somebody asked for a new password for your account. If it wasn\'t you, do nothing. Your password stays as it is.'], 'Choose a new password', 'For Lili\'s account. All other devices are signed out.'],
   ['Nothing good enough for Aftersun yet', 'nora@example.com', ['Needs you', 'Nothing good enough for Aftersun yet', '7 found, none fits. movo looks again every few hours.', HOME, STUCK], 'See what to do', 'This request is gone'],
-  ['Parasite is ready to watch', 'aron@example.com', ['Parasite is ready', 'It\'s in the library, so you can watch it right away.', 'It opens Jellyfin at Nóra\'s, so it works only at home, on the same Wi-Fi.', YOURS], 'Watch in Jellyfin', null],
+  ['Parasite is ready to watch', 'aron@example.com', ['Parasite is ready', 'It\'s in the library, so you can watch it right away.', HOME, YOURS], 'Watch in movo', 'Ready to watch'],
   ['movo asks about Coco', 'nora@example.com', ['Needs you', 'movo asks about Coco', 'movo thinks it belongs with the kids\' movies, but isn\'t sure.', 'The file waits until you answer. Nothing is lost.', HOME, STUCK], 'Answer', 'Parasite'],
   ['Nóra invites you to movo', 'dora@example.com', ['Nóra invites you to movo', 'Find a movie or a series, ask for it, and hear when it\'s ready to watch.', 'The link works once, for 7 days.', HOME, 'Nóra typed this address to invite you. Nothing else comes here unless you join.'], 'Create your account', 'Your name'],
   ['New sign-in to movo', 'aron@example.com', ['New sign-in', 'Your account was opened on iPad, on Sunday 27 December at 15:45.', 'If that was you, there is nothing to do.', HOME, `movo tells you about new devices. ${NEWS}`], 'This wasn\'t me', 'Forgot the password?'],
@@ -26,14 +26,13 @@ export default async (t) => {
       for (const line of says.filter((s) => s !== 'Needs you')) t.is(mail.text.replace(/\s+/g, ' ').includes(line), true, `the plain text of "${subject}" says "${line}"`);
       await t.page.goto('about:blank'); await t.page.setContent(mail.html.replace(/"cid:[^"]*"/g, '""')); for (const line of says) await t.see(line);
       const link = await t.page.getByRole('link', { name: button }).getAttribute('href'); t.is(mail.text.includes(link), true, 'the link in the plain text');
-      if (!leads) { t.is(link.startsWith('http://192.168.1.20:8096/web/'), true, 'the link to Jellyfin'); continue; }
       await t.page.goto(`${t.at}/stage/as/${/password|invites|sign-in/.test(subject) ? 'nobody' : WHO[to]}`); if (leads.endsWith('is gone')) t.refused(404); await open(t, link); await t.see(leads);
       continue;
     }
     await t.press(subject); await t.see(`To ${to}`); for (const line of says) await t.see(line);
     await t.press('Plain text'); for (const line of says.filter((s) => s !== 'Needs you')) await t.see(line);
     await t.press('Designed'); await t.press(button);
-    await t.see(leads ?? 'Jellyfin opens here with Parasite');
+    await t.see(leads);
     await t.proto(() => { const c = Movo.stage.screens.find((s) => s.kind === 'web'); c.v.as = null; c.root('inbox', {}); Movo.stage.draw(); });
   }
   // Somebody who sets movo up looks at them in Settings

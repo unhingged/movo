@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Movo.Fakes;
+using Movo.Fakes.Outside;
 
 namespace Staging;
 
@@ -22,9 +23,11 @@ public sealed class Outside(StageClock clock, int port, string socket) : IAsyncD
     public FakeSites Web { get; } = new() { Clock = clock, Quick = true };
     public Movies Movies { get; } = new(clock);
     public Player Player { get; } = new();
+    public Scores Scores { get; } = new();
     public FakeResend Resend { get; } = new() { Verified = true };
     public FakeNtfy Ntfy { get; } = new();
     public Programs Programs { get; } = new();
+    public FakeOpenSubtitles Words { get; } = new() { Clock = clock };
     WebApplication? app;
 
     public string At => $"http://localhost:{port}";
@@ -64,9 +67,11 @@ public sealed class Outside(StageClock clock, int port, string socket) : IAsyncD
         Programs.MapQBittorrent(app);
         Programs.MapSabnzbd(app);
         Player.Map(app);
+        Scores.Map(app.MapGroup("/imdb"), app.MapGroup("/omdb"));
         Resend.Map(app.MapGroup("/resend"));
         Ntfy.Map(app.MapGroup("/ntfy"));
-        foreach (var other in Outsiders.All().Where(o => o.Name is not ("tmdb" or "sites" or "resend" or "ntfy" or "jellyfin" or "sabnzbd" or "qbittorrent"))) other.Map(app.MapGroup($"/{other.Name}"));
+        Words.Map(app.MapGroup("/opensubtitles"));
+        foreach (var other in Outsiders.All().Where(o => o.Name is not ("tmdb" or "sites" or "resend" or "ntfy" or "jellyfin" or "sabnzbd" or "qbittorrent" or "imdb" or "omdb" or "opensubtitles"))) other.Map(app.MapGroup($"/{other.Name}"));
         await app.StartAsync();
     }
 

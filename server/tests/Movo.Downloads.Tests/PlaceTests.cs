@@ -76,10 +76,10 @@ public class PlaceTests
 
         Assert.Null(await Place(home.Movies));
         Assert.Equal(("gone", "The folder isn't there"), await Place(Path.Combine(home.Root, "no", "where")) is { } g ? (g.Code, g.Title.Replace("This Mac", "The folder")) : default);
-        Assert.Equal(("inside", $"{home.Movies}/x is inside {home.Movies}. Jellyfin would show half finished files as movies."), await Place($"{home.Movies}/x", "unfinished") is { } i ? (i.Code, i.Text) : default);
-        Assert.Equal(("inside", $"{home.Movies}/x is inside {home.Movies}. Jellyfin would show everything twice."), await Place($"{home.Movies}/x", "finished") is { } j ? (j.Code, j.Text) : default);
-        Assert.Equal(("same", "Finished downloads go here"), await Place(home.Finished, "unfinished") is { } s ? (s.Code, s.Title) : default);
-        Assert.Equal(("same", "Unfinished downloads wait here"), await Place(temp, "finished") is { } u ? (u.Code, u.Title) : default);
+        Assert.Equal(("inside", $"{home.Movies}/x is inside {home.Movies}, so Jellyfin would show films that are only half there."), await Place($"{home.Movies}/x", "unfinished") is { } i ? (i.Code, i.Text) : default);
+        Assert.Equal(("inside", $"{home.Movies}/x is inside {home.Movies}, so Jellyfin would show everything twice."), await Place($"{home.Movies}/x", "finished") is { } j ? (j.Code, j.Text) : default);
+        Assert.Equal(("same", "Complete downloads go here"), await Place(home.Finished, "unfinished") is { } s ? (s.Code, s.Title) : default);
+        Assert.Equal(("same", "Films wait here while they download"), await Place(temp, "finished") is { } u ? (u.Code, u.Title) : default);
     }
 
     [Fact]

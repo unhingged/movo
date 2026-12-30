@@ -84,12 +84,12 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
         return views;
     }
 
-    static string? HowTitle(How? how) => how switch { How.Link => "Linked", How.Copy => "Copied", How.Move => "Moved", _ => null };
+    static string? HowTitle(How? how) => how switch { How.Link => "Stored once", How.Copy => "A second copy", How.Move => "Moved", _ => null };
 
     static string? HowText(Placement? first, LibraryFolder? to, Job job) => (first?.How, job.App) switch
     {
         (How.Move, AppKind.Sabnzbd) => "Usenet has nothing to share, so the file is moved.",
-        (How.Link, _) => "A second name for the same file. It takes no extra space and sharing goes on.",
+        (How.Link, _) => "It takes no extra space and sharing goes on.",
         (How.Copy, null) => "A second file. The one you have stays where it is.",
         (How.Copy, _) => $"{(to is not null && Disk.OneDisk(first!.From, to.Path) ? "A second file" : "Another disk")}, so it takes the space twice for as long as it's shared.",
         (How.Move, _) => "It takes no extra space, and sharing stops.",
@@ -237,9 +237,9 @@ public sealed class Health(Screens screens, Settings settings, Where where, Apps
         }
 
         var connected = (await settings.Get<SavedPlayer>(cancel)).Address is not null;
-        lines.Add(!connected ? new("player", HealthLevel.Fine, "Jellyfin isn't connected", "Titles still arrive, but nobody can open them from movo.", jellyfin, HealthGroup.Programs, "play", new("Connect", jellyfin), Off: true)
-            : player.Trouble is null ? new("player", HealthLevel.Fine, "Jellyfin", "Hears about new files and opens titles", jellyfin, HealthGroup.Programs, "play")
-            : new("player", HealthLevel.Broken, "Jellyfin doesn't answer", "People can't open titles from movo until it does.", jellyfin, HealthGroup.Programs, "play", new("Open Jellyfin settings", jellyfin)));
+        lines.Add(!connected ? new("player", HealthLevel.Fine, "Jellyfin isn't connected", "You don't need it, because movo plays films itself.", jellyfin, HealthGroup.Programs, "play", new("Connect", jellyfin), Off: true)
+            : player.Trouble is null ? new("player", HealthLevel.Fine, "Jellyfin", "Hears about new files", jellyfin, HealthGroup.Programs, "play")
+            : new("player", HealthLevel.Broken, "Jellyfin doesn't answer", "movo tells it about new files when it's back. You can still watch everything in movo.", jellyfin, HealthGroup.Programs, "play", new("Open Jellyfin settings", jellyfin)));
         return lines;
     }
 

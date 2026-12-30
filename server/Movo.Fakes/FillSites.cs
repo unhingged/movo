@@ -25,7 +25,7 @@ public static class FillSites
         var at = now ?? DateTimeOffset.UtcNow;
         Made[] all = what switch
         {
-            "fresh" or "first-setup" or "install-windows" or "install-docker" or "install-mac" or "setup-resume" or "setup-restore" or "port-taken" or "data-folder" => [],
+            "fresh" or "first-setup" or "install-windows" or "install-docker" or "install-mac" or "setup-resume" or "setup-restore" or "port-taken" or "data-folder" or "em-indexers" => [],
             "co-add" or "si-list" or "co-key" or "si-long" or "si-more" or "si-nolist" => [Archive],
             "si-limit" => [Archive, Harbor with { Used = 1000 }, Northlight],
             "si-expired" => [Archive, Harbor, Northlight, Brought("matinee", new { cookie = "session=until-today" })],

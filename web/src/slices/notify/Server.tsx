@@ -10,6 +10,7 @@ import { RestoreSheet } from './RestoreSheet';
 import './notify.css';
 
 const UP = ['Backing up', 'Downloading the new version', 'Starting it', 'Checking that everything answers'], AT = ['backup', 'download', 'start', 'check'];
+const VERSIONS = 'https://github.com/unhingged/movo/tags';
 const EVERY: [BackupEvery, string][] = [['night', 'Every night'], ['week', 'Every week'], ['never', 'Never']];
 
 export default function Server() {
@@ -69,7 +70,7 @@ function Version({ of: { version, runs, update: u } }: { of: ServerView }) {
         <>
           <p className="soft">Docker updates movo, so this happens in a terminal, in the folder with your compose file. movo backs itself up first, so going back is one changed line.</p>
           <code className="mono su-cmd">{u.command}</code>
-          <div className="acts"><Button main icon="copy" onClick={() => void copy(u.command!)}>Copy the command</Button></div>
+          <div className="acts"><Button main icon="copy" onClick={() => void copy(u.command!)}>Copy the commands</Button></div>
         </>
       ) : u.byButton ? (
         <>
@@ -79,6 +80,12 @@ function Version({ of: { version, runs, update: u } }: { of: ServerView }) {
       ) : <p className="soft">movo was started by hand here, so it can't update itself. Get the new version and start it the same way. Your data stays where it is.</p>}
       {wrong && <Note tone="fail" title={wrong} />}
     </Card>
+  );
+  // Without movo's key there is nothing to believe, so it doesn't ask. Pressing Check again would never help
+  if (!u.canCheck) return (
+    <Group head="Version" className="su-g">
+      <Row icon="info" title={`movo ${version}`} sub={`This movo can't check for new versions. The list is on GitHub. ${runs}`} trail={<Button icon="open" href={VERSIONS}>See the versions</Button>} />
+    </Group>
   );
   const known = !!u.lookedAt && !u.trouble;
   return (

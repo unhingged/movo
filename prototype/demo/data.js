@@ -35,3 +35,46 @@ window.MovoTitles = [
   {"id":"arcane","kind":"series","t":"Arcane","y":2021,"g":["Animation","Action"],"r":8.9,"by":"Christian Linke, Alex Yee","cast":"Hailee Steinfeld, Ella Purnell, Kevin Alejandro","s":"Two siblings end up on opposite sides of a war between a rich city and the one underneath it.","tvdb":371028,"eps":[9,9]},
   {"id":"only-murders","kind":"series","t":"Only Murders in the Building","y":2021,"g":["Comedy","Mystery"],"r":8,"by":"Steve Martin, John Hoffman","cast":"Steve Martin, Martin Short, Selena Gomez","s":"Three neighbours who love the same crime podcast start their own when somebody dies in their building.","tvdb":399959,"eps":[10,10,10,10,10,10]}
 ];
+
+/* The language a title was made in, when it isn't English. Which service streams what is made up for the prototype */
+(() => {
+  const lang = { Korean: ['parasite', 'past-lives'], Japanese: ['spirited-away', 'shogun'], French: ['amelie', 'portrait-lady-fire'] };
+  const on = { Netflix: ['arcane', 'everything-everywhere', 'her', 'parasite', 'whiplash'], 'Disney+': ['shogun', 'the-bear', 'only-murders', 'andor', 'bluey', 'coco', 'grand-budapest'], 'HBO Max': ['dune', 'fury-road', 'blade-runner-2049', 'interstellar', 'la-la-land'], 'Apple TV': ['severance', 'slow-horses'], 'Prime Video': ['knives-out', 'palm-springs', 'past-lives', 'little-women'], SkyShowtime: ['truman-show', 'get-out', 'arrival'] };
+  window.MovoServices = Object.keys(on); window.MovoLanguages = ['Dutch', 'English', 'French', 'German', 'Hungarian', 'Italian', 'Japanese', 'Korean', 'Polish', 'Spanish', 'Swedish'];
+  for (const t of window.MovoTitles) { t.lang = Object.keys(lang).find((l) => lang[l].includes(t.id)) || 'English'; t.on = Object.keys(on).filter((s) => on[s].includes(t.id)); }
+})();
+/* Films that aren't out yet, with the day they come to the cinema. All of them are made up, covers too, so no date can be wrong */
+window.MovoSoon = [
+  {"id":"night-ferry","kind":"movie","t":"Night Ferry","y":2027,"min":104,"g":["Drama","Mystery"],"r":0,"by":"Marta Lind","cast":"Ines Aldana, Tobias Wren, Carol Oduya","s":"The last boat of the evening leaves with forty passengers. By midnight there are forty-one.","tmdb":9100001,"out":"2027-01-14","lang":"English","on":[]},
+  {"id":"the-long-thaw","kind":"movie","t":"The Long Thaw","y":2027,"min":121,"g":["Drama","Mystery"],"r":0,"by":"Henrik Aas","cast":"Sofie Dahl, Jonas Brekke","s":"When the ice on the river breaks early, a village finds the car that disappeared thirty winters ago.","tmdb":9100002,"out":"2027-01-28","lang":"English","on":[]},
+  {"id":"kite-season","kind":"movie","t":"Kite Season","y":2027,"min":92,"g":["Animation","Family"],"r":0,"by":"Mei Tanabe","cast":"Hana Mori, Leo Park","s":"A boy lets go of his kite, and it comes back with a letter from the other side of the hill.","tmdb":9100003,"out":"2027-02-11","lang":"Japanese","on":[]},
+  {"id":"seventh-floor","kind":"movie","t":"Seventh Floor","y":2027,"min":98,"g":["Comedy","Drama"],"r":0,"by":"Dóra Kelemen","cast":"Bence Hajdu, Réka Somogyi","s":"The lift is broken for a week, and the people of one staircase in Budapest finally have to talk to each other.","tmdb":9100004,"out":"2027-03-04","lang":"Hungarian","on":[]},
+  {"id":"low-orbit","kind":"movie","t":"Low Orbit","y":2027,"min":133,"g":["Sci-fi","Action"],"r":0,"by":"Priya Raman","cast":"Naomi Feld, Marcus Iwu, Jun Seo","s":"A repair crew has ninety minutes until sunrise, one good glove, and a station that is slowly coming down.","tmdb":9100005,"out":"2027-03-18","lang":"English","on":[]},
+  {"id":"the-orchard-keepers","kind":"movie","t":"The Orchard Keepers","y":2027,"min":115,"g":["Romance","Drama"],"r":0,"by":"Claire Aubin","cast":"Louise Marchand, Karim Tahir","s":"Two neighbours have looked after the same trees for years, each sure that the other one owns them.","tmdb":9100006,"out":"2027-04-15","lang":"French","on":[]},
+  {"id":"every-third-tuesday","kind":"movie","t":"Every Third Tuesday","y":2027,"min":101,"g":["Romance","Comedy"],"r":0,"by":"Owen Pike","cast":"Tess Okoro, Daniel Marsh","s":"They share a table in a full café once a month, and only ever for an hour.","tmdb":9100007,"out":"2027-05-06","lang":"English","on":[]},
+  {"id":"glass-harbour","kind":"movie","t":"Glass Harbour","y":2027,"min":118,"g":["Mystery","Thriller"],"r":0,"by":"Ruth Castellan","cast":"Aidan Croft, Mina Vale","s":"The new lighthouse keeper writes down every ship that passes. One of them sank in 1961.","tmdb":9100008,"out":"2027-06-03","lang":"English","on":[]}
+];
+/* What the page of a title says besides that (title.js). Scores, votes, ages, studios and awards are made up for the prototype. They are near the truth, so
+   that they look right, and nobody should quote them. In the app: scores and votes from IMDb's daily file, Rotten Tomatoes, Metacritic and awards from
+   OMDb with the home's own key, everything else from TMDB. In order: age, IMDb, thousands of votes, Rotten Tomatoes, Metacritic, country, who made it */
+(() => {
+  const F = {
+    'knives-out': [12, 7.9, 812, 97, 82, 'United States', 'T-Street', { set: ['Knives Out', 1, 3] }], 'past-lives': [12, 7.8, 186, 95, 94, 'United States, South Korea', 'A24', { won: 'Nominated for 2 Oscars' }],
+    'spirited-away': [6, 8.6, 921, 96, 96, 'Japan', 'Studio Ghibli', { own: '千と千尋の神隠し', won: 'Won 1 Oscar' }], arrival: [12, 7.9, 814, 94, 81, 'United States', 'FilmNation', { won: 'Won 1 Oscar' }],
+    'la-la-land': [12, 8, 712, 91, 94, 'United States', 'Summit', { won: 'Won 6 Oscars' }], 'everything-everywhere': [16, 7.8, 598, 93, 81, 'United States', 'A24', { won: 'Won 7 Oscars' }],
+    whiplash: [16, 8.5, 1043, 94, 89, 'United States', 'Blumhouse', { won: 'Won 3 Oscars' }], 'grand-budapest': [16, 8.1, 934, 92, 88, 'United States, Germany', 'Studio Babelsberg', { won: 'Won 4 Oscars' }],
+    'paddington-2': [6, 7.8, 104, 99, 88, 'United Kingdom', 'StudioCanal', { set: ['Paddington', 2, 3] }], parasite: [16, 8.5, 1082, 99, 97, 'South Korea', 'Barunson', { own: '기생충', won: 'Won 4 Oscars' }],
+    her: [16, 8, 719, 95, 91, 'United States', 'Annapurna', { won: 'Won 1 Oscar' }], coco: [6, 8.4, 647, 97, 81, 'United States', 'Pixar', { won: 'Won 2 Oscars' }],
+    'little-women': [12, 7.8, 268, 95, 91, 'United States', 'Columbia', { won: 'Won 1 Oscar' }], 'fury-road': [16, 8.1, 1131, 97, 90, 'Australia', 'Kennedy Miller Mitchell', { set: ['Mad Max', 4, 5], won: 'Won 6 Oscars' }],
+    'blade-runner-2049': [16, 8, 714, 88, 81, 'United States', 'Alcon', { set: ['Blade Runner', 2, 2], won: 'Won 2 Oscars' }], 'palm-springs': [16, 7.4, 193, 94, 83, 'United States', 'Limelight', { mute: true }],
+    'portrait-lady-fire': [16, 8.1, 127, 97, 95, 'France', 'Lilies Films', { own: 'Portrait de la jeune fille en feu' }], 'truman-show': [12, 8.2, 1266, 94, 90, 'United States', 'Scott Rudin', { won: 'Nominated for 3 Oscars' }],
+    'before-sunrise': [12, 8.1, 366, 100, 78, 'United States, Austria', 'Castle Rock', { set: ['Before', 1, 3], mute: true }], aftersun: [12, 7.6, 118, 95, 95, 'United Kingdom', 'Pastel', { won: 'Nominated for 1 Oscar' }],
+    amelie: [16, 8.3, 806, 90, 70, 'France', 'Claudie Ossard', { own: 'Le Fabuleux Destin d\'Amélie Poulain', won: 'Nominated for 5 Oscars' }], dune: [12, 8, 1012, 83, 74, 'United States', 'Legendary', { set: ['Dune', 1, 2], won: 'Won 6 Oscars' }],
+    'get-out': [16, 7.8, 754, 98, 85, 'United States', 'Blumhouse', { won: 'Won 1 Oscar' }], interstellar: [12, 8.7, 2417, 73, 74, 'United States', 'Syncopy', { won: 'Won 1 Oscar' }],
+    severance: [16, 8.7, 412, 95, 83, 'United States', 'Fifth Season', { on: 'Apple TV' }], 'slow-horses': [16, 8.3, 128, 97, 82, 'United Kingdom', 'See-Saw Films', { on: 'Apple TV' }],
+    'the-bear': [16, 8.5, 317, 89, 84, 'United States', 'FX Productions', { on: 'FX' }], shogun: [16, 8.6, 224, 99, 85, 'United States, Japan', 'FX Productions', { own: 'Shōgun', on: 'FX', won: 'Won 18 Emmys' }],
+    andor: [12, 8.6, 286, 96, 86, 'United States', 'Lucasfilm', { on: 'Disney+' }], bluey: [0, 9.3, 42, 0, 0, 'Australia', 'Ludo Studio', { on: 'ABC Kids' }],
+    arcane: [16, 9, 398, 100, 0, 'France, United States', 'Fortiche', { on: 'Netflix', won: 'Won 4 Emmys' }], 'only-murders': [16, 8, 214, 96, 80, 'United States', '20th Television', { on: 'Hulu' }],
+  };
+  window.MovoFacts = Object.fromEntries(Object.entries(F).map(([id, [age, imdb, votes, rt, mc, country, made, more]]) => [id, { age, imdb, votes: votes * 1000, rt, mc, country, made, ...more }]));
+})();

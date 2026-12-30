@@ -151,11 +151,12 @@
   "si-code/late": [
     "control: Use a cookie: nCore may ask for a code when the password is wrong, so the way without both is right there"
   ],
+  "moves": { "filter": { "Series: card comes": "the real app has to ask for the titles first, and what was loaded is simply there. The prototype has them at once" }, "top": { "Read more: sec comes": "\"More like this\" is far below the window, and the real app has it a moment later. Nobody sees it come on either side" } },
   "pages": {
-    "co-usenet": "The prototype says for SABnzbd too that a file is linked and keeps being shared. Nothing is shared with Usenet and movo moves the file, so its window says that. No entry of pages.json shows it, the case co-localhost does",
+    "co-usenet": "The prototype says for SABnzbd too that a film is stored once and keeps being shared. Nothing is shared with Usenet and movo moves the file, so its window says that. No entry of pages.json shows it, the case co-localhost does",
     "title-bluey": "Bluey has ended, so movo writes its years from and to. The prototype has a third state for it and writes \"Since 2018\". No entry of pages.json shows it",
     "title-past-lives": "The sound is English. The prototype's title page calls it Korean, and its request page and its check of the same release don't",
-    "discover": "The select for the genre is wider, because it offers all of TMDB's genres and the prototype only those of its own titles",
+    "discover": "TMDB has no genre Adventure for a series, so Shōgun is only a drama in movo",
     "no-push": "movo names the ntfy app until it has a phone app of its own",
     "request-r4": "movo knows which release it got and shows it. The prototype's sample request has none, and where it has one (rq-done) both show the same card",
     "person-aron": "movo puts the newest request first. The prototype only shows the order of its sample list there",

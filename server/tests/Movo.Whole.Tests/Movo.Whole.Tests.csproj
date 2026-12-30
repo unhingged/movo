@@ -11,6 +11,8 @@
     <ProjectReference Include="../../Movo.Indexers/Movo.Indexers.csproj" />
     <ProjectReference Include="../../Movo.Downloads/Movo.Downloads.csproj" />
     <ProjectReference Include="../../Movo.Requests/Movo.Requests.csproj" />
+    <ProjectReference Include="../../Movo.Subtitles/Movo.Subtitles.csproj" />
+    <ProjectReference Include="../../Movo.Play/Movo.Play.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

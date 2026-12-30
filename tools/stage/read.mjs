@@ -1,6 +1,6 @@
 // Reads what the prototype's worlds and use cases hold, for the stage: node read.mjs <folder>. The folder is outside the repo.
 import { createRequire } from 'node:module';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -16,12 +16,13 @@ const browser = await pw.chromium.launch({ executablePath: shell }), page = awai
 await page.goto(`file://${root}prototype/try.html?still`);
 await page.waitForFunction(() => window.Movo?.cases?.length > 90);
 const all = await page.evaluate(() => {
-  const plain = (x) => JSON.parse(JSON.stringify(x)), out = { titles: plain(Movo.titles), episodes: plain(window.MovoEpisodes), worlds: {}, cases: {}, sites: window.MovoMoreSites || '' };
-  for (const [id, make] of Object.entries(Movo.worlds)) out.worlds[id] = plain(make());
+  const plain = (x) => JSON.parse(JSON.stringify(x)), out = { titles: plain(Movo.titles), soon: plain(Movo.soon || []), services: plain(window.MovoServices || []), episodes: plain(window.MovoEpisodes), worlds: {}, cases: {}, sites: window.MovoMoreSites || '', facts: plain(window.MovoFacts) };
+  for (const [id, make] of Object.entries(Movo.worlds)) { const W = make(); Movo.subsFill(W); out.worlds[id] = plain(W); }
   for (const c of Movo.cases) {
-    const world = c.world || 'home', W = Movo.worlds[world](); if (c.before) c.before(W);
+    const world = c.world || 'home', W = Movo.worlds[world](); if (c.before) c.before(W); Movo.subsFill(W);
     const web = c.screens.find((s) => s.kind === 'web');
-    out.cases[c.id] = { world, title: c.title, web: web ? plain({ as: web.as || null, at: web.at, p: web.p || {}, v: web.v || {} }) : null, data: plain(W) };
+    // as: who is signed in. A use case of the phone has no web screen, and the stage signs in whoever holds the phone
+    out.cases[c.id] = { world, title: c.title, as: (web || c.screens[0])?.as || null, web: web ? plain({ as: web.as || null, at: web.at, p: web.p || {}, v: web.v || {} }) : null, data: plain(W) };
   }
   return out;
 });

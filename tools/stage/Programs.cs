@@ -21,6 +21,7 @@ public sealed class Load
     public int Lines { get; init; } = 1080;
     public string[] Sound { get; init; } = ["eng"];
     public double Minutes { get; init; } = 112;
+    public Title? Title { get; init; }
     public string Category { get; set; } = "";
     public HashSet<string> Tags { get; init; } = [];
     public string Folder { get; set; } = "";
@@ -80,18 +81,18 @@ public sealed class Programs
         foreach (var (path, size) in l.Files)
         {
             var at = Path.Combine(l.Root, path);
-            if (!path.EndsWith(".srt")) { File(at, size, l.Lines, l.Sound, l.Minutes); continue; }
+            if (!path.EndsWith(".srt")) { File(at, size, l.Lines, l.Sound, l.Minutes, l.Title is { } t ? FillSubtitles.Film(t, path, l.Lines, l.Sound, l.Minutes) : null); continue; }
             Directory.CreateDirectory(l.Root);
             // As long as the torrent says, or movo waits for the rest
             System.IO.File.WriteAllText(at, "1\n00:00:01,000 --> 00:00:02,000\nHello\n".PadRight((int)size, '\n'));
         }
     }
 
-    public static void File(string path, long size, int lines = 1080, string[]? sound = null, double minutes = 112)
+    public static void File(string path, long size, int lines = 1080, string[]? sound = null, double minutes = 112, byte[]? film = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using var file = System.IO.File.Create(path);
-        file.Write(FakeFilm.Matroska(minutes, sound ?? ["eng"], null, lines == 2160 ? 3840 : lines == 720 ? 1280 : 1920, lines));
+        file.Write(film ?? FakeFilm.Matroska(minutes, sound ?? ["eng"], null, lines == 2160 ? 3840 : lines == 720 ? 1280 : 1920, lines));
         file.SetLength(Math.Max(size, file.Length));
     }
 
@@ -105,7 +106,7 @@ public sealed class Programs
         var odd = first[release.Title.Id] == release.Name;
         return new()
         {
-            Id = id, Name = release.Name, Size = release.Size, Category = category, Folder = folder, Lines = release.Lines, Minutes = release.Title.Minutes,
+            Id = id, Name = release.Name, Size = release.Size, Category = category, Folder = folder, Lines = release.Lines, Minutes = release.Title.Minutes, Title = release.Title,
             Files = Brings.GetValueOrDefault(release.Name) ?? (odd ? release.Odd : release.Files), Sound = odd && release.Title.Id == "portrait-lady-fire" ? ["fre"] : [.. release.Sound.Select(l => l switch { "Hungarian" => "hun", "German" => "ger", _ => "eng" })],
         };
     }
@@ -238,6 +239,7 @@ public sealed class Player
 
     public bool Down { get; set; }
     public HashSet<string> Has { get; } = [];
+    public Dictionary<(string Person, string Series), (int Season, int Number, int Percent)> Seen { get; } = [];
     readonly Dictionary<string, bool> keys = new() { [Key] = true };
     int looks;
 
@@ -271,10 +273,14 @@ public sealed class Player
         at.MapPost("/Auth/Keys", () => Results.NoContent());
         at.MapGet("/Users", (HttpRequest r) => Admin(r) ? Say(People.Select(View)) : Results.Unauthorized());
         at.MapGet("/Library/VirtualFolders", (HttpRequest r) => Admin(r) ? Say(new object[] { new { Name = "Movies", Locations = new[] { "/media/Movies" }, CollectionType = "movies", ItemId = "l1" }, new { Name = "Series", Locations = new[] { "/media/Series" }, CollectionType = "tvshows", ItemId = "l2" } }) : Results.Unauthorized());
+        // Where somebody is in a series, and what they have seen of it
+        object Episode(string series, int season, int n, int percent) => new { Id = $"{series}-{season}-{n}", Name = $"Episode {n}", ParentIndexNumber = season, IndexNumber = n, UserData = new { PlayedPercentage = percent, Played = false } };
+        at.MapGet("/Shows/NextUp", (string userId, string seriesId) => Say(new { Items = Seen.TryGetValue((userId, seriesId), out var x) ? new[] { Episode(seriesId, x.Season, x.Number, x.Percent) } : [] }));
         at.MapPost("/Library/Media/Updated", () => { All = true; return Results.NoContent(); });
         at.MapPost("/Library/Refresh", () => { All = true; return Results.NoContent(); });
 // Everything in one library, or what fits a search, with its place on the disk
-        at.MapGet("/Items", (string? parentId, string? searchTerm, string? includeItemTypes) => Say(new { Items = Worlds.Titles
+        at.MapGet("/Items", (string? parentId, string? searchTerm, string? includeItemTypes, string? userId, bool? isPlayed) => isPlayed == true ? Say(new { Items = Seen.TryGetValue((userId ?? "", parentId ?? ""), out var x)
+            ? Worlds.Title(parentId!).Seasons.SelectMany((s, i) => s.Select((_, n) => (Season: i + 1, Number: n + 1))).TakeWhile(e => (e.Season, e.Number) != (x.Season, x.Number)).Select(e => Episode(parentId!, e.Season, e.Number, 100)) : [] }) : Say(new { Items = Worlds.Titles
             .Where(t => (All || Has.Contains(t.Id)) && (searchTerm is null || t.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)))
             .Select(t => (Title: t, Kind: t.Kind is TitleKind.Movie ? "Movie" : "Series", Path: At(t)))
             .Where(x => (includeItemTypes is null || includeItemTypes.Split(',').Contains(x.Kind)) && (parentId is null || x.Path is not null && x.Kind == (parentId == "l1" ? "Movie" : "Series")))

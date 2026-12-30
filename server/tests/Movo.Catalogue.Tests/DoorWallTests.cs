@@ -42,6 +42,27 @@ public class DoorWallTests
         Assert.Empty(home.Tmdb.Asked);
     }
 
+    /// <summary>The empty pages show the same covers. They open even when TMDB isn't there, and no other title does, also not one that movo has.</summary>
+    [Fact]
+    public async Task Gives_an_empty_page_only_what_is_kept_and_asks_nobody_for_it()
+    {
+        await using var home = await Home.Start();
+        home.Movie("Salt Road (1978)/Salt.Road.mkv");
+        await home.Both();
+        await Wall(home).Hang(default);
+        var wall = await Seen(home);
+        var lili = await home.App.SignIn("Lili", Role.Member);
+        async Task<HttpStatusCode> Cover(string id) { using var answer = await lili.Send("GET", $"/api/art/door/{id}"); return answer.StatusCode; }
+
+        home.Tmdb.Asked.Clear();
+        home.Tmdb.Down = true;
+        foreach (var p in wall) Assert.Equal(HttpStatusCode.OK, await Cover(p.Id));
+        Assert.DoesNotContain(wall, p => p.Id == "m-127");
+        foreach (var id in new[] { "m-127", "m-424242", "nonsense" }) Assert.Equal(HttpStatusCode.NotFound, await Cover(id));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Open(home, $"/api/art/door/{wall[0].Id}"));
+        Assert.Empty(home.Tmdb.Asked);
+    }
+
     [Fact]
     public async Task Is_hung_up_at_once_after_a_backup_came_back()
     {
@@ -75,6 +96,27 @@ public class DoorWallTests
         Assert.Equal(first.Select(p => p.Id), (await Seen(home)).Select(p => p.Id));
         await home.Restart();
         Assert.Equal(first.Count, (await Seen(home)).Count);
+    }
+
+    /// <summary>A page that got its list just before the change still loads those covers, until the next change. No other title opens for it.</summary>
+    [Fact]
+    public async Task Yesterdays_covers_still_open_until_the_next_change()
+    {
+        await using var home = await Home.Start();
+        await Wall(home).Hang(default);
+        var first = await Seen(home);
+        async Task Tomorrow() { home.Clock.Ahead += TimeSpan.FromHours(25); home.Tmdb.Over += 3; await Wall(home).Hang(default); }
+
+        await Tomorrow();
+        var second = await Seen(home);
+        var gone = first.Where(p => second.All(q => q.Id != p.Id)).Select(p => p.Id).ToList();
+        Assert.Equal(3, gone.Count);
+        foreach (var p in first.Concat(second)) Assert.Equal(HttpStatusCode.OK, await Open(home, $"/api/art/{p.Id}/poster"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Open(home, "/api/art/m-424242/poster"));
+
+        await Tomorrow();
+        foreach (var id in gone) Assert.Equal(HttpStatusCode.Unauthorized, await Open(home, $"/api/art/{id}/poster"));
+        foreach (var p in second) Assert.Equal(HttpStatusCode.OK, await Open(home, $"/api/art/{p.Id}/poster"));
     }
 
     /// <summary>A backup brings the list back but no pictures, and on the same day nobody hung them up again.</summary>

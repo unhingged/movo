@@ -2,25 +2,27 @@
    somebody. A screen is drawn from the world and its own small state; every control names one action (data-do).
    The parts live in their own files: setup.js, connect.js, admin.js, member.js, phone.js. See README.md for the contract. */
 (function () {
-  const TITLES = window.MovoTitles, BY = Object.fromEntries(TITLES.map((t) => [t.id, t])), ICONS = window.MovoIcons;
+  const TITLES = window.MovoTitles, SOON = window.MovoSoon || [], BY = Object.fromEntries([...TITLES, ...SOON].map((t) => [t.id, t])), ICONS = window.MovoIcons;
   const HERE = new URL('.', document.currentScript.src).href, MIN = 60000, GB = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} TB` : `${n < 10 ? n.toFixed(1) : Math.round(n)} GB`);
-  const Movo = window.Movo = { titles: TITLES, title: (id) => BY[id], views: { web: {}, phone: {} }, sheets: {}, acts: {}, parts: {}, cases: [], shell: {}, do: {} };
+  const Movo = window.Movo = { titles: TITLES, soon: SOON, title: (id) => BY[id], views: { web: {}, phone: {} }, sheets: {}, acts: {}, parts: {}, cases: [], shell: {}, do: {} };
   const esc = Movo.esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   Movo.gb = GB;
   Movo.icon = (k, label) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${ICONS[k] || ICONS.circle}</svg>`;
   const icon = Movo.icon;
+  /* Where something stands in the window. Safari answers in the scale of the phone's frame, the others in the one of the window */
+  Movo.rect = (el) => { const r = el.getBoundingClientRect(); if ('currentCSSZoom' in el) return r; let z = 1; for (let n = el; n && n.style; n = n.parentElement) z *= +n.style.zoom || 1; return new DOMRect(r.x * z, r.y * z, r.width * z, r.height * z); };
   Movo.list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
   Movo.many = (n, one, more) => `${n.toLocaleString('en-US')} ${n === 1 ? one : more || one + 's'}`;
 
   /* ---------- Small pieces every screen shares ---------- */
-  Movo.poster = (id, o = {}) => { const t = BY[id]; return `<span class="poster ${o.c || ''}" data-p="${id}" style="--h:${[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7)}"><b aria-hidden="true">${esc(t.t)}</b><img src="${HERE}posters/${id}.jpg" alt="${o.quiet ? '' : esc(t.t)}" loading="lazy" onerror="this.remove()">${o.in || ''}</span>`; };
+  Movo.poster = (id, o = {}) => { const t = BY[id]; return `<span class="poster ${o.c || ''}" data-p="${id}" style="--h:${[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7)}"><b aria-hidden="true">${esc(t.t)}</b><img src="${HERE}posters/${id}.jpg" alt="${o.quiet ? '' : esc(t.t)}" loading="lazy" onerror="this.remove()">${o.in || (Movo.over ? Movo.over(id, o) : '')}</span>`; }; /* Movo.over: what lies on a cover of the phone and tablet app, from play-phone.js */
   /* The five frames: where a title is on its way home. The one thing that looks the same everywhere in movo. */
   const FRAMES = ['Asked', 'Approved', 'Found', 'Downloading', 'Ready'], AT = { asked: 0, approved: 1, searching: 1, nothing: 1, found: 2, downloading: 3, importing: 3, ready: 4, declined: 0 };
   Movo.FRAMES = FRAMES;
   Movo.frames = (r, o = {}) => { const n = AT[r.state] ?? 0, full = r.state === 'ready'; return `<span class="frames ${o.big ? 'big' : ''} ${Movo.say(r).tone} ${full ? 'full' : ''}" data-f="${esc(r.id)}" data-n="${full ? 5 : n}" role="img" aria-label="${esc(Movo.say(r).text)}">${FRAMES.map((f, i) => `<span class="${i < n || full ? 'done' : i === n ? 'now' : ''}" style="--p:${i === 3 && r.state === 'downloading' ? r.pct : i <= n ? 100 : 0}%"><i>${o.big && (i < n || full) ? icon(i === 4 ? 'play' : 'check') : ''}</i>${o.big ? `<em>${f}</em>` : ''}</span>`).join('')}</span>`; };
   /* One sentence and one tone for every state, so the web, the phone and a notification never disagree */
   Movo.say = (r) => {
-    if (r.hold) return { tone: 'run', icon: 'clock', text: 'Starts tonight at 1:00' };
+    if (r.hold) return { tone: 'run', icon: 'clock', text: r.out ? `Starts on ${new Date(r.hold).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' })}` : 'Starts tonight at 1:00' };
     if (r.stuck) return { tone: 'need', icon: 'warn', text: { nothing: 'Nothing good enough yet', stalled: 'Stalled', client: 'Waiting for the download app', space: 'Not enough space', check: 'Needs your check', sites: 'No indexer answers' }[r.stuck.code] || 'Needs a look' };
     return { asked: { tone: 'need', icon: 'clock', text: 'Waiting for approval' }, approved: { tone: 'run', icon: 'check', text: 'Approved' }, searching: { tone: 'run', icon: 'search', text: 'Looking for it' }, found: { tone: 'run', icon: 'check', text: 'Found a good one' }, downloading: { tone: 'run', icon: 'download', text: `Downloading, ${Math.round(r.pct)}%` }, importing: { tone: 'run', icon: 'folder', text: 'Adding to the library' }, ready: { tone: 'ready', icon: 'play', text: 'Ready to watch' }, declined: { tone: 'fail', icon: 'close', text: 'Declined' } }[r.state];
   };
@@ -39,7 +41,7 @@
   Movo.row = (o) => { const tag = o.do ? 'button' : 'div', k = o.k || (/^(go|root|open):/.test(o.do || '') ? o.do : ''); return `<${tag} class="row ${o.c || ''}" ${k ? `data-k="${esc(k)}"` : ''} ${o.do ? `data-do="${o.do}"` : ''} ${o.label ? `aria-label="${esc(o.label)}"` : ''}>${o.img || (o.icon ? `<span class="glyph ${o.tone || ''}">${icon(o.icon)}</span>` : '')}<span class="body"><b>${o.title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.trail ? `<span class="trail">${o.trail}</span>` : ''}${o.chev || (o.do && o.chev !== false) ? icon('next') : ''}</${tag}>`; };
   Movo.group = (rows, o = {}) => `<section class="group ${o.c || ''}" ${o.k || o.head ? `data-k="g-${esc(o.k || String(o.head).replace(/<[^>]*>|\d+/g, '').trim())}"` : ''}>${o.head ? `<h2>${o.head}</h2>` : ''}<div class="rows">${rows.filter(Boolean).join('')}</div>${o.foot ? `<p class="foot">${o.foot}</p>` : ''}</section>`;
   /* A labelled field. The value lives in the screen's form (c.f), so a redraw never loses what was typed */
-  Movo.field = (c, model, label, o = {}) => { const v = c.f[model] ?? o.value ?? '', id = `f-${c.n}-${model}`, err = o.error; return `<div class="field ${err ? 'wrong' : ''}"><label for="${id}">${esc(label)}</label><span class="box">${o.options ? `<select id="${id}" data-model="${model}">${o.options.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${icon('updown')}` : `<input id="${id}" data-model="${model}" type="${o.type || 'text'}" value="${esc(v)}" placeholder="${esc(o.hint || '')}" ${o.enter ? `data-enter="${o.enter}"` : ''} autocomplete="${o.auto || 'off'}" autocapitalize="off" spellcheck="false" ${o.mode ? `inputmode="${o.mode}"` : ''} ${err ? `aria-invalid="true" aria-describedby="${id}-e"` : ''} ${o.off ? 'disabled' : ''}>`}${o.end || ''}</span>${err ? `<p class="err" id="${id}-e">${icon('warn')}<span>${err}</span></p>` : o.help ? `<p class="help">${o.help}</p>` : ''}</div>`; };
+  Movo.field = (c, model, label, o = {}) => { const v = c.f[model] ?? o.value ?? '', id = `f-${c.n}-${model}`, err = o.error; return `<div class="field ${err ? 'wrong' : ''}"><label for="${id}">${esc(label)}</label><span class="box">${o.options ? `<select id="${id}" data-model="${model}" ${o.do ? `data-do="${o.do}"` : ''}>${o.options.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${icon('updown')}` : `<input id="${id}" data-model="${model}" type="${o.type || 'text'}" value="${esc(v)}" placeholder="${esc(o.hint || '')}" ${o.enter ? `data-enter="${o.enter}"` : ''} autocomplete="${o.auto || 'off'}" autocapitalize="off" spellcheck="false" ${o.mode ? `inputmode="${o.mode}"` : ''} ${err ? `aria-invalid="true" aria-describedby="${id}-e"` : ''} ${o.off ? 'disabled' : ''}>`}${o.end || ''}</span>${err ? `<p class="err" id="${id}-e">${icon('warn')}<span>${err}</span></p>` : o.help ? `<p class="help">${o.help}</p>` : ''}</div>`; };
   Movo.note = (tone, title, text, act = '') => `<div class="note ${tone}" role="${tone === 'fail' || tone === 'need' ? 'alert' : 'status'}">${icon({ ready: 'checkcircle', need: 'warn', fail: 'stop', run: 'info' }[tone] || 'info')}<div><b>${title}</b>${text ? `<p>${text}</p>` : ''}${act ? `<div class="acts">${act}</div>` : ''}</div></div>`;
   Movo.empty = (ic, title, text, act = '') => `<div class="empty">${icon(ic)}<h2>${title}</h2><p>${text}</p>${act}</div>`;
   const waits = (text, off) => !!off && /^(?!Nothing)[A-Z][a-z]+ing\b/.test(text || '');
@@ -48,6 +50,13 @@
 
   /* ---------- Quality: three ready choices, and why a release is taken or refused ---------- */
   Movo.QUALITY = { small: { name: 'Small files', say: '1080p, about 2 to 5 GB a movie', want: ['1080p', '720p'], max: 6, best: 3.5 }, tv: { name: 'Good on a TV', say: '1080p or 4K, about 6 to 20 GB a movie', want: ['2160p', '1080p'], max: 26, best: 13 }, best: { name: 'Best there is', say: '4K with HDR, up to 80 GB a movie', want: ['2160p', '1080p'], max: 90, best: 60 } };
+  /* With the ones somebody made here. They live in the world: { id, name, say, want, hdr, best, max }, sizes for a movie in GB */
+  Movo.qualities = (W) => ({ ...Movo.QUALITY, ...Object.fromEntries((W.quality.own || []).map((q) => [q.id, q])) });
+  /* What counts for a title, the nearest first: what was chosen for this one, then its folder, then what the household takes.
+     Its folder is the one somebody chose, or the one whose rule is sure before there is a release: kids, animation, documentary */
+  Movo.EARLY = ['kids', 'animation', 'documentary'];
+  Movo.qualityFrom = (W, id, r = {}) => { const all = Movo.qualities(W), kind = BY[id].kind === 'series' ? 'series' : 'movies', f = W.folders.find((x) => x.id === r.into) || (Movo.folderFor && Movo.folderFor(W, Movo.tagsFor(W, BY[id]))), own = f && (!f.tag || Movo.EARLY.includes(f.tag)) && all[f.quality]; return all[r.quality] ? { k: r.quality, by: 'title' } : own ? { k: f.quality, by: 'folder', folder: f } : { k: all[W.quality[kind]] ? W.quality[kind] : 'tv', by: 'home' }; };
+  Movo.qualityOf = (W, id, r) => Movo.qualityFrom(W, id, r).k;
   const hash = (s) => [...s].reduce((n, c) => (Math.imul(n, 33) ^ c.charCodeAt(0)) >>> 0, 5381);
   Movo.releases = (W, id, o = {}) => {
     const t = BY[id], sites = W.indexers.filter((x) => (x.state === 'ok' || x.state === 'slow') && x.id !== 'archive' && x.how !== 'feed' && MovoSites.uses(x, t.kind)) /* it has films that are free to share, not these */, h = hash(id), name = t.t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '.').replace(/\.$/, ''), s = o.season ? `.S${String(o.season).padStart(2, '0')}` : `.${t.y}`;
@@ -55,16 +64,16 @@
     return !sites.length ? [] : make.map(([q, src, codec, size, group, seeds], i) => { const site = sites[(h + i) % sites.length]; return { id: `${id}-${o.season || 0}-${i}`, name: `${name}${s}.${q}.${src}.${codec}-${group}`, q, src, codec, size: +(size * (0.9 + ((h >>> i) % 20) / 100)).toFixed(1), group, seeds: site.proto === 'usenet' ? null : Math.max(2, (seeds + (h % 40)) % 900), days: 3 + ((h >>> (i + 2)) % 400), site: site.id, lang: /GERMAN/.test(codec) ? 'German' : 'English' }; });
   };
   Movo.judge = (W, rel, pick) => {
-    const Q = Movo.QUALITY[pick || W.quality.movies], no = [], yes = []; let score = 0;
+    const Q = Movo.qualities(W)[pick || W.quality.movies] || Movo.QUALITY.tv, no = [], yes = []; let score = 0;
     if (rel.src === 'CAM') no.push('Filmed in a cinema'); if (!W.quality.langs.includes(rel.lang)) no.push(`${rel.lang} only`);
     if (!Q.want.includes(rel.q)) no.push(`${rel.q === '2160p' ? '4K' : rel.q} isn't in "${Q.name}"`); if (rel.size > Q.max * (/\.S\d/.test(rel.name) ? 1.8 : 1)) no.push(`${GB(rel.size)} is over the limit`);
     if (rel.seeds !== null && rel.seeds < (site(W, rel.site).least || 5)) no.push('Almost nobody shares it');
-    if (rel.q === '2160p') { score += pick === 'best' || Q === Movo.QUALITY.best ? 40 : 25; yes.push('4K'); } else if (rel.q === '1080p') { score += 20; yes.push('1080p'); } else score += 5;
-    if (/HDR/.test(rel.codec)) { score += 12; yes.push('HDR'); } if (rel.src === 'Remux') { score += 10; yes.push('Untouched disc copy'); } else if (rel.src === 'BluRay') { score += 8; yes.push('From disc'); } if (/x265|HEVC/.test(rel.codec)) { score += 4; yes.push('Newer codec, smaller file'); }
+    if (rel.q === '2160p') { score += pick === 'best' || Q === Movo.QUALITY.best || Q.hdr ? 40 : 25; yes.push('4K'); } else if (rel.q === '1080p') { score += 20; yes.push('1080p'); } else score += 5;
+    if (/HDR/.test(rel.codec)) { score += Q.hdr ? 20 : 12; yes.push('HDR'); } if (rel.src === 'Remux') { score += 10; yes.push('Untouched disc copy'); } else if (rel.src === 'BluRay') { score += 8; yes.push('From disc'); } if (/x265|HEVC/.test(rel.codec)) { score += 4; yes.push('Newer codec, smaller file'); }
     score += Math.max(0, 15 - Math.round((Math.abs(rel.size - Q.best) / Q.best) * 10)); if (rel.seeds > 100) { score += 5; yes.push('Many people share it'); }
     return { ok: !no.length, score: no.length ? 0 : score, no, yes };
   };
-  Movo.ranked = (W, id, o = {}) => Movo.releases(W, id, o).map((r) => ({ ...r, ...Movo.judge(W, r, o.quality || W.quality[BY[id].kind === 'series' ? 'series' : 'movies']) })).sort((a, b) => b.ok - a.ok || b.score - a.score);
+  Movo.ranked = (W, id, o = {}) => Movo.releases(W, id, o).map((r) => ({ ...r, ...Movo.judge(W, r, o.quality || Movo.qualityOf(W, id)) })).sort((a, b) => b.ok - a.ok || b.score - a.score);
 
   /* ---------- What movo really sends. The panel beside the prototype shows it ---------- */
   Movo.wire = (W, to, line, code, say) => { W.wire.push({ n: (W.wn = (W.wn || 0) + 1), at: Movo.clock(W), to, line, code, say }); if (W.wire.length > 80) W.wire.shift(); };
@@ -82,7 +91,7 @@
     if (p.auto || Movo.isAdmin(p)) D.approve(W, by, r.id, { quiet: true }); else admins(W).forEach((a) => tell(W, a.id, 'asked', r, `${p.name} asks for ${BY[id].t}`)); return r;
   };
   const req = Movo.req = (W, id) => W.requests.find((r) => r.id === id);
-  D.approve = (W, by, rid, o = {}) => { const r = req(W, rid); if (!r || r.state !== 'asked') return; r.state = 'approved'; r.n = 0; if (o.quality) r.quality = o.quality; log(W, r, o.quiet ? 'Approved without asking' : `${Movo.who(W, by).name} approved it`); W.notes.filter((n) => n.req === rid && n.kind === 'asked').forEach((n) => (n.read = true)); if (!o.quiet) r.by.forEach((b) => tell(W, b, 'approved', r, `${BY[r.title].t} is approved`)); };
+  D.approve = (W, by, rid, o = {}) => { const r = req(W, rid); if (!r || r.state !== 'asked') return; r.state = 'approved'; r.n = 0; if (o.quality) r.quality = o.quality; log(W, r, o.quiet ? 'Approved without asking' : `${Movo.who(W, by).name} approved it`); waits_(W, r); W.notes.filter((n) => n.req === rid && n.kind === 'asked').forEach((n) => (n.read = true)); if (!o.quiet) r.by.forEach((b) => tell(W, b, 'approved', r, `${BY[r.title].t} is approved`)); };
   D.decline = (W, by, rid, why) => { const r = req(W, rid); if (!r) return; r.state = 'declined'; r.why = why || ''; r.stuck = null; log(W, r, `${Movo.who(W, by).name} declined it${why ? `: ${why}` : ''}`); W.notes.filter((n) => n.req === rid && n.kind === 'asked').forEach((n) => (n.read = true)); r.by.forEach((b) => tell(W, b, 'declined', r, `${BY[r.title].t} was declined${why ? `: ${why}` : ''}`)); };
   D.cancel = (W, rid) => { W.requests = W.requests.filter((r) => r.id !== rid); W.notes = W.notes.filter((n) => n.req !== rid); };
   D.retry = (W, rid) => { const r = req(W, rid); if (!r) return; r.stuck = null; r.state = 'approved'; r.n = 0; r.pct = 0; log(W, r, 'Trying again'); };
@@ -93,13 +102,19 @@
   /* One speed for every forecast, download and clock, in MB a second. A step is as long as the biggest download needs for a
      ninth of its way, so a small film and six seasons both arrive in a few presses, and the clock still tells the truth */
   Movo.SPEED = 42; Movo.minsLeft = (r) => Math.max(1, Math.round((r.rel.size * (100 - (r.state === 'downloading' ? r.pct || 0 : 0)) * 10) / Movo.SPEED / 60));
+  /* When what a request looks for changes with a setting, one that is looking or found nothing looks again. What is on its way stays */
+  Movo.weigh = (W, change) => { const l = W.requests.filter((r) => r.state === 'searching' || (r.state === 'nothing' && r.stuck && r.stuck.code === 'nothing')).map((r) => [r, Movo.qualityOf(W, r.title, r)]); change(); l.forEach(([r, q]) => { if (Movo.qualityOf(W, r.title, r) === q) return; r.stuck = null; r.none = false; r.state = 'approved'; r.n = 0; log(W, r, 'The quality changed, so movo looks again'); }); };
+  /* "today", "on Friday", "on 14 January 2027". A film that isn't out yet waits for its day: comes is that day, or null when it is out */
+  Movo.on = (W, day) => { const date = (x, o) => new Date(x).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o }), n = Math.round((Date.parse(new Date(day).toISOString().slice(0, 10)) - Date.parse(new Date(W.now).toISOString().slice(0, 10))) / 86400000); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 && n < 7 ? `on ${date(day, { weekday: 'long' })}` : `on ${date(day, { day: 'numeric', month: 'long', ...(new Date(day).getUTCFullYear() === new Date(W.now).getUTCFullYear() ? {} : { year: 'numeric' }) })}`; };
+  Movo.comes = (W, id) => { const day = Date.parse((BY[id] || {}).out || '') || 0; return day > W.now ? day : null; };
+  const waits_ = (W, r) => { const day = Movo.comes(W, r.title); if (!day) return false; if (!r.out) log(W, r, `Waits for its release ${Movo.on(W, day)}`); r.hold = day; r.out = true; return true; };
   const runs = (r) => r.state === 'downloading' && !r.stuck && !r.stall && !r.paused && !r.hold;
   Movo.tick = (W, skip) => {
     const step = Math.max(40, ...W.requests.filter(runs).map((r) => (r.rel.size * 110) / Movo.SPEED)); W.now += step * 1000; let moved = false;
     /* Skip ahead goes straight to the hour somebody chose, once nothing else is going on */
     if (skip) { const held = W.requests.filter((r) => r.hold && !r.stuck); if (held.length && !W.requests.some((r) => !r.hold && !r.stuck && !r.paused && ['approved', 'searching', 'found', 'downloading', 'importing'].includes(r.state))) W.now = Math.max(W.now, Math.min(...held.map((r) => r.hold))); }
     for (const r of W.requests) {
-      if (r.hold) { if (W.now < r.hold) continue; r.hold = 0; } if (r.stuck && r.stuck.code !== 'again') continue; const t = BY[r.title], S = r.seasons && r.seasons[0]; r.n = (r.n || 0) + 1;
+      if (r.hold) { if (W.now < r.hold) continue; r.hold = 0; r.out = false; } if (r.state === 'approved' && waits_(W, r)) continue; if (r.stuck && r.stuck.code !== 'again') continue; const t = BY[r.title], S = r.seasons && r.seasons[0]; r.n = (r.n || 0) + 1;
       if (r.state === 'approved') { moved = true; const up = W.indexers.filter((x) => ['ok', 'slow'].includes(x.state) && x.how !== 'feed' && MovoSites.uses(x, t.kind)); if (!up.length) { r.state = 'nothing'; r.stuck = { code: 'sites', text: 'None of the indexers answers, so movo can\'t look for it.' }; log(W, r, 'No indexer answers'); admins(W).forEach((a) => tell(W, a.id, 'stuck', r, `${t.t} needs a look`)); continue; }
         r.state = 'searching'; r.n = 0; log(W, r, `Asking ${Movo.many(up.length, 'indexer')}`); up.forEach((x) => Movo.wire(W, x.name, Movo.askLine(x, t, S || 1), 200, `Asks ${x.name} for ${t.t}`)); }
       else if (r.state === 'searching' && r.n > 1) { moved = true; const all = Movo.offers(W, r), best = all.find((x) => x.ok && !r.skip.includes(x.id)); if (!best) { r.state = 'nothing'; r.stuck = { code: 'nothing', text: `${all.length ? `${all.length} found, none fits` : 'No indexer has it yet'}. movo looks again every few hours.` }; log(W, r, `${all.length} releases, none good enough`); admins(W).forEach((a) => tell(W, a.id, 'stuck', r, `Nothing good enough for ${t.t} yet`)); } else { r.rel = best; r.state = 'found'; r.n = 0; log(W, r, `Picked ${best.name}: ${best.yes.join(', ')}`); } }
@@ -116,9 +131,11 @@
   Movo.KEEP = KEEP;
   const have = () => Object.fromEntries(KEEP.map((id, i) => { const t = BY[id], part = id === 'severance'; return [id, { q: i % 4 === 0 ? '2160p' : '1080p', size: t.kind === 'series' ? 38 + i * 3 : 6 + (i * 37) % 13, path: `/media/${t.kind === 'series' ? 'Series' : 'Movies'}/${t.t.replace(/[:]/g, '')} (${t.y})`, added: ago(1440 * (3 + i * 9)), seasons: t.kind === 'series' ? (part ? [1] : t.eps.map((_, n) => n + 1)) : null, missing: part ? [2] : [] }]; }));
   Movo.haveAll = have;
-  const base = () => ({ now: NOW, setup: { done: false, step: 0, skipped: [] }, server: { name: 'Home', host: 'docker', url: 'http://192.168.1.20:6686', version: '0.1.0', outside: false, backup: null }, people: [], invites: [], folders: [], indexers: [], clients: [], player: null, quality: { movies: 'tv', series: 'tv', langs: ['English', 'Hungarian'] }, have: {}, unmatched: [], requests: [], notes: [], wire: [],
+  const base = () => ({ now: NOW, setup: { done: false, step: 0, skipped: [] }, server: { name: 'Home', host: 'docker', url: 'http://192.168.1.20:6686', version: '0.1.0', outside: false, backup: null }, people: [], invites: [], folders: [], indexers: [], clients: [], player: null, quality: { movies: 'tv', series: 'tv', langs: ['English', 'Hungarian'], orig: true, own: [] }, have: {}, unmatched: [], requests: [], notes: [], wire: [],
     disks: [{ at: '/media', name: 'Storage', kind: 'Hard disk', free: 1840, total: 8000 }, { at: '/ssd', name: 'Fast disk', kind: 'SSD', free: 412, total: 1000 }],
-    paths: { temp: { on: false, path: '' }, done: '/media/downloads', after: 'auto', ask: 'unsure' }, mail: null, push: { on: false, show: true }, ntfy: null, outbox: [], resets: [] });
+    paths: { temp: { on: false, path: '' }, done: '/media/downloads', after: 'auto', ask: 'unsure' }, mail: null, push: { on: false, show: true }, ntfy: null, outbox: [], resets: [],
+    /* Nobody has signed in at OpenSubtitles yet (subtitles.js) */
+    subs: { site: null, home: ['Hungarian', 'English'], own: {}, asked: {}, skip: true, forced: true, deaf: false, tell: {}, have: {}, late: {}, log: [] } });
   Movo.PEOPLE = () => [
     { id: 'nora', name: 'Nóra', email: 'nora@example.com', role: 'owner', auto: true, limit: null, via: 'movo', seen: ago(0), devices: [['iPhone', 'Now'], ['Safari on a Mac', 'Now']] },
     { id: 'aron', name: 'Áron', email: 'aron@example.com', role: 'member', auto: false, limit: { n: 5, per: 'week' }, via: 'jellyfin', seen: ago(4), devices: [['iPhone', '4 min ago']] },
@@ -163,7 +180,7 @@
   }
   let made = 0;
   class Surface {
-    constructor(el, o) { this.el = el; this.n = ++made; this.kind = o.kind; this.world = o.world; this.v = { at: o.at || 'start', p: o.p || {}, stack: [], sheet: null, ask: null, toast: null, as: o.as || null, ...(o.v || {}) }; this.f = { ...(o.f || {}) }; this.onworld = o.onworld || (() => {}); el.classList.add('mv', this.kind); el.tabIndex = -1;
+    constructor(el, o) { this.el = el; this.n = ++made; this.kind = o.kind; this.world = o.world; this.v = { at: o.at || 'start', p: o.p || {}, stack: [], sheet: null, ask: null, toast: null, as: o.as || null, ...(o.v || {}) }; this.f = { ...(o.f || {}) }; this.onworld = o.onworld || (() => {}); el.classList.add('mv', this.kind); if (o.pad) { this.pad = true; el.classList.add('pad'); } /* a tablet: the web app's pages, with the phone's sheets and player (pad.js) */ el.tabIndex = -1;
       el.addEventListener('click', (e) => { const t = e.target.closest('[data-do]'); if (t && el.contains(t) && !t.disabled && t.nodeName !== 'SELECT' && t.nodeName !== 'INPUT') { this.pressed = t; this.run(t.dataset.do, t); } });
       el.addEventListener('input', (e) => { const m = e.target.dataset.model; if (!m) return; this.typed = true; this.f[m] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; if (e.target.dataset.do) this.run(e.target.dataset.do, e.target); else this.draw(); });
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.enter) { e.preventDefault(); this.pressed = e.target; this.run(e.target.dataset.enter, e.target); } if (e.key === 'Escape') { if (this.v.ask) this.run('no'); else if (this.v.sheet) this.run('close'); } if (e.key === 'Tab' && (this.v.sheet || this.v.ask)) { const box = [...el.querySelectorAll('[aria-modal]')].at(-1), all = [...box.querySelectorAll('button:not(:disabled),input,select,a[href]')]; if (!all.length) return; const i = all.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); all.at(-1).focus(); } else if (!e.shiftKey && i === all.length - 1) { e.preventDefault(); all[0].focus(); } } }); }

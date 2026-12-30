@@ -40,12 +40,12 @@ public static class Media
         var end = segment.End < 0 ? file.Length : segment.End;
         if (end > file.Length) (cut, end) = (true, file.Length);
 
-        long tracksAt = -1;
+        var (tracksAt, jumped) = (-1L, false);
         while (file.Position < end && Element(file) is { } e)
         {
-            // The film itself begins here. The tracks normally come first; when they don't, an index in front says where they are
-            if (e.Id == 0x1F43B675 && (found || tracksAt < 0)) break;
-            if (e.Id == 0x1F43B675) { file.Position = tracksAt; tracksAt = -1; continue; }
+            // The film itself begins here. The tracks normally come first; when they don't, an index in front says where they are. A bad one could send movo round and round
+            if (e.Id == 0x1F43B675 && (found || jumped || tracksAt < 0)) break;
+            if (e.Id == 0x1F43B675) { (file.Position, jumped) = (tracksAt, true); continue; }
             if (e.End < 0) break;
             if (e.Id is 0x1549A966 or 0x1654AE6B or 0x114D9B74 && e.End - e.Start < Most && e.End <= file.Length)
             {
@@ -106,7 +106,7 @@ public static class Media
     }
 
     /// <summary>End is -1 when the size isn't known, as in a live recording.</summary>
-    static (uint Id, long Start, long End)? Element(Stream file)
+    internal static (uint Id, long Start, long End)? Element(Stream file)
     {
         var first = file.ReadByte();
         if (first <= 0) return null;
@@ -124,7 +124,7 @@ public static class Media
         int Next() => file.ReadByte() is >= 0 and var b ? b : throw new EndOfStreamException();
     }
 
-    static IEnumerable<(uint Id, ReadOnlyMemory<byte> Body)> Inside(ReadOnlyMemory<byte> body)
+    internal static IEnumerable<(uint Id, ReadOnlyMemory<byte> Body)> Inside(ReadOnlyMemory<byte> body)
     {
         using var stream = new MemoryStream(body.ToArray());
         while (stream.Position < stream.Length)
@@ -135,7 +135,7 @@ public static class Media
         }
     }
 
-    static long Number(ReadOnlySpan<byte> bytes)
+    internal static long Number(ReadOnlySpan<byte> bytes)
     {
         var n = 0L;
         foreach (var b in bytes[..Math.Min(8, bytes.Length)]) n = n << 8 | b;
@@ -258,6 +258,7 @@ public static class Languages
         Vietnamese vi vie
         Serbian sr srp
         Croatian hr hrv
+        Slovenian sl slv
         Bulgarian bg bul
         """.Split('\n').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))];
 

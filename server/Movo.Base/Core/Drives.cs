@@ -10,6 +10,9 @@ public static class Drives
 {
     static readonly Lock one = new();
 
+    /// <summary>Only for tests: every disk then says it has at least this much, so they don't fail on a computer that is nearly full. movo itself never sets it.</summary>
+    internal static long Least { get; set; }
+
     public static IReadOnlyList<DriveInfo> All()
     {
         lock (one) return OperatingSystem.IsMacOS() ? [.. DriveInfo.GetDrives().Where(d => !Hidden(d.Name))] : DriveInfo.GetDrives();
@@ -23,7 +26,9 @@ public static class Drives
     /// How much is free on the disk of a folder and how big it is, or null when nobody can tell. Always ask here: .NET counts in the wrong unit where a disk has two,
     /// such as the folders Docker shares on a Mac. There 57 GB became 14.6 TB, and nobody would ever hear that a disk is full.
     /// </summary>
-    public static (long Free, long Total)? Room(string path)
+    public static (long Free, long Total)? Room(string path) => Real(path) is not { } real ? null : real.Free >= Least ? real : (Least, Math.Max(real.Total, Least));
+
+    static (long Free, long Total)? Real(string path)
     {
         if (OperatingSystem.IsLinux())
         {

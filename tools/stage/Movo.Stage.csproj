@@ -10,7 +10,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../server/Movo.Base/Movo.Base.csproj" />
     <ProjectReference Include="../../server/Movo.Fakes/Movo.Fakes.csproj" />
-    <Part Include="People;Notify;Catalogue;Indexers;Downloads;Requests" />
+    <Part Include="People;Notify;Catalogue;Indexers;Downloads;Requests;Subtitles;Play" />
     <!-- Without=Indexers leaves out a part that doesn't compile right now. Its stand-in takes its place -->
     <Part Remove="$(Without.Split('+'))" Condition="'$(Without)' != ''" />
     <ProjectReference Include="@(Part->'../../server/Movo.%(Identity)/Movo.%(Identity).csproj')" />

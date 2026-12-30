@@ -31,6 +31,7 @@ public sealed class World(int number, int port)
     public Outside Outside { get; private set; } = null!;
     public WebApplication Host { get; private set; } = null!;
     public Rounds Rounds { get; private set; } = null!;
+    public Film Films { get; private set; } = null!;
     public JsonObject State { get; private set; } = [];
     public string What { get; private set; } = "";
     HttpClient? web;
@@ -80,7 +81,8 @@ public sealed class World(int number, int port)
             if (use is not null) Rounds.Wait = () => Use<Db, bool>(db => { var at = Clock.GetUtcNow(); return db.Set<Movo.Requests.Request>().AnyAsync(r => r.State == RequestState.Approved && r.HoldUntil == null && !r.Paused && r.DueAt <= at); });
             if (!Locked) Rounds.Go();
             Console.WriteLine($"{number}: {what} in {(DateTimeOffset.UtcNow - began).TotalSeconds:0.0} s");
-            return use is null ? ("/", null) : (Doors.Path(this, use["web"].Text("at")!, use["web"]!["p"] as JsonObject), use["web"].Text("as"));
+            // A use case that only shows a phone has no page to open
+            return use?["web"] is { } web ? (Doors.Path(this, web.Text("at")!, web["p"] as JsonObject), web.Text("as")) : ("/", use.Text("as"));
         }
         finally { one.Release(); }
     }
@@ -121,7 +123,7 @@ public sealed class World(int number, int port)
         File.Delete(Socket);
         Locked = State["server"].Is("dbBad");
         if (Locked) Machine.Lock(Data, true);
-        string[] args = [$"--data={Data}", $"--Outside:Tmdb={at}/tmdb/", $"--Outside:TmdbImages={at}/tmdb/", "--Outside:TmdbKey=stage", $"--Outside:Resend={at}/resend/", $"--Outside:Ntfy={at}/ntfy", $"--Outside:NCore={at}/ncore/", $"--Outside:Sites={at}/sites/", "--SiteList=https://sites.movo.example/list.json", $"--Outside:Releases={at}/releases/", .. more];
+        string[] args = [$"--data={Data}", $"--Outside:Tmdb={at}/tmdb/", $"--Outside:TmdbImages={at}/tmdb/", $"--Outside:Resend={at}/resend/", $"--Outside:Ntfy={at}/ntfy", $"--Outside:NCore={at}/ncore/", $"--Outside:Sites={at}/sites/", "--SiteList=https://sites.movo.example/list.json", "--Play:StripRoom=0", $"--Outside:Releases={at}/releases/", $"--Outside:Imdb={at}/imdb/", $"--Outside:Omdb={at}/omdb/", $"--Outside:OpenSubtitles={at}/opensubtitles", .. more];
         Rounds? rounds = null;
         Host = await MovoHost.Build(args, modules, b =>
         {
@@ -133,6 +135,7 @@ public sealed class World(int number, int port)
             s.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromMilliseconds(200));
             s.AddSingleton<IStartupFilter>(new FromHere(Clock));
             s.Replace(ServiceDescriptor.Singleton<Movo.Downloads.DiskNames, NamedDisks>());
+            s.Replace(ServiceDescriptor.Singleton<Movo.Play.IEngine>(Films = new(Clock)));
             rounds = new(s, Clock);
         });
         Rounds = rounds!;
@@ -220,6 +223,7 @@ sealed class FromHere(StageClock clock) : IStartupFilter
         {
             c.Connection.RemoteIpAddress ??= IPAddress.Loopback;
             c.Connection.LocalIpAddress ??= IPAddress.Loopback;
+            FillSubtitles.Pressed(c.Request.Path.Value ?? "");
             c.Response.Headers["Stage-Time"] = clock.GetUtcNow().ToUnixTimeMilliseconds().ToString();
             return go(c);
         });
@@ -337,7 +341,7 @@ public sealed class Rounds
     /// <summary>Downloads, files and requests go on until nothing more happens.</summary>
     public async Task Settle(int most = 8)
     {
-        string[] names = ["Engine", "FollowLoop", "FileLoop"];
+        string[] names = ["Engine", "FollowLoop", "FileLoop", "Finder"];
         await Now(names);
         for (var i = 0; i < most && turns.Any(t => names.Contains(t.Loop.GetType().Name) && t.Nudged.CurrentCount > 0); i++) await Now(names);
     }

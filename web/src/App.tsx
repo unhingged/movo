@@ -60,7 +60,7 @@ function Door() {
   const allowed = !route?.roles || (me.person && route.roles.includes(me.person.role));
   return (
     <RouteContext value={route}>
-      <Shell bare={route?.bare} nav={nav} person={me.person}>
+      <Shell bare={route?.bare || route?.alone} nav={nav} person={me.person}>
         <Fragment key={path}>{allowed ? <Outlet /> : <NotYours />}</Fragment>
       </Shell>
     </RouteContext>

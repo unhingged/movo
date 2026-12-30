@@ -26,17 +26,18 @@ public sealed class GateTests : IDisposable
     async Task Start(params string[] more)
     {
         movo = Process.Start(new ProcessStartInfo("dotnet", [Program, $"--data={data}", $"--port={port}", .. more]) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true })!;
-        movo.OutputDataReceived += (_, _) => { };
-        movo.ErrorDataReceived += (_, _) => { };
+        var says = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        movo.OutputDataReceived += (_, e) => says.Enqueue(e.Data);
+        movo.ErrorDataReceived += (_, e) => says.Enqueue(e.Data);
         movo.BeginOutputReadLine();
         movo.BeginErrorReadLine();
-        for (var n = 0; n < 150; n++)
+        for (var n = 0; n < 600 && !movo.HasExited; n++) // A minute: on a busy computer several programs that start together take turns at the data
         {
             try { (await http.GetAsync($"http://127.0.0.1:{port}/live/ready")).Dispose(); return; }
             catch (HttpRequestException) { await Task.Delay(100); }
         }
 
-        throw new TimeoutException("movo didn't answer.");
+        throw new TimeoutException($"movo didn't answer{(movo.HasExited ? $" and ended with {movo.ExitCode}" : "")}. It said:\n{string.Join('\n', says)}");
     }
 
     async Task<(int Status, string Body)> Ask(string method, string path, object? body = null)
@@ -123,7 +124,8 @@ public sealed class GateTests : IDisposable
                 using var one = asks;
                 var (says, wrong) = (await one.StandardOutput.ReadToEndAsync(), await one.StandardError.ReadToEndAsync());
                 await one.WaitForExitAsync();
-                Assert.Equal(("This movo has no owner yet. Open it to set it up.", "", 1), (says.Trim(), wrong, one.ExitCode));
+                // On a busy computer the last of them waits longer than three seconds, and says so
+                Assert.Equal(("This movo has no owner yet. Open it to set it up.", "", 1), (says.Replace("Another movo is opening this folder right now. This one goes on as soon as that is done.", "", StringComparison.Ordinal).Trim(), wrong, one.ExitCode));
             }
         }
     }

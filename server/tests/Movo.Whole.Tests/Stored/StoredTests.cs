@@ -147,6 +147,9 @@ public sealed class StoredTests : IDisposable
 
     // ---------- Looking into it ----------
 
+    /// <summary>Left out on purpose, and nothing is lost without it. A letter that still waits to be sent is written already, with its link.</summary>
+    static readonly HashSet<string> Dropped = ["Mail.films.jellyfin"];
+
     static bool Alike(object? a, object? b) => (a, b) switch { (byte[] x, byte[] y) => x.SequenceEqual(y), (long or double, long or double) => Convert.ToDouble(a) == Convert.ToDouble(b), _ => Equals(a, b) };
 
     static readonly NullabilityInfoContext nulls = new();
@@ -181,7 +184,7 @@ public sealed class StoredTests : IDisposable
             if (x.ValueKind is JsonValueKind.Object && y.ValueKind is JsonValueKind.Object)
                 foreach (var p in x.EnumerateObject())
                     if (y.TryGetProperty(p.Name, out var same)) Look(p.Value, same, $"{path}.{p.Name}");
-                    else Say($"{path}.{p.Name}", "it was saved and nobody reads it any more.", "It has a new name: keep the old name for what is saved, with [JsonPropertyName].");
+                    else if (!Dropped.Contains($"{path}.{p.Name}")) Say($"{path}.{p.Name}", "it was saved and nobody reads it any more.", "It has a new name: keep the old name for what is saved, with [JsonPropertyName].");
             else if (x.ValueKind is JsonValueKind.Array && y.ValueKind is JsonValueKind.Array && x.GetArrayLength() == y.GetArrayLength())
                 foreach (var (one, other) in x.EnumerateArray().Zip(y.EnumerateArray())) Look(one, other, path);
             else if (!JsonElement.DeepEquals(x, y)) Say(path, $"it was {x.GetRawText()} and is read as {y.GetRawText()}.", "It has another type or another meaning. Take the old one back, or add the new one under a new name.");

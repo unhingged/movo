@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './theme';
 import './styles/kit.css';
+import './styles/empty.css';
 import './styles/motion.css';
 import './styles/web.css';
 import { queries } from './api/client';

@@ -81,8 +81,9 @@ static class Invites
         {
             var invite = await Find(form.Secret, db, cancel);
             var state = invite?.State(clock.GetUtcNow()) ?? InviteState.Gone;
-            var by = invite is null || state is InviteState.Gone ? null : await db.People.FindAsync([invite.ById], cancel);
-            return state is InviteState.Open ? new InviteOffer(state, by?.Name, invite!.Role, invite.Limit, invite.SkipsApproval, invite.Times == 1 ? invite.SentTo : null) : new InviteOffer(state, by?.Name, Role.Viewer, null, false, null);
+            // An old link stays in chats and histories for years. Once it opens nothing, it names nobody either
+            if (state is not InviteState.Open) return new InviteOffer(state, null, Role.Viewer, null, false, null);
+            return new InviteOffer(state, (await db.People.FindAsync([invite!.ById], cancel))?.Name, invite.Role, invite.Limit, invite.SkipsApproval, invite.Times == 1 ? invite.SentTo : null);
         }).AllowAnonymous();
 
         // Said while somebody types, so they needn't press first. Only a working invite may ask
@@ -105,7 +106,7 @@ static class Invites
 
         var email = Words.Email(form.Email);
         var there = form.Jellyfin ? await AskJellyfin(player, form, cancel) : null;
-        if (there is not null && await db.People.FirstOrDefaultAsync(p => p.JellyfinId == there.Id, cancel) is { } known) return new(await door.LetIn(c, known, cancel), false);
+        if (there is not null && await db.People.FirstOrDefaultAsync(p => p.JellyfinId == there.Id, cancel) is { } known) return await In(known, false);
 
         var name = there is null ? Words.Name(form.Name) : Words.Name(there.Name.Replace('@', ' ') is { Length: > 26 } much ? much[..26] : there.Name.Replace('@', ' '));
         var hash = there is null ? passwords.Hash(form.Password, name, owner: false) : null;
@@ -127,9 +128,13 @@ static class Invites
 
         await bus.Say(new PersonJoined(person!.Id), cancel);
         await notify.Tell(new(NoteKind.Joined, [invite!.ById], $"{person.Name} joined with the invite you made", Link: $"/people/{person.Id}"), cancel);
-        var view = await door.LetIn(c, person, cancel);
+        var joined = await In(person, true);
         await live.Changed("people", "invites");
-        return new(view, true);
+        return joined;
+
+        async Task<JoinedView> In(Person who, bool isNew) =>
+            form.Device is not { } device ? new(await door.LetIn(c, who, cancel), isNew) : App(await door.LetIn(who, device, cancel), isNew);
+        static JoinedView App(SignedInView app, bool isNew) => new(app.Person, isNew) { Token = app.Token };
     }
 
     static async Task<JellyfinPerson> AskJellyfin(IPlayer player, JoinForm form, CancellationToken cancel)

@@ -4,12 +4,12 @@ import { problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { MakerView, TitleCard } from '../../api/types';
 import { Button, Empty, Face, Go, Icon, list, many, Note, Page, Poster, Row, useToast } from '../../kit';
-import { useDiscover, useKnown, useMaker, type Narrow } from './api';
+import { useDiscover, useKnown, useMaker, type Narrow, useUnseen } from './api';
 import { Filters, NONE } from './Filters';
 import { useFinding, type Shown, type Where } from './finding';
 import { step } from './keys';
 import { Narrowed } from './Narrowed';
-import { Card, FromDatabase, here, kindOf, Old, Rating, Shelf, Stand, where as stands } from './pieces';
+import { Card, comes, FromDatabase, here, kindOf, Old, Rating, Shelf, Stand, where as stands } from './pieces';
 import { recent, remember, save } from './recent';
 import { Act, Watch } from './Watch';
 import './catalogue.css';
@@ -89,6 +89,9 @@ export default function Search() {
 
   const lit = ready && words && !person ? shown.titles[0] : undefined, light = useRef<TitleCard>(undefined);
   if (lit || !words) light.current = lit;
+  // Nothing before and nothing yet: what was said stays until the next answer, or it would blink with every letter
+  const bare = !shown.titles.length && !shown.people.length, none = useRef('');
+  if (ready) none.current = bare ? words : '';
 
   return (
     <Page title="Search" wide light={light.current?.hasPoster ? [light.current.id, 0.95] : null} back={narrow || !!person} tools={(
@@ -105,7 +108,7 @@ export default function Search() {
               <Bar shown={shown} where={where} q={words} onWhere={(w) => void address({ q: words, in: w, exact: exact ? '1' : '' })} onExact={() => { void address({ q: words, in: where, exact: '1' }); input.current?.focus(); }} onWords={(w) => { type(w); setQ(w); void address({ q: w, in: where }); input.current?.focus(); }} />
               <Old since={shown.old} />
               {look.error && !shown.titles.length ? <FromDatabase of={{ ...look, data: undefined }}>{() => null}</FromDatabase>
-                : ready && !shown.titles.length && !shown.people.length ? <Nothing q={words} shown={shown} where={where} exact={exact} onClear={clear} onAll={() => void address({ q: words })} press={press} />
+                : bare && none.current ? <Nothing q={none.current} shown={shown} where={where} exact={exact} onClear={clear} onAll={() => void address({ q: words })} press={press} />
                   : <Results shown={shown} where={where} press={press} onName={name} onPeople={() => void address({ q: words, in: 'people' })} />}
               {look.hasNextPage && ready && <More busy={look.isFetchingNextPage} onMore={() => void look.fetchNextPage()} />}
               {look.error && shown.titles.length > 0 && <Note tone="fail" title="More didn't load" actions={<Button onClick={() => void look.refetch()}>Try again</Button>}>{problem(look.error)}</Note>}
@@ -187,10 +190,10 @@ function Best({ of: t, called, season, press }: { of: TitleCard; called?: string
       <Stand id={t.id} title={t.name} none={!t.hasPoster} />
       <div>
         <h2><Go className="se-hit" data-hit={t.id} to={`/title/${t.id}${season ? `?season=${season}` : ''}`} state={{ name: t.name, none: !t.hasPoster }} onClick={() => press(t.id)}>{t.name}</Go></h2>
-        <p className="me-facts"><span>{kindOf(t.kind)}</span>{t.year && <span>{t.year}</span>}{t.genres.length > 0 && <span>{t.genres.slice(0, 3).join(', ')}</span>}{!!t.rating && <Rating of={t.rating} />}{t.standing.kind !== 'none' && <span className={`me-st ${w.tone}`}><Icon name={w.icon} /><span>{w.text}</span></span>}</p>
+        <p className="me-facts"><span>{kindOf(t.kind)}</span>{t.year && <span>{t.year}</span>}{t.genres.length > 0 && <span>{t.genres.slice(0, 3).join(', ')}</span>}{!!t.rating && <Rating of={t.rating} />}{t.standing.kind !== 'none' ? <span className={`me-st ${w.tone}`}><Icon name={w.icon} /><span>{w.text}</span></span> : t.comes && <span>{comes(t.comes)}</span>}</p>
         {called && <p className="se-also">Also called {called}</p>}
         <p className="me-sum">{t.overview}</p>
-        <Watch id={t.id} here={here(t)}><Act of={t} /></Watch>
+        <Watch of={t} here={here(t)}><Act of={t} /></Watch>
       </div>
     </article>
   );
@@ -212,7 +215,7 @@ function Made({ id, name, press }: { id: string; name: string; press: Press }) {
   return (
     <>
       <div className="se-top"><Person of={{ id: Number(id), name: m?.name ?? name, knownFor: '', titles: m?.titles.length ?? null }} whole onName={() => {}} /></div>
-      <FromDatabase of={made}>{(x) => (x.titles.length ? <Grid k="via" head={`With ${x.name}`} titles={x.titles} press={press} /> : <Empty icon="film" title="No titles yet">The movie database has nothing with {x.name}.</Empty>)}</FromDatabase>
+      <FromDatabase of={made}>{(x) => (x.titles.length ? <Grid k="via" head={`With ${x.name}`} titles={x.titles} press={press} /> : <Empty look="strip" icon="film" title="No titles yet">The movie database has nothing with {x.name}.</Empty>)}</FromDatabase>
     </>
   );
 }
@@ -223,7 +226,7 @@ function Nothing({ q, shown: s, where, exact, onClear, onAll, press }: { q: stri
   return (
     <>
       <div className="se-none">
-        <Empty icon="search" title={`Nothing matches "${q}"`} action={<div className="acts">{where && <Button main onClick={onAll}>Look everywhere</Button>}{!where && exact && <Button main onClick={onAll}>Try other spellings</Button>}<Button onClick={onClear}>Clear the search</Button></div>}>{says}</Empty>
+        <Empty look="strip" icon="search" title={`Nothing matches "${q}"`} action={<div className="acts">{where && <Button main onClick={onAll}>Look everywhere</Button>}{!where && exact && <Button main onClick={onAll}>Try other spellings</Button>}<Button onClick={onClear}>Clear the search</Button></div>}>{says}</Empty>
       </div>
       <Grid k="near" head="The nearest titles" titles={s.near} press={press} />
     </>
@@ -245,7 +248,7 @@ function More({ busy, onMore }: { busy: boolean; onMore: () => void }) {
 // ---------- Before typing ----------
 
 function Start({ onWords, press, field }: { onWords: (words: string) => void; press: Press; field: () => void }) {
-  const me = usePerson(), toast = useToast(), [past, setPast] = useState(() => recent(me.id)), popular = useDiscover(true).data?.rows.find((r) => r.key === 'trending')?.titles ?? [], tags = useRef<HTMLUListElement>(null);
+  const me = usePerson(), toast = useToast(), [past, setPast] = useState(() => recent(me.id)), popular = useDiscover(true).data?.popular ?? [], unseen = useUnseen().data ?? [], tags = useRef<HTMLUListElement>(null);
   const keep = (l: string[]) => { save(me.id, l); setPast(l); };
   const drop = (q: string, i: number) => {
     keep(past.filter((x) => x !== q));
@@ -254,6 +257,7 @@ function Start({ onWords, press, field }: { onWords: (words: string) => void; pr
   };
   return (
     <>
+      <Shelf k="unseen" head="Here, and you haven't seen them" titles={unseen} hit={press} />
       {past.length > 0 && (
         <section className="me-sec" data-k="se-recent">
           <header><h2>Recent searches</h2><Button plain label="Clear recent searches" onClick={() => { keep([]); field(); toast('Recent searches cleared', () => keep(past)); }}>Clear</Button></header>

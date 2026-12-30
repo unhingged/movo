@@ -99,14 +99,14 @@ window.MovoFeatures = [
     ['Tags decide the folder', 'a', 'Asked for on 27 December.'],
     ['Ask you to check what movo isn\'t sure about', 'a', 'Asked for on 27 December.'],
     ['Put right something that was filed wrongly', 'a', 'Added.'] ] },
-  { id: 'playing', name: 'Playing', rep: 'nothing, your player stays', what: 'Hands over to Jellyfin when something is ready to watch.', caps: [
+  { id: 'playing', name: 'Playing', rep: 'nothing, a player you have may stay', what: 'Plays films and series itself, and tells Jellyfin about new ones if you have it.', caps: [
     ['Connect Jellyfin', 'a'],
-    ['Open in Jellyfin, from the web and the phone', 'a'],
+    ['Open in Jellyfin, behind the three dots, for homes that have it', 'a'],
     ['Tell Jellyfin when a new file lands', 'a'],
     ['Connect Plex', 'b', 'The brief has this after 1.0. Seerr and every rival supports it.'],
     ['Connect Emby', 'c'],
     ['Watched marks from your player', 'c', 'Added.'],
-    ['Streaming or converting video ourselves', 'n', 'A non-goal in the brief.'] ] },
+    ['Play films and series in the browser, with sound, subtitles and your place in them', 'a', 'Asked for on 29 December.'] ] },
   { id: 'people', name: 'People', rep: 'Seerr', what: 'Everyone has an account that can do exactly what it should.', caps: [
     ['Owner, admin, member and viewer', 'a'],
     ['Invite with a link or a QR code', 'a'],
@@ -149,9 +149,9 @@ window.MovoFeatures = [
     ['Install Jellyfin and a download client along with movo', 'c'],
     ['Numbered steps for every outside service, with a place to paste each value', 'a', 'Asked for on 27 December.'] ] },
   { id: 'subtitles', name: 'Subtitles', rep: 'Bazarr', what: 'Finds the languages your household reads.', caps: [
-    ['Show which subtitles are missing', 'c'],
-    ['Find and download them by itself', 'c', 'HolyArrs and Cinephage have this today. Bazarr needs Radarr or Sonarr, so it can\'t fill the gap.'],
-    ['Fix subtitles that are out of step', 'c', 'Added.'] ] },
+    ['Show which subtitles are missing', 'a', 'Asked for on 28 December.'],
+    ['Find and download them by itself', 'a', 'Asked for on 28 December. HolyArrs and Cinephage have this today. Bazarr needs Radarr or Sonarr, so it can\'t fill the gap.'],
+    ['Fix subtitles that are out of step', 'a', 'Added. Asked for on 28 December.'] ] },
   { id: 'upkeep', name: 'Upkeep', rep: 'Maintainerr', what: 'Keeps the disk from filling up.', caps: [
     ['Suggest what to remove: never watched, too large', 'c', 'Added.'],
     ['Let people keep something before it goes', 'c', 'Added.'],

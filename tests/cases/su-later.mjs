@@ -17,5 +17,5 @@ export default async (t) => {
   await t.press('Dune, movie, 2021');
   await t.press('Back to the library');
   await t.gone('Arrival');
-  if (t.real) t.is((await (await t.page.request.get(`${t.at}/stage/files?path=/media/Movies/Dune`)).json()).map((f) => f.path), ['/media/Movies/Dune/dune part.mkv'], 'the file, where it was');
+  if (t.real) t.is((await (await t.page.request.get(`${t.at}/stage/files?path=/media/Movies/Dune`)).json()).map((f) => f.path), ['/media/Movies/Dune/dune part.hu.srt', '/media/Movies/Dune/dune part.mkv'], 'the file, where it was');
 };

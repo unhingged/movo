@@ -1,14 +1,15 @@
 // docker/bundle.yaml with the real qBittorrent, SABnzbd and Jellyfin: from an empty folder, as the README says it, to films and a series in Jellyfin. Then a restart, and everything made anew.
 //   node install/test/bundle.mjs <scratch folder>
 //   MOVO_FILE=windows.yaml node install/test/bundle.mjs <scratch folder>    the file for Windows, which keeps the settings in Docker's own storage
-// Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1), the three images of the bundle (docker compose pull), MOVO_PLAYWRIGHT, dotnet, 3 GB of room and 1 GB of memory for Docker.
+// Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1, or another name in MOVO_IMAGE), the three images of the bundle (docker compose pull), MOVO_PLAYWRIGHT, dotnet, 3 GB of room and 1 GB of memory for Docker.
 // Nobody gets out: the three programs have a network without internet. Torrents and Usenet are made up (outside.py). movo's pages run in a browser. The settings of the other programs are made by the calls their own pages make.
 import { spawnSync } from 'node:child_process';
 import { get } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { answers, base, count, docker, free, made, ok, outside, root, until, wait } from './container.mjs';
 import { browser } from '../desktop/test/browser.mjs';
-import { own, shared } from './own.mjs';
+import { onlyOne, ours, own, shared } from './own.mjs';
+await onlyOne();
 
 const at = own('bundle'), pics = `${shared('pictures')}/bundle`, reel = shared('film'), project = 'movo-install-bundle', film = `${reel}/film.mkv`, phrase = { movo: 'a long made up phrase 7', qb: 'another made up phrase 8', jellyfin: 'a jellyfin phrase 9' };
 const compose = (...a) => { const r = spawnSync('docker', ['compose', '-p', project, '-f', 'compose.yaml', '-f', 'shut.yaml', ...a], { encoding: 'utf8', cwd: at }); if (r.status !== 0) throw new Error(`${r.stdout}${r.stderr}`); };
@@ -25,13 +26,13 @@ free(); for (const d of [`${at}/media/Movies`, `${at}/media/Series`, pics]) mkdi
 const file = readFileSync(`${root}install/docker/${process.env.MOVO_FILE ?? 'bundle.yaml'}`, 'utf8'), folders = file.includes('- ./movo:/config'), image = (name) => file.match(new RegExp(`image: (\\S*${name}\\S*)`))[1];
 let b, fake;
 try {
-  for (const [name, seconds] of [['film', 6600], ['episode', 3000]]) if (!existsSync(`${reel}/${name}.mkv`)) { const r = docker('run', '--rm', '--network', 'none', '--name', 'movo-install-film', '-v', `${reel}:/w`, '--entrypoint', '/usr/lib/jellyfin-ffmpeg/ffmpeg', image('jellyfin'), '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=1,noise=alls=70:allf=t', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', `${seconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '900k', '-maxrate', '1200k', '-bufsize', '4M', '-g', '300', '-c:a', 'libopus', '-b:a', '32k', '-metadata:s:a:0', 'language=eng', '/w/part.mkv'); if (r.code !== 0) throw new Error(r.out); renameSync(`${reel}/part.mkv`, `${reel}/${name}.mkv`); }
+  for (const [name, seconds] of [['film', 6600], ['episode', 3000]]) if (!existsSync(`${reel}/${name}.mkv`)) { const r = docker('run', '--rm', '--network', 'none', '--name', 'movo-install-film', '-v', `${reel}:/w`, '--entrypoint', 'ffmpeg', ours, '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=1,noise=alls=70:allf=t', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', `${seconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '900k', '-maxrate', '1200k', '-bufsize', '4M', '-g', '300', '-c:a', 'libopus', '-b:a', '32k', '-metadata:s:a:0', 'language=eng', '/w/part.mkv'); if (r.code !== 0) throw new Error(r.out); renameSync(`${reel}/part.mkv`, `${reel}/${name}.mkv`); }
   copyFileSync(`${root}install/test/outside.py`, `${reel}/outside.py`); fake = await outside(shared('built'), `${at}/fake`);
 
   console.log('\nThe programs'); if (folders) for (const d of ['movo', 'qbittorrent', 'sabnzbd', 'jellyfin']) mkdirSync(`${at}/${d}`);
   writeFileSync(`${at}/compose.yaml`, file.replace(/(&media )"[^"]+:\/media"/, `$1"${at}/media:/media"`)); // the one line that somebody changes
   const env = { HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: 'localhost,127.0.0.1,host.docker.internal,qbittorrent,sabnzbd,jellyfin,outside', Outside__Tmdb: `${made}/tmdb/`, Outside__TmdbImages: `${made}/tmdb/` };
-  writeFileSync(`${at}/shut.yaml`, `services:\n  movo:\n    image: movo-install-test:0.1.0\n    pull_policy: never\n    dns: 127.0.0.1\n    environment: ${JSON.stringify(env)}\n    ports: !override ["127.0.0.1:6707:6686"]\n    networks: [home, out]\n${['qbittorrent', 'sabnzbd', 'jellyfin'].map((n) => `  ${n}: { networks: [home], ports: !reset [] }\n`).join('')}networks:\n  home: { internal: true }\n  out:\n`);
+  writeFileSync(`${at}/shut.yaml`, `services:\n  movo:\n    image: ${ours}\n    pull_policy: never\n    dns: 127.0.0.1\n    environment: ${JSON.stringify(env)}\n    ports: !override ["127.0.0.1:6707:6686"]\n    networks: [home, out]\n${['qbittorrent', 'sabnzbd', 'jellyfin'].map((n) => `  ${n}: { networks: [home], ports: !reset [] }\n`).join('')}networks:\n  home: { internal: true }\n  out:\n`);
   compose('up', '-d', '--pull', 'never'); docker('network', 'create', '-o', 'com.docker.network.bridge.enable_ip_masquerade=false', `${project}_door`); // this computer gets in, nobody gets out
   docker('run', '-d', '--name', 'movo-install-outside', '-p', '127.0.0.1:8096:8096', '--network', `${project}_door`, '-v', `${reel}:/w:ro`, '--entrypoint', 'python3', image('sabnzbd'), '/w/outside.py'); docker('network', 'connect', '--alias', 'outside', `${project}_home`, 'movo-install-outside');
   await answers(); await until('the made-up sites answer', () => docker('logs', 'movo-install-outside').out.includes('ready')); await until('Jellyfin answers', () => call('http://jellyfin:8096/health').body === 'Healthy', 180); await until('SABnzbd answers', () => call('http://sabnzbd:8080/api?mode=version&output=json').status === 200);

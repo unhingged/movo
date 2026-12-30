@@ -515,12 +515,14 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
 
         var gone = await filing.TakeOld(job, cancel);
         between.Here("old gone");
+        if (await filing.TakeTheirs(job, cancel) is { } theirs) gone = [.. gone, theirs];
         await Tell(job, gone, cancel);
         between.Here("library told");
 
         if (await Rest(job, cancel) is { } rest) db.Add(rest);
         var other = job.Before is not null && job.Before != job.Real.Id;
         if (job.RequestId.Length > 0 && (job.Before is null || other)) job.Say = [.. job.Say, job.Real.Id == job.Title.Id ? "landed" : "failed"];
+        if (job.Old is { Told: false }) job.Say = [.. job.Say, "old"];
         if (job.Real.Id != job.Title.Id) job.Trouble = $"It was {job.Real.Name}, not {job.Title.Name}.";
         if (stayed.Length > 0) (job.Stayed, job.Plan) = (Half(moved, stayed), other ? [.. job.Plan.Except(stayed)] : job.Plan);
         (job.Stage, job.EndedAt, job.Before, job.Back, job.Detail) = (Stage.Landed, job.Back is { Shown: true } ? job.EndedAt : Now, null, null, "In the library");
@@ -652,6 +654,17 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
         await FileOne(job, cancel, cancel);
     }
 
+    /// <summary>Somebody saw both copies and wants the one from before movo gone. The film goes through its last steps again, so a power cut in between is no different from one while it was filed.</summary>
+    public async Task LetGo(string id, OldFilm film, CancellationToken cancel)
+    {
+        using var turn = (await turns.Take(id, cancel: cancel))!;
+        if (await Load(id, cancel) is not { Stage: Stage.Landed, Replaced: false, RequestId.Length: > 0 } job) throw new Problem("late", "The new copy isn't here any more, so movo keeps the other one.");
+        (job.Old, job.Stage) = (new(film), Stage.Placed);
+        await Save("asked again", cancel);
+        await FileOne(job, turn.Stop, cancel);
+        if (job.Old is not { Over: true, Stays: null }) throw new Problem("stays", $"It stays. {job.Old!.Stays ?? job.Trouble}");
+    }
+
     /// <summary>Tells Requests that somebody paused one here, or let it go on.</summary>
     public async Task Moved(string id, CancellationToken cancel)
     {
@@ -707,6 +720,11 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
                     case "landed": await bus.Say(new DownloadLanded(job.Id, job.RequestId, job.Real.Id, [.. job.Plan.Where(p => p.Kind is InsideKind.Video).Select(p => new HeldFile(p.To, p.Size, p.Facts, p.Episodes))]), cancel); break;
                 }
             else if (job.Say[0] == "check" && job.Doubt is not null) await Ask(job, cancel);
+            if (job is { Old: { } old, Say: ["old", ..] })
+            {
+                await bus.Say(new OldFilmSettled(job.Id, job.RequestId, old.Film, old.Stays), cancel);
+                job.Old = old with { Told = true };
+            }
 
             between.Here($"said {job.Say[0]}");
             job.Say = [.. job.Say.Skip(1)];

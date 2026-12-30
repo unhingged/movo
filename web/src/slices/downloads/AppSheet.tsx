@@ -1,12 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import { api } from '../../api/client';
 import type { AppKind, AppSignIn, AppTrial, AppView } from '../../api/types';
 import { Button, Code, Field, Group, Icon, Load, many, Note, Row, Seg, Sheet, Tag, useAsk, useToast } from '../../kit';
 import { AddressField } from './Address';
 import { APPS, host, isHttp, parts, said, useApps, usePlaces, useRequests, waitsForApp } from './api';
 import { Failed, Steps, useTest } from './pieces';
-import { WayPicture } from './Way';
+import { Faults, WayPicture } from './Way';
 
 export const Working = ({ on }: { on: boolean }) => (on ? <Tag tone="ready" icon="check">Working</Tag> : <Tag tone="fail" icon="warn">Not working</Tag>);
 
@@ -33,7 +34,7 @@ function One({ kind, of, onClose }: { kind: AppKind; of?: AppView; onClose: () =
   const signIn = (to: string): AppSignIn => ({ address: to.trim(), user: usesKey ? null : user.trim(), password: usesKey || !password ? null : password, key: usesKey && key ? key.trim() : null });
 
   const folder = useTest((x: { signIn: AppSignIn; theirs: string; ours: string }) => api<AppTrial>('POST', `/clients/${kind}/folder`, x), (t) => t.trial, (t) => { setGood({ linked: t.linked }); if (t.ours) setOurs(t.ours); });
-  const check = (theirs: string, to: string, by = address) => void folder.run({ signIn: signIn(by), theirs, ours: to }, [`Put a small test file in ${to}`, `See if ${A.name} finds it in ${theirs}`, `Link it to ${lib}`], { ours: to });
+  const check = (theirs: string, to: string, by = address) => void folder.run({ signIn: signIn(by), theirs, ours: to }, [`Put a small test file in ${to}`, `See if ${A.name} finds it in ${theirs}`, `Put it in ${lib} too`], { ours: to });
   const test = useTest((to: string) => api<AppTrial>('POST', `/clients/${kind}/try`, signIn(to)), (t) => t.trial, (t, to) => {
     setApp(t);
     setOurs(t.ours);
@@ -109,20 +110,26 @@ function One({ kind, of, onClose }: { kind: AppKind; of?: AppView; onClose: () =
 }
 
 function Paths({ usenet }: { usenet: boolean }) {
-  const q = usePlaces();
-  return <section className="group"><h2>Where its downloads go</h2><Load of={q}>{(p) => <WayPicture of={p} usenet={usenet} />}</Load></section>;
+  const q = usePlaces(), apps = useApps().data ?? [], setup = useLocation().pathname.startsWith('/setup');
+  return (
+    <section className="group">
+      <h2>Where its downloads go</h2>
+      <Load of={q}>{(p) => <>{!usenet && <Faults of={p} />}<WayPicture of={p} apps={apps} usenet={usenet} /></>}</Load>
+      {!setup && <Button icon="arrow" to="/settings/places">Change where downloads go</Button>}
+    </section>
+  );
 }
 
 /** The same folder, seen from both sides. What comes from Usenet isn't shared, so movo always moves it: within a disk, or by a checked copy to another one. */
 const Picture = ({ name, theirs, ours, linked, lib, usenet }: { name: string; theirs: string; ours: string | null; linked?: boolean; lib: string; usenet: boolean }) => {
-  const [how, text] = linked ? (usenet ? ['moved', `The file goes to ${lib}. It takes no extra space, and Usenet has nothing to share.`] : ['linked', `The file gets a second name in ${lib}. It takes no extra space and keeps being shared.`])
-    : ['copied', usenet ? 'movo checks each copy and then deletes the first one. Usenet has nothing to share.' : 'Each file takes its space twice for as long as it is shared. To avoid it, keep downloads and library on one disk.'];
+  const disk = `${linked ? 'Same disk as' : 'Another disk than'} the library, so`, [how, text] = usenet ? (linked ? ['movo just moves it', `It goes to ${lib}. It takes no extra space, and Usenet has nothing to share.`] : ['movo copies it over', 'movo checks each copy and then deletes the first one. Usenet has nothing to share.'])
+    : linked ? ['a film is stored once', `It's in ${lib} too, takes no extra space and keeps being shared.`] : ['a film is stored twice', "The second copy is for the library. The first one stays for as long as it's shared. To avoid it, keep both on one disk."];
   return (
-    <figure className="co-map" aria-label={`${name} calls the folder ${theirs}, movo calls it ${ours ?? 'something else'}.${linked === undefined ? '' : ` Files are ${how} to ${lib}.`}`}>
+    <figure className="co-map" aria-label={`${name} calls the folder ${theirs}, movo calls it ${ours ?? 'something else'}.${linked === undefined ? '' : ` ${disk} ${how}.`}`}>
       <div><small>{name} calls it</small><Code>{theirs}</Code></div><i aria-hidden="true" />
       <div className="co-disk"><Icon name="folder" /><b>One folder on the disk</b></div><i aria-hidden="true" />
       <div className={ours ? '' : 'co-ask'}><small>movo calls it</small><Code>{ours ?? 'Not found'}</Code></div>
-      {ours && linked !== undefined && <p><Icon name={linked && !usenet ? 'link' : linked ? 'folder' : 'copy'} /><span><b>{linked ? 'Same' : 'Another'} disk {linked ? 'as' : 'than'} the library, so files are {how}</b>{text}</span></p>}
+      {ours && linked !== undefined && <p><Icon name={linked && !usenet ? 'link' : linked ? 'folder' : 'copy'} /><span><b>{disk} {how}</b>{text}</span></p>}
     </figure>
   );
 };

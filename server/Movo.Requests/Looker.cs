@@ -8,7 +8,7 @@ namespace Movo.Requests;
 public sealed record Resolved(TitleInfo Title, RequestWish Wish, IReadOnlyList<EpisodeRef> Pieces, IReadOnlyList<int> HereAlready, DateOnly? Later);
 
 /// <summary>Reads the catalogue, the library and what the indexers had, and works out what a wish would get.</summary>
-public sealed class Looker(Book book, ICatalogue catalogue, ILibrary library, IReleases releases)
+public sealed class Looker(Book book, ICatalogue catalogue, ILibrary library, IReleases releases, IDownloads downloads)
 {
     /// <summary>An offer can be fetched for an hour. A little less, so it doesn't run out on the way.</summary>
     public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(50);
@@ -90,7 +90,31 @@ public sealed class Looker(Book book, ICatalogue catalogue, ILibrary library, IR
 
     public static IReadOnlyList<int> AllSeasons(TitleInfo t) => [.. t.Seasons.Where(s => s.Number > 0).Select(s => s.Number)];
 
-    public async Task<QualityChoices> Choices(TitleKind kind, CancellationToken cancel) => await releases.Choices(kind, cancel);
+    /// <summary>
+    /// The qualities a request can ask for, and the one that counts when nobody chose one for this title: the quality of the folder it goes into, or else the household's. This is
+    /// the only place that knows the order. Folder is the one somebody chose for the request.
+    /// </summary>
+    public async Task<QualityChoices> Choices(TitleInfo t, string? folder, CancellationToken cancel)
+    {
+        var c = await releases.Choices(t.Kind, cancel);
+        return await downloads.FolderOf(t, folder, cancel) is { QualityId: { } own } f && c.All.Any(q => q.Id == own) ? c with { Default = own, Folder = f.Path } : c;
+    }
+
+    /// <summary>The same for a request. When the catalogue can't say what it is about, the household's quality counts.</summary>
+    public async Task<QualityChoices> Choices(Request r, CancellationToken cancel)
+    {
+        TitleInfo t;
+        try { t = await Title(r.TitleId, cancel); }
+        catch (Exception e) when (e is Problem or HttpRequestException) { return await releases.Choices(r.Kind, cancel); }
+        return await Choices(t, r.Wish.FolderId, cancel);
+    }
+
+    /// <summary>The wish with the quality that counts written into it, to judge releases by. It is never saved like this, so a request follows its folder and the settings until somebody chooses.</summary>
+    public async Task<RequestWish> Counts(TitleInfo t, RequestWish wish, CancellationToken cancel)
+    {
+        var c = await Choices(t, wish.FolderId, cancel);
+        return c.All.Any(q => q.Id == wish.QualityId) ? wish : wish with { QualityId = c.Default };
+    }
 
     /// <summary>What the look has for these episodes, judged by this wish. Refused and used-up releases are only left out for the engine.</summary>
     public IReadOnlyList<Weighed> Rank(TitleInfo t, IReadOnlyCollection<EpisodeRef> pieces, RequestWish wish, Look? look, IReadOnlySet<string>? without = null) =>

@@ -55,7 +55,7 @@
 @media (prefers-reduced-transparency: reduce) { .mv .rb-get.rb-live { background: var(--card) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } }
 /* Kept while a request waits: the date and time, single episodes that are here, and a line of trouble inside a card */
 .mv .rb-eps button.here { background: none; color: var(--ready); box-shadow: inset 0 0 0 1px var(--sep); cursor: default; } .mv .rb-s:disabled { cursor: default; } .mv .rb-seg .num { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.mv .rb-way .row::before { content: none; } .mv .rq-in { margin: 0 16px 12px; } .mv .rq-b > .note, .mv .rb-req > .rb-bad { margin-bottom: 18px; } .mv .rq-b > .group { margin-bottom: 26px; }
+.mv .rb-way .row::before { content: none; } .mv .rq-in { margin: 0 16px 12px; } .mv .rb-req > .rb-bad { margin-bottom: 18px; } .mv .rq-b > .group { margin-bottom: 26px; }
 
 /* Lists. From the prototype's admin.css and member.css, under names of their own */
 .mv .rq-line { flex-wrap: nowrap; } .mv .rq-line .body, .mv .rq-rel .body { flex: 1 1 220px; } .mv .rq-acts { display: flex; gap: 8px; flex: none; align-items: center; }
@@ -81,3 +81,5 @@
 @container (max-width: 860px) { .mv .rq-move .frames { display: none; } }
 @container (max-width: 720px) { .mv :is(.rq-line, .rq-rel) { flex-wrap: wrap; } .mv :is(.rq-line, .rq-rel) .body { flex: 1 1 60%; } .mv .rq-line .rq-acts { flex: 1 0 100%; padding-left: 52px; } .mv .rq-rel .rq-acts { flex: 1 0 100%; } .mv .rq-open { min-height: 44px; padding: 11px 0; margin: -11px 0; } .mv .rq-filter .seg { width: 100%; } .mv .rq-filter .seg button { padding: 0 8px; } }
 @container (max-width: 600px) { .mv .rq-mine { flex-wrap: wrap; } .mv .rq-mine > .rq-go { flex: 1 0 100%; } .mv .rows .rq-mine .trail { width: 100%; max-width: none; padding-left: 55px; display: flex; flex-flow: row nowrap; align-items: center; justify-content: space-between; } .mv a.rq-mine .trail { order: 3; margin-top: -4px; } .mv a.rq-mine .body { flex: 1 0 60%; } }
+/* With a quality of your own there are more than three, so they stand in two columns */
+.mv .rb-seg:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; border-radius: 17px; } .mv .rb-seg:has(> :nth-child(4)) b { max-width: 100%; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

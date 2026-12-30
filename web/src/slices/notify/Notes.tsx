@@ -28,7 +28,7 @@ export default function Notes() {
     )}>
       {problem(read.error) && <Note tone="fail" title="They still count as unread">{problem(read.error)}</Note>}
       <Load of={notes}>{({ notes: all }) => (all.length === 0 ? (
-        <Empty icon="bell" title="Nothing yet" action={<Button onClick={() => setOpen('mine')}>What reaches me</Button>}>When something you asked for is ready, or somebody needs you, it shows up here.</Empty>
+        <Empty look="room" icon="bell" title="Nothing yet" action={<Button onClick={() => setOpen('mine')}>What reaches me</Button>}>When something you asked for is ready, or somebody needs you, it shows up here.</Empty>
       ) : ['Today', 'Yesterday', 'Earlier'].map((day) => {
         const some = all.filter((n) => dayOf(n.at) === day);
         return some.length > 0 && <Group key={day} head={day} foot={day === 'Earlier' && all.length === 100 ? 'The last 100 are shown.' : undefined}>{some.map((n) => <Line key={n.id} of={n} onRead={() => { if (!n.read) read.mutate([n.id]); }} />)}</Group>;

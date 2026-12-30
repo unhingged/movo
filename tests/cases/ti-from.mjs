@@ -1,0 +1,44 @@
+// From the top of Discover to a title and back. The picture is the same one, so it stays
+import { part, tidy } from './_title.mjs';
+
+const PIC = '.me-wide.on > img, .ti-wide > img', LETTERS = '.me-logo > img, .ti-logo > img';
+export default async (t) => {
+  const name = () => part(t, PIC, 'e.naturalWidth ? e.src : ""'), wait = async (q) => { for (let i = 0; i < 60 && !(await part(t, q, 'e.naturalWidth > 0')); i++) await t.page.waitForTimeout(80); };
+  await t.see('Coming soon'); await wait(PIC);
+  const before = await name();
+  t.is(before?.length > 5, true, 'a picture at the top of Discover');
+
+  // With movements: the picture glides, and never fades. Everything is looked at in the first moments
+  if (t.real) {
+    await t.page.evaluate(() => { document.documentElement.dataset.motion = 'on'; });
+    const seen = t.page.evaluate((q) => new Promise((done) => {
+      const said = [], end = performance.now() + 2500;
+      const look = () => { const i = document.querySelector('.ti-wide > img'); if (i) said.push([i.naturalWidth > 0, +getComputedStyle(i).opacity, i.getAnimations().some((a) => a.effect.getKeyframes().some((k) => 'opacity' in k)), !!document.querySelector('.ti-left')]); if (said.length > 12 || performance.now() > end) done(said); else requestAnimationFrame(look); };
+      look();
+    }), PIC);
+    await t.press('Read more');
+    const l = await seen;
+    t.is([l.length > 5, l.every((x) => x[0] && x[1] === 1 && !x[2]), l.some((x) => x[3])], [true, true, true], 'the picture is there at once, never fades, and the old words leave over it');
+  } else await t.press('Read more');
+  await t.see('More like this'); await t.page.waitForTimeout(700); await wait(LETTERS);
+  t.is(await name(), before, 'the picture on the page of the title');
+  await t.look('title'); await tidy(t);
+  await t.press('Back');
+  await t.see('Coming soon');
+  t.is(await name(), before, 'the picture after Back');
+  await t.look('back');
+
+  // Without movements nothing moves at all
+  if (!t.real) return;
+  await t.page.emulateMedia({ reducedMotion: 'reduce' });
+  await t.page.evaluate(() => { delete document.documentElement.dataset.motion; });
+  await t.page.reload(); await t.see('Coming soon'); await wait(PIC);
+  const moves = t.page.evaluate(() => new Promise((done) => {
+    const all = new Set(), end = performance.now() + 1200;
+    const look = () => { for (const a of document.getAnimations()) { const e = a.effect, s = e?.getTiming(); if (e?.target?.closest('.ti-top, .me-lead, .mo-fx') && s.duration > 1 && e.getKeyframes().some((k) => 'transform' in k || 'translate' in k || 'scale' in k)) all.add(e.target.className || e.target.tagName); } if (performance.now() > end) done([...all]); else requestAnimationFrame(look); };
+    look();
+  }));
+  await t.press('Read more');
+  t.is(await moves, [], 'what moves for somebody who wants no movement');
+  await t.see('More like this');
+};

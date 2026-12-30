@@ -99,6 +99,9 @@ public sealed class Job
     /// <summary>Another download brought something newer, and these files are gone from the library.</summary>
     public bool Replaced { get; set; }
 
+    /// <summary>The film from before movo that goes once this one is in its place, because somebody who runs movo said so.</summary>
+    public Leaving? Old { get; set; }
+
     /// <summary>Events that still have to be said. Saved together with the step they belong to.</summary>
     public IReadOnlyList<string> Say { get; set; } = [];
 
@@ -150,6 +153,14 @@ public sealed record Placement(string From, string To, How How, long Size, Insid
     public string? Trouble { get; init; }
 
     public bool IsThere() => Kind is InsideKind.Disc ? Directory.Exists(To) : File.Exists(To);
+}
+
+/// <summary>One yes for one file. Over: it was used, whatever came of it, and never counts again. Stays says why both are here. Told: Requests knows.</summary>
+public sealed record Leaving(OldFilm Film)
+{
+    public bool Over { get; init; }
+    public string? Stays { get; init; }
+    public bool Told { get; init; }
 }
 
 /// <summary>Everything a press changed, kept for as long as somebody can take it back. Until then nothing happens that can't be undone: older copies stay, and nobody is told that it's done.</summary>

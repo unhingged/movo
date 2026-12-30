@@ -96,13 +96,20 @@ public sealed class Finder : IDisposable
     }
 
     /// <summary>
-    /// How well each of these titles fits, from memory. The ones that don't are left out. When none has the words as they are, it takes what was meant and says so.
+    /// How well each of these titles fits, from memory. The ones that don't are left out, and the last ones are those that only begin with what is typed so far, such as "The". When none has the
+    /// words as they are, it takes what was meant and says so.
     /// Names says what a title is called that TMDB never told about.
     /// </summary>
     public async Task<(IReadOnlyDictionary<string, double> Fits, string? Instead)> Own(Typed typed, IReadOnlyDictionary<string, string> names, bool exact, CancellationToken cancel)
     {
         var all = await All(cancel);
-        var some = names.Select(n => (Id: n.Key, Fit: typed.Like(all.TryGetValue(n.Key, out var e) ? e.Names : [new(n.Value)], e?.Year), Votes: e?.Votes ?? 0)).Where(x => x.Fit.Like >= Near.Fair).ToList();
+        var some = names.Select(n =>
+        {
+            var called = all.TryGetValue(n.Key, out var e) ? e.Names : [new(n.Value)];
+            var fit = typed.Like(called, e?.Year);
+            if (fit.Like < Near.Fair && typed.Begins(called)) fit = (Near.Fair, fit.Name, false);
+            return (Id: n.Key, Fit: fit, Votes: e?.Votes ?? 0);
+        }).Where(x => x.Fit.Like >= Near.Fair).ToList();
         string? instead = null;
         if (some.Any(x => x.Fit.Slip))
         {

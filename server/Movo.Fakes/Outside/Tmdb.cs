@@ -17,6 +17,8 @@ public sealed class FakeTmdb : IOutside
 {
     public string Name => "tmdb";
     public bool Down { get; set; }
+    /// <summary>So many of the most popular titles have had their week.</summary>
+    public int Over { get; set; }
     public bool Refuses { get; set; }
     /// <summary>Runs before each answer, with the question. A test can hold one back with it.</summary>
     public Func<string, Task> Before { get; set; } = _ => Task.CompletedTask;
@@ -93,6 +95,8 @@ public sealed class FakeTmdb : IOutside
         """;
 
     static readonly Title[] All = [.. Movies.Split('\n').Select(l => Read(l, true)), .. SeriesList.Split('\n').Select(l => Read(l, false)), Soon(131, "The Winter Clock", 24), Soon(132, "Orbit of Two", 60), Soon(133, "A Field of Doors", 95)];
+    /// <summary>For the other made-up services that know the same titles.</summary>
+    public static IReadOnlyList<Title> Titles => All;
     static readonly string[] People = [.. All.SelectMany(t => t.Cast.Prepend(t.By)).Distinct()];
 
     static Title Soon(int id, string name, int days) => new(id, true, name, name, "en", Today.AddDays(days), 110, [18, 14], 0, 0, [], "Lena Voss", ["Mira Colson", "Aiko Tan"], "It isn't out yet, and already people talk about it.");
@@ -137,7 +141,7 @@ public sealed class FakeTmdb : IOutside
             return Refuses || key.Length == 0 || key.Contains("wrong") ? Results.Json(new { StatusCode = 7, StatusMessage = "Invalid API key.", Success = false }, Snake, statusCode: 401) : await next(c);
         });
         api.MapGet("/authentication", () => Say(new { Success = true, StatusCode = 1, StatusMessage = "Success." }));
-        api.MapGet("/trending/all/week", () => Page(All.Where(t => t.Date <= Today && t.Votes > 1000).OrderByDescending(t => t.Date).Select(t => Card(t, true)), 1));
+        api.MapGet("/trending/all/week", () => Page(All.Where(t => t.Date <= Today && t.Votes > 1000).OrderByDescending(t => t.Date).Skip(Over).Select(t => Card(t, true)), 1));
         api.MapGet("/{kind:regex(^(movie|tv)$)}/popular", (string kind) => Page(Some(kind).Where(t => t.Votes > 500).OrderByDescending(t => t.Popularity).Select(t => Card(t)), 1));
         api.MapGet("/discover/{kind:regex(^(movie|tv)$)}", (string kind, HttpContext c, int? page) => Page(Filter(Some(kind), c.Request.Query).OrderByDescending(t => c.Request.Query["sort_by"] == "vote_average.desc" ? t.Rating : t.Popularity).Select(t => Card(t)), page ?? 1));
         api.MapGet("/search/{kind:regex(^(movie|tv|multi|person)$)}", (string kind, string query, int? year, int? first_air_date_year, int? page) =>
@@ -149,8 +153,9 @@ public sealed class FakeTmdb : IOutside
             var titles = hits.OrderByDescending(t => t.Votes).Select(t => Card(t, kind == "multi"));
             return Page(kind is "multi" or "person" ? titles.Concat(People.Where(Fits).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
         });
-        api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}", (string kind, int id, string? include_image_language) => Find(kind, id) is { } t ? Say(Whole(t, include_image_language)) : None);
+        api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}", (string kind, int id, string? include_image_language, string? include_video_language) => Find(kind, id) is { } t ? Say(Whole(t, include_image_language, include_video_language)) : None);
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}/recommendations", (string kind, int id) => Find(kind, id) is { } t ? Page(Some(kind).Where(o => o != t && o.Votes > 100 && o.Genres.Intersect(t.Genres).Any()).OrderByDescending(o => o.Genres.Intersect(t.Genres).Count()).Select(o => Card(o)), 1) : None);
+        api.MapGet("/collection/{id:int}", (int id) => Collections.FirstOrDefault(c => c.Id == id) is { Id: > 0 } c ? Say(new { c.Id, c.Name, Parts = All.Where(t => t.Movie && c.Films.Contains(t.Id)).OrderByDescending(t => t.Date).Select(t => Card(t)).Prepend(new Dictionary<string, object?> { ["id"] = 9000 + c.Id, ["title"] = "One More Time", ["release_date"] = "", ["overview"] = "" }) }) : None);
         api.MapGet("/tv/{id:int}/season/{n:int}", (int id, int n) => Find("tv", id) is { } t && t.Seasons.FirstOrDefault(s => s.Number == n) is { } s ? Say(new { SeasonNumber = n, Episodes = Enumerable.Range(1, s.Episodes).Select(e => Episode(t, s, e)) }) : None);
         api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, CombinedCredits = new { Cast = Of(p).Where(t => t.By != p).Select(t => Card(t, true)), Crew = Of(p).Where(t => t.By == p).Select(t => Card(t, true)) } }) : None);
         api.MapGet("/find/{number}", (string number, string external_source) =>
@@ -158,8 +163,10 @@ public sealed class FakeTmdb : IOutside
             var found = All.Where(t => external_source == "imdb_id" ? t.Imdb == number : t.Tvdb.ToString(CultureInfo.InvariantCulture) == number).ToList();
             return Say(new { MovieResults = found.Where(t => t.Movie).Select(t => Card(t)), TvResults = found.Where(t => !t.Movie).Select(t => Card(t)) });
         });
-        api.MapGet("/watch/providers/{kind}", () => Say(new { Results = new[] { "Lantern", "Popcorn Plus", "Home Cinema Club", "Reel One" }.Select((n, i) => new { ProviderId = 11 + i, ProviderName = n, DisplayPriority = i }) }));
+        api.MapGet("/watch/providers/{kind}", () => Say(new { Results = Services.Select((n, i) => new { ProviderId = 11 + i, ProviderName = n, DisplayPriority = i }) }));
     }
+
+    static readonly string[] Services = ["Lantern", "Popcorn Plus", "Home Cinema Club", "Reel One"];
 
     static IResult Say(object o) => Results.Json(o, Snake);
     static IResult None => Results.Json(new { StatusCode = 34, StatusMessage = "The resource you requested could not be found." }, Snake, statusCode: 404);
@@ -186,6 +193,9 @@ public sealed class FakeTmdb : IOutside
         if (int.TryParse(q["with_watch_providers"], out var s)) all = all.Where(t => t.Id % 4 == s - 11);
         if (Day("release_date.gte") is { } from) all = all.Where(t => t.Date >= from);
         if (Day("release_date.lte") is { } to) all = all.Where(t => t.Date <= to);
+        // Several years at once: from the first day of one to the last day of another
+        if ((Day("primary_release_date.gte") ?? Day("first_air_date.gte")) is { } first) all = all.Where(t => t.Date >= first);
+        if ((Day("primary_release_date.lte") ?? Day("first_air_date.lte")) is { } last) all = all.Where(t => t.Date <= last);
         return all;
     }
 
@@ -210,12 +220,28 @@ public sealed class FakeTmdb : IOutside
 
     static readonly string[] Names = ["The First Light", "Salt", "Nobody's Dog", "A Door in the Wall", "What the Water Said", "Old Friends", "The Second Key", "Fever", "Paper Trail", "The Visitor", "Half a Map", "Good Morning", "Everything Must Go", "The Longest Day", "Quiet", "Rust", "The Price of Bread", "Homecoming", "Signals", "Under the Bridge", "Winter Coats", "The Wrong House", "Last Orders"];
 
-    static object Whole(Title t, string? pictures)
+    /// <summary>Each one has another film that somebody only talks about.</summary>
+    static readonly (int Id, string Name, int[] Films)[] Collections = [(900, "Desert Kings Collection", [115, 116]), (901, "Mr. Pennywhistle Collection", [113, 114])];
+
+    /// <summary>What is printed on it. Nothing in Hungary for every fourth title, and nothing anywhere for title 130.</summary>
+    static IEnumerable<(string Country, string Label)> Printed(Title t) => t.Id == 130 ? [] : t.Id % 4 == 0 ? [("US", t.Movie ? "PG-13" : "TV-14"), ("DE", "12")] : [("US", t.Movie ? "PG-13" : "TV-14"), ("HU", "16"), ("DE", "12")];
+
+    static object Whole(Title t, string? pictures, string? videos)
     {
         var cast = t.Cast.Select((n, i) => (Name: n, Order: i)).ToList();
         var whole = (Dictionary<string, object?>)Card(t);
         whole["genres"] = t.Genres.Select(g => new { Id = g, Name = $"Genre {g}" });
-        whole["videos"] = new { Results = new[] { new { Site = "YouTube", Type = "Trailer", Key = $"fake-{t.Id}xyz", Official = true } } };
+        // A teaser, one from another site and one with a bent key are none movo can play
+        whole["videos"] = new { Results = new[] { ("en", "YouTube", "Teaser", $"tease-{t.Id}", "First look", true), ("en", "YouTube", "Trailer", $"early-{t.Id}xyz", "By somebody", false), ("en", "YouTube", "Trailer", $"fake-{t.Id}xyz", "Official Trailer", true), ("en", "Vimeo", "Trailer", $"{t.Id}999", "Elsewhere", true), ("en", "YouTube", "Trailer", "a\"b/../c", "Bent", true), ("hu", "YouTube", "Trailer", $"magyar-{t.Id}", "Magyar előzetes", true) }
+            .Where(v => (videos ?? "en").Split(',').Contains(v.Item1) && (v.Item1 != "hu" || t.Others.Length > 0)).Select(v => new { Iso_639_1 = v.Item1, Site = v.Item2, Type = v.Item3, Key = v.Item4, Name = v.Item5, Official = v.Item6 }) };
+        whole["tagline"] = t.Id % 3 == 0 ? "" : $"Nobody told them about {t.Name}.";
+        whole["production_countries"] = new[] { t.Lang switch { "hu" => ("HU", "Hungary"), "ja" => ("JP", "Japan"), "fr" => ("FR", "France"), "de" => ("DE", "Germany"), _ => ("US", "United States of America") } }.Select(c => new { Iso_3166_1 = c.Item1, Name = c.Item2 });
+        whole["production_companies"] = new[] { "Lantern Pictures", "Two Doors Film" }.Take(1 + t.Id % 2).Select((n, i) => new { Id = 70 + i, Name = n });
+        whole["watch/providers"] = new { Results = new Dictionary<string, object>
+        {
+            ["HU"] = new { Link = "https://www.themoviedb.org/", Flatrate = new[] { new { ProviderId = 11 + t.Id % 4, ProviderName = Services[t.Id % 4], DisplayPriority = 1 } }, Rent = new[] { new { ProviderId = 99, ProviderName = "Rent-a-Reel", DisplayPriority = 0 } } },
+            ["US"] = new { Link = "https://www.themoviedb.org/", Ads = new[] { new { ProviderId = 12, ProviderName = Services[1], DisplayPriority = 4 } }, Flatrate = new[] { new { ProviderId = 13, ProviderName = Services[2], DisplayPriority = 9 }, new { ProviderId = 11, ProviderName = Services[0], DisplayPriority = 2 } } },
+        } };
         whole["external_ids"] = new { ImdbId = t.Imdb, TvdbId = t.Movie ? (int?)null : t.Tvdb };
         var others = t.Others.Select(o => new { Iso_3166_1 = "HU", Title = o });
         whole["alternative_titles"] = t.Movie ? new { Titles = others } : new { Results = others };
@@ -224,6 +250,8 @@ public sealed class FakeTmdb : IOutside
         if (t.Movie)
         {
             whole["runtime"] = t.Minutes;
+            whole["belongs_to_collection"] = Collections.FirstOrDefault(c => c.Films.Contains(t.Id)) is { Id: > 0 } c ? new { c.Id, c.Name } : null;
+            whole["release_dates"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, ReleaseDates = new[] { new { Certification = "", Type = 1 }, new { Certification = p.Country == "HU" ? "18" : p.Label, Type = 4 }, new { Certification = p.Label, Type = 3 } } }) };
             whole["status"] = t.Date <= Today ? "Released" : "Post Production";
             whole["credits"] = new { Cast = cast.Select(c => new { Id = PersonId(c.Name), c.Name, Character = "Somebody", c.Order }), Crew = new[] { new { Id = PersonId(t.By), Name = t.By, Job = "Director" } } };
             return whole;
@@ -231,6 +259,8 @@ public sealed class FakeTmdb : IOutside
 
         var episodes = t.Seasons.Where(s => s.Number > 0).SelectMany(s => Enumerable.Range(1, s.Episodes).Select(n => (s, n, Day: s.Starts.AddDays((n - 1) * s.Apart)))).ToList();
         whole["episode_run_time"] = Array.Empty<int>();
+        whole["networks"] = new[] { new { Id = 80, Name = "Channel Nine" } };
+        whole["content_ratings"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, Rating = p.Label }) };
         whole["status"] = t.Running ? "Returning Series" : "Ended";
         whole["seasons"] = t.Seasons.Select(s => new { SeasonNumber = s.Number, EpisodeCount = s.Episodes, AirDate = Iso(s.Starts), Name = s.Number == 0 ? "Specials" : $"Season {s.Number}" });
         whole["created_by"] = new[] { new { Id = PersonId(t.By), Name = t.By } };

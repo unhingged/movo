@@ -7,7 +7,7 @@ public sealed class PeopleModule : IModule
 {
     public void Services(IServiceCollection services, IConfiguration settings)
     {
-        services.AddSingleton<Tries>().AddSingleton<Window>().AddSingleton<FirstOwner>().AddSingleton<Passwords>().AddSingleton<Post>();
+        services.AddSingleton<Window>().AddSingleton<FirstOwner>().AddSingleton<Passwords>().AddSingleton<Post>();
         services.AddSingleton<SignedOut>().AddHostedService<Tidy>().AddScoped<Resets>();
         services.AddScoped<Links>().AddScoped<Door>().AddScoped<NewPassword>().AddScoped<Household>().AddScoped<IPeople, Household>().AddScoped<INewServer, NewServer>();
     }

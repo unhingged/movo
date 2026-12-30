@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { AppView } from '../../api/types';
-import { Button, gb, many } from '../../kit';
+import { Button, gb, many, Note } from '../../kit';
 import type { Need } from '../../slice';
 import { useFolders } from '../catalogue/api';
 import { faults, host, isFull, useApps, useDownloads, useNoRoom, usePlaces, usePlayer, useRequests, useRuns, useTestApp, waitsForApp } from './api';
@@ -14,7 +14,7 @@ let open: Window | undefined;
 const heard = new Set<() => void>(), listen = (f: () => void) => { heard.add(f); return () => void heard.delete(f); };
 const show = (what?: Window) => { open = what; heard.forEach((f) => f()); }, close = () => show();
 
-const Opens = ({ label, says, sheet }: { label: string; says?: string; sheet: Window }) => <Button label={says} onClick={() => show(sheet)}>{label}</Button>;
+export const Opens = ({ label, says, sheet }: { label: string; says?: string; sheet: Window }) => <Button label={says} onClick={() => show(sheet)}>{label}</Button>;
 
 /** The window that a line under "Needs you" opened. Every page that shows those lines has it once. */
 export function NeedWindow() {
@@ -34,11 +34,13 @@ export function useDownloadNeeds(): Need[] {
     ...(free < LOW ? [{ id: 'space', order: 50, tone: free < HARDLY ? 'fail' : 'need', icon: 'disk', title: `${gb(free)} left for movies and series`, text: short ? `${many(short, 'title')} ${short === 1 ? 'needs' : 'need'} more than that and ${short === 1 ? 'waits' : 'wait'} until there is room.` : 'Enough for a title or two. After that, downloads wait.', acts: <Opens label="Make room" sheet={(close) => <RoomSheet onClose={close} />} /> } satisfies Need] : []),
     ...faults(places).map(([what, f]): Need => ({ id: `place-${what}`, order: 60, tone: 'need', icon: 'folder', title: f.title, text: f.text, acts: <Opens label="Choose another folder" sheet={(close) => <PlaceSheet what={what} onClose={close} />} /> })),
     ...(all ?? []).filter(isFull).map((d): Need => ({ id: `full-${d.id}`, order: 70, poster: { id: d.title.id, name: d.title.name }, title: `No room to download ${d.title.name}`, text: d.stuck!.text, acts: <Opens label="See options" says={`See options for ${d.title.name}`} sheet={(close) => <SpaceSheet of={d} onClose={close} />} />, requestIds: d.requestId ? [d.requestId] : [] })),
-    ...(player?.connected && !player.answers ? [{ id: 'player', order: 110, tone: 'need', icon: 'play', title: "Jellyfin doesn't answer", text: "People can't open titles from movo until it does.", acts: <Button to="/settings/jellyfin">Open Jellyfin settings</Button> } satisfies Need] : []),
+    ...(player?.connected && !player.answers ? [{ id: 'player', order: 110, tone: 'need', icon: 'play', title: "Jellyfin doesn't answer", text: "movo tells it about new files when it's back. You can still watch everything in movo.", acts: <Button to="/settings/jellyfin">Open Jellyfin settings</Button> } satisfies Need] : []),
   ];
 }
 
-export function TestApp({ of: a, waiting }: { of: AppView; waiting: number }) {
+export const Silent = ({ of: a, waiting }: { of: AppView; waiting: number }) => <Note tone="need" title={`${a.name} doesn't answer`} actions={<TestApp of={a} waiting={waiting} />}>Downloads wait until it's back. Check that it's running on {host(a.address)}.</Note>;
+
+function TestApp({ of: a, waiting }: { of: AppView; waiting: number }) {
   const test = useTestApp(a.kind, a.name, waiting);
   return <Button icon="refresh" busy={test.isPending} label={`Test ${a.name} again`} onClick={() => test.mutate()}>{test.isPending ? 'Testing' : 'Test again'}</Button>;
 }

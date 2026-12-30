@@ -1,13 +1,15 @@
 import { clean } from './_files.mjs';
 
-// A temporary folder of its own for unfinished downloads: switch it on with the suggested one, then try one qBittorrent can't see
+// Download to a separate folder first: switch it on with the suggested one, then try one qBittorrent can't see. Then how a film gets into the library, and off again
 export default async (t) => {
-  await t.see('No folder of its own. qBittorrent decides where they wait');
+  await t.see('All set, nothing to do here');
+  await t.see('Where it downloads');
+  await t.gone('While it downloads');
   await t.look('off');
-  await t.press('Use a temporary folder');
-  await t.see('Downloads stay out of sight until they\'re whole');
+  await t.press('Download to a separate folder first');
+  await t.see('A film waits here until it\'s complete.');
   await t.see('/ssd/unfinished');
-  await t.see('A fast disk is a good place');
+  await t.see('A fast disk (SSD) is best.');
   await t.look('suggested');
   await t.press('Test and save');
   await t.see('New downloads start here', 15000);
@@ -15,16 +17,19 @@ export default async (t) => {
   for (const step of ['Put a small test file in /ssd/unfinished', 'See if qBittorrent finds it', 'Move it to /media/downloads', 'Another disk, so a large film takes a minute or two']) await t.see(step);
   await t.look('tested');
   await t.press('Done');
-  await t.see('Only while it downloads');
-  await t.see('Copied over');
-  await t.see('Skip it when it\'s full');
+  await t.see('Only half there, so it waits out of sight.');
+  await t.see('When it\'s complete');
+  await t.see('Same film, stored once');
   await t.look('on');
+  await t.press('More settings');
+  await t.see('Don\'t wait when it\'s full');
+  await t.look('more');
   if (t.real) {
     const p = await t.api('GET', '/files/places');
-    t.is([p.temp, p.unfinished.path, p.unfinished.there, p.unfinished.fault], [true, '/ssd/unfinished', true, null], 'the temporary folder');
+    t.is([p.temp, p.unfinished.path, p.unfinished.there, p.unfinished.fault], [true, '/ssd/unfinished', true, null], 'the separate folder');
     await clean(t, '/ssd', '/media/downloads');
   }
-  await t.press('Change the temporary folder');
+  await t.press('Change the folder: While it downloads');
   await t.press('Change');
   await t.see('Choose a folder');
   await t.look('pick');
@@ -48,4 +53,24 @@ export default async (t) => {
   await t.see('/ssd/unfinished. ');
   await t.look('back');
   if (t.real) await clean(t, '/ssd', '/archive', '/media/downloads');
+
+  const after = async (is) => { if (t.real) for (let i = 0; i < 20 && (await t.api('GET', '/files/places')).after !== is; i++) await t.page.waitForTimeout(100); if (t.real) t.is((await t.api('GET', '/files/places')).after, is, 'how it gets into the library'); };
+  await t.press('Stop sharing and move it');
+  await t.see('Moved, so sharing stops');
+  await t.see('Only for a moment, until movo moves it.');
+  await after('move');
+  await t.look('move');
+  await t.press('Keep sharing, with a second copy');
+  await t.see('A second copy, twice the space');
+  await after('copy');
+  await t.press('movo decides');
+  await t.see('Same film, stored once');
+  await after('auto');
+  await t.press('Download to a separate folder first');
+  await t.see('Films download straight to /media/downloads now');
+  await t.gone('Only half there, so it waits out of sight.');
+  await t.look('straight');
+  if (t.real) t.is((await t.api('GET', '/files/places')).temp, false, 'the separate folder');
+  await t.press('Undo');
+  await t.see('Only half there, so it waits out of sight.');
 };

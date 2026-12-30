@@ -1,107 +1,99 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router';
 import { api, ApiProblem, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { Credit, TitleView } from '../../api/types';
-import { ago, Button, Empty, Frames, gb, Go, Group, Icon, list, many, Note, Page, Row, Slot, useAsk, useToast, Waiting } from '../../kit';
-import { answer, held, real } from './answer';
-import { titleQuery, useAsked, useLike, useQualities, useTitleView } from './api';
-import { FromDatabase, length, Old, Rating, res, Shelf, Stand } from './pieces';
+import { ago, Button, Empty, gb, Go, Group, list, many, Note, Page, Row, Slot, useAsk, useToast } from '../../kit';
+import { useFacts } from '../subtitles/marks';
+import { About } from './About';
+import { held, real } from './answer';
+import { cardOf, titleQuery, useAsked, useLike, usePlace, useQualities, useTitleView } from './api';
+import { FromDatabase, length, Old, res, Shelf } from './pieces';
+import { Credits } from './Scores';
 import { Seasons, start } from './Seasons';
-import { Watch } from './Watch';
+import { Top } from './Top';
 import './catalogue.css';
+import './title.css';
 
+/* One title, as in prototype/demo/title.js: what it is, whether it is good, whether it is here and how to get it, then who is in it, which languages,
+   which episodes, and for whoever runs movo, what to do about the files. */
 export default function Title() {
-  const id = useParams().id!, at = useLocation(), from = at.state as { name?: string; none?: boolean } | null, title = useTitleView(id), t = title.data;
+  const id = useParams().id!, at = useLocation(), from = at.state as { name?: string; none?: boolean } | null, title = useTitleView(id), t = title.data, card = useMemo(() => cardOf(id), [id]);
   // Opened by its address, no poster flies in, so movo first finds out whether there is one
-  const none = t ? !t.hasPoster : from?.none ?? at.key === 'default', name = t?.name ?? from?.name ?? 'Title';
+  const none = t || card ? !(t ?? card)!.hasPoster : from?.none ?? at.key === 'default', called = t?.name ?? card?.name ?? from?.name, name = called ?? 'Title';
   if (title.error && !t && title.error instanceof ApiProblem && title.error.code === 'missing')
     return <Page title="Title"><Empty icon="film" title="This title is gone" action={<Button main to="/discover">Go to Discover</Button>}>It may have been removed from the movie database.</Empty></Page>;
   if (title.error && !t) return <Page title={name}><FromDatabase of={title}>{() => null}</FromDatabase></Page>;
   return (
     <Page title={name} art wide light={none ? null : [id, 1]}>
-      {/* The poster is there before the answer, so the one that was pressed has a place to fly to */}
-      <section className="me-hero ti-hero" data-k={`h-${id}`}>
-        <Stand id={id} title={name} none={none} land />
-        {t ? <Hero of={t} /> : <div className="me-say">{from?.name && <h1>{from.name}</h1>}<Waiting /></div>}
-      </section>
-      {t && <Below key={id} of={t} />}
+      {/* The top is there before the answer, so a poster that was pressed has a place to fly to, and the picture from Discover stays */}
+      <Top key={id} id={id} of={t} known={t ?? card} name={called} none={none} />
+      {t && <Below key={`b-${id}`} of={t} />}
     </Page>
   );
 }
-
-function years(t: TitleView) {
-  if (t.kind === 'movie' || !t.year) return t.year;
-  return t.running ? `Since ${t.year}` : !t.lastYear || t.lastYear === t.year ? t.year : `${t.year} to ${t.lastYear}`;
-}
-
-function Hero({ of: t }: { of: TitleView }) {
-  const a = answer(t, usePerson(), useAsked(t.id, true).data), n = real(t).length;
-  return (
-    <div className="me-say">
-      <h1>{t.name}</h1>
-      <p className="me-facts">
-        {years(t) && <span>{years(t)}</span>}
-        {(n || t.minutes) && <span>{n ? many(n, 'season') : length(t.minutes!)}</span>}
-        {t.genres.length > 0 && <span>{t.genres.join(', ')}</span>}
-        {t.rating != null && <Rating of={t.rating} />}
-      </p>
-      <div className={`ti-answer ${a.tone}`} data-k="answer" role="status">
-        <Icon name={a.icon} />
-        <div><b>{a.head}</b>{a.sub.trim() && <p>{a.sub}</p>}{a.frames && t.request && <Frames of={t.request} big />}</div>
-      </div>
-      <Watch id={t.id} here={held(t)}><Slot name="title-action" titleId={t.id} /></Watch>
-      <p className="me-sum">{t.overview || 'The movie database has no description yet.'}</p>
-      <dl className="ti-people">
-        {t.by.length > 0 && <Names head={t.kind === 'series' ? 'Created by' : 'Directed by'} of={t.by} />}
-        {t.cast.length > 0 && <Names head="With" of={t.cast} />}
-      </dl>
-    </div>
-  );
-}
-
-/* Finished, and shown nowhere: the approved prototype has no trailer. To show it, put <Trailer of={t} /> after the slot title-action. */
-export const Trailer = ({ of: t }: { of: TitleView }) => t.trailer && <Button icon="open" href={t.trailer}>Trailer</Button>;
 
 const Names = ({ head, of }: { head: string; of: Credit[] }) => (
   <div><dt>{head}</dt><dd>{of.map((p) => <Go key={p.id} className="ti-name" to={`/search?q=${encodeURIComponent(p.name)}&person=${p.id}`}>{p.name}</Go>)}</dd></div>
 );
 
 function Below({ of: t }: { of: TitleView }) {
-  const me = usePerson(), like = useLike(t.id).data, [picked, setPicked] = useState<number | null>(null), typed = Number(useSearchParams()[0].get('season')), season = picked ?? (t.seasons.some((s) => s.number === typed) ? typed : start(t));
+  const me = usePerson(), admin = runs(me), like = useLike(t.id).data, place = usePlace(t)?.next, [about, setAbout] = useState(false), [picked, setPicked] = useState<number | null>(null), typed = Number(useSearchParams()[0].get('season'));
+  const season = picked ?? (t.seasons.some((s) => s.number === typed) ? typed : place && real(t).some((s) => s.number === place.season) ? place.season : start(t)), copy = useSpecs(t), set = t.collection;
+  // Beside the description stands what is asked about most: the copy of a film, and of a series that goes on, what comes next
+  const next = t.kind === 'series' && t.running && held(t) && real(t).some((s) => s.marks.includes('here')), rest = next && copy, care = admin && !!t.files?.length, eps = t.kind === 'series' && t.seasons.length > 0;
   return (
     <>
-      <div className="ti-below">
-        <Old since={t.oldSince} />
-        <Slot name="title-said" titleId={t.id} />
-        {t.goneAt && runs(me) && <Gone of={t} />}
-        {t.kind === 'series' && <Seasons of={t} season={season} onSeason={setPicked} />}
-        <Slot name="title-follow" titleId={t.id} />
-        <Specs of={t} />
-        {runs(me) ? !!t.files?.length && <Care of={t} season={season} /> : <Slot name="title-wrong" titleId={t.id} />}
+      <div className="ti-body">
+        <div className="ti-said">
+          <Old since={t.oldSince} />
+          <Slot name="title-said" titleId={t.id} />
+          {t.goneAt && admin && <Gone of={t} />}
+        </div>
+        <div className="ti-band">
+          <div className="ti-text">
+            <p className="ti-sum">{t.overview || 'The movie database has no description yet.'}</p>
+            <dl className="ti-people">
+              {t.by.length > 0 && <Names head={t.kind === 'series' ? 'Created by' : 'Directed by'} of={t.by} />}
+              {t.cast.length > 0 && <Names head="With" of={t.cast} />}
+              {set && <div><dt>Part of</dt><dd><span className="ti-set">{set.name}{set.part && set.of ? `, ${set.part} of ${set.of}` : ''}</span></dd></div>}
+            </dl>
+            <div className="acts"><Button icon="info" onClick={() => setAbout(true)}>More about it</Button></div>
+          </div>
+          <div className="ti-side">
+            {next ? <Slot name="title-follow" titleId={t.id} /> : copy}
+            {!admin && <Slot name="title-wrong" titleId={t.id} />}
+          </div>
+        </div>
+        {eps && <Seasons of={t} season={season} onSeason={setPicked} />}
+        {(rest || care) && <div className={`ti-care ${rest && care ? 'two' : !eps && !rest ? 'near' : ''}`}>{rest}{care && <Care of={t} season={season} />}</div>}
       </div>
       {like && <Shelf k="like" head="More like this" titles={like} />}
+      <Credits of={t} />
+      {about && <About of={t} onClose={() => setAbout(false)} />}
+      <Slot name="title-windows" titleId={t.id} />
     </>
   );
 }
 
 /** What the copy is like, or what somebody would get, as far as the names of the files say. */
-function Specs({ of: t }: { of: TitleView }) {
-  const me = usePerson(), c = t.goneAt && !t.copy?.coming ? null : t.copy, guess = !c && !t.goneAt && me.role !== 'viewer', f = useAsked(t.id, true).data?.forecast, facts = guess ? f?.offer?.facts : null, wants = useQualities().data?.languages ?? [];
+function useSpecs(t: TitleView) {
+  const me = usePerson(), c = t.goneAt && !t.copy?.coming ? null : t.copy, guess = !c && !t.goneAt && me.role !== 'viewer', f = useAsked(t.id, true).data?.forecast, facts = guess ? f?.offer?.facts : null, wants = useQualities().data?.languages ?? [], more = useFacts(t.id);
   if (!c && !facts) return null;
   const p = (c ?? facts)!.resolution, sound = c ? c.sound : facts!.languages.length ? facts!.languages : [t.language], lack = wants.find((l) => l !== 'English' && !sound.includes(l));
-  const subs = c ? c.subtitles : facts!.subtitles;
+  const inside = c ? c.subtitles : facts!.subtitles, subs = [...new Set([...(more.gets ?? []), ...inside])];
   const cells: [name: string, value: string, about: string][] = [
     ['Picture', [res(p) || 'Not known', ((c ?? facts)!.hdr || (c ?? facts)!.dolbyVision) && 'HDR'].filter(Boolean).join(', '), p === 2160 ? 'Sharp on a big TV' : p === 1080 ? 'Sharp on most TVs' : p ? 'Fine on a phone or tablet' : "The name doesn't say"],
-    ['Sound', list(sound), sound.length > 1 ? 'You choose in Jellyfin' : lack ? `No ${lack} sound` : 'The original'],
-    ['Subtitles', subs.length ? list(subs) : c && !c.coming ? 'None beside it' : 'Not known yet', subs.length ? 'On or off in Jellyfin' : c && !c.coming ? 'The file itself may have some' : "The name doesn't say"],
+    ['Sound', list(sound), sound.length > 1 ? 'You choose while you watch' : lack ? `No ${lack} sound` : 'The original'],
+    // Once it is here, the line right under "Ready to watch" says it
+    ...(more.here ? [] : [['Subtitles', subs.length ? list(subs) : c && !c.coming ? 'None beside it' : 'Not known yet', more.gets?.length ? 'movo gets them with it' : subs.length ? 'What comes inside it' : c && !c.coming ? 'The file itself may have some' : "The name doesn't say"] as [string, string, string]]),
     ['Size', gb(c?.size ?? f!.size), t.kind === 'series' ? many(real(t).reduce((n, s) => n + s.episodes, 0), 'episode') : t.minutes ? length(t.minutes) : ''],
   ];
   return (
     <section className="group" data-k="specs">
       <h2>{c && !c.coming ? 'Your copy' : t.request ? 'What is coming' : "What you'd get"}</h2>
-      <dl className="ti-specs">{cells.map(([k, v, s]) => <div key={k} className="ti-spec" data-k={`sp-${k}`}><dt>{k}</dt><dd>{v}<small>{s}</small></dd></div>)}</dl>
+      <dl className={`ti-specs ${more.here ? 'sb-three' : ''}`}>{cells.map(([k, v, s]) => <div key={k} className="ti-spec" data-k={`sp-${k}`}><dt>{k}</dt><dd>{v}<small>{s}</small></dd></div>)}</dl>
     </section>
   );
 }

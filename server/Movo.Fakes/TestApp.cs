@@ -73,7 +73,10 @@ public sealed class TestApp : IAsyncDisposable
     {
         await app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(Folder, recursive: true);
+        // On a busy computer something may still finish a file in there
+        for (var i = 0; ; i++)
+            try { Directory.Delete(Folder, recursive: true); return; }
+            catch (IOException) when (i < 20) { await Task.Delay(100); }
     }
 }
 

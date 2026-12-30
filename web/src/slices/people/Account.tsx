@@ -10,7 +10,7 @@ import { Secret } from './password';
 import { PhoneSheet } from './PhoneSheet';
 import './people.css';
 
-type More = 'password' | 'mine' | 'phone';
+type More = 'password' | 'mine' | 'phone' | 'reads';
 
 /** The slot "account": the name in the menu opens it. One sheet at a time, so another one takes its place. */
 export default function AccountSheet({ onClose }: { onClose: () => void }) {
@@ -26,7 +26,7 @@ export function AccountPage() {
 }
 
 function Opened({ what, account, onClose }: { what: More; account?: AccountView; onClose: () => void }) {
-  return what === 'phone' ? <PhoneSheet onClose={onClose} /> : what === 'mine' ? <Slot name="mine" onClose={onClose} /> : <PasswordSheet name={account!.person.name} onClose={onClose} />;
+  return what === 'phone' ? <PhoneSheet onClose={onClose} /> : what === 'mine' || what === 'reads' ? <Slot name={what} onClose={onClose} /> : <PasswordSheet name={account!.person.name} onClose={onClose} />;
 }
 
 function Mine({ account: { person: p, hasPassword, devices }, open }: { account: AccountView; open: (what: More) => void }) {
@@ -44,8 +44,9 @@ function Mine({ account: { person: p, hasPassword, devices }, open }: { account:
         {hasSlot('mine') && <Row icon="bell" title="What reaches me" sub="By phone, by email or not at all" onClick={() => open('mine')} />}
         <Row icon="phone" title="Sign in on your phone" sub="With a code to scan" onClick={() => open('phone')} />
       </Group>
+      <Slot name="account-more" open={open} />
       <Group head="Signed in on">
-        {devices.map((d) => <Row key={d.id} k={d.id} icon={/iPhone|phone|tablet|iPad/i.test(d.name) ? 'phone' : 'mac'} title={d.name} sub={inUse(d) ? 'In use now' : `Last used ${low(d.seenAt)}`} trail={<Button label={`Sign out ${d.name}`} busy={d.here ? leave.isPending : out.isPending && out.variables.id === d.id} onClick={() => (d.here ? leave.mutate() : out.mutate(d))}>Sign out</Button>} />)}
+        {devices.map((d) => <Row key={d.id} k={d.id} icon={/\bTV\b/.test(d.name) ? 'tv' : /iPhone|phone|tablet|iPad/i.test(d.name) ? 'phone' : 'mac'} title={d.name} sub={inUse(d) ? 'In use now' : `Last used ${low(d.seenAt)}`} trail={<Button label={`Sign out ${d.name}`} busy={d.here ? leave.isPending : out.isPending && out.variables.id === d.id} onClick={() => (d.here ? leave.mutate() : out.mutate(d))}>Sign out</Button>} />)}
       </Group>
       <div className="acts me-out"><Button icon="signout" busy={leave.isPending} onClick={() => leave.mutate()}>Sign out here</Button></div>
     </>

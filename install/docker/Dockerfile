@@ -1,4 +1,4 @@
-# movo in one small image, for amd64 and arm64. From the project's folder:
+# movo in one image, for amd64 and arm64, with ffmpeg to play films. From the project's folder:
 #   docker build -f install/docker/Dockerfile -t movo .
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /movo/web
@@ -8,19 +8,24 @@ COPY web ./
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS server
-ARG TARGETARCH VERSION=0.1.1 SLICES=all
+ARG TARGETARCH VERSION=0.2.0 SLICES=all
 WORKDIR /movo
 COPY Directory.Build.props Directory.Packages.props global.json ./
 COPY install/release install/release
 COPY server server
 COPY --from=web /movo/server/Movo.Server/wwwroot server/Movo.Server/wwwroot
-RUN dotnet publish server/Movo.Server -c Release -r linux-musl-$TARGETARCH --self-contained false -p:Version=$VERSION -p:Slices=$SLICES -p:DebugType=none -o /out/app \
+RUN dotnet publish server/Movo.Server -c Release -r linux-$TARGETARCH --self-contained false -p:Version=$VERSION -p:Slices=$SLICES -p:DebugType=none -o /out/app \
  && mkdir -p /out/config /out/bin && chown 1000:1000 /out/config && chmod 700 /out/config && ln -s /app/Movo.Server /out/bin/movo
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
-# ICU for names with accents, and the time zones for TZ. This image has neither, and movo doesn't start without the first
-RUN apk add --no-cache icu-libs tzdata
-ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
+# Ubuntu, because what NVIDIA lends a container doesn't run on Alpine. ICU and the time zones are in it already
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
+ARG TARGETARCH
+# ffmpeg as Ubuntu has it, and wget for the health check. On amd64 also what Intel's and AMD's graphics cards need. NVIDIA's part comes from the computer itself
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg wget mesa-va-drivers $([ "$TARGETARCH" != amd64 ] || echo intel-media-va-driver i965-va-driver libmfx1 libmfx-gen1.2) \
+ && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/ldconfig/aux-cache
+# Without this NVIDIA leaves out the part that makes films. It does nothing when there is no such card
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
 COPY --from=server /out/bin /usr/local/bin
 COPY --from=server --chown=1000:1000 /out/config /config
 COPY --from=server /out/app /app

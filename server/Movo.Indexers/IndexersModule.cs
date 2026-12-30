@@ -89,10 +89,15 @@ public sealed class IndexersModule : IModule
         all.MapGet("/{id}/copy", (Copies copies, string id) => copies.Open(id));
 
         api.MapGet("/quality", (Quality quality) => quality.View());
-        api.MapPut("/quality", async (Quality quality, Live live, QualityChange change, CancellationToken cancel) => { await quality.Change(change, cancel); await live.Changed("quality"); return quality.View(); }).RunsMovo();
+        api.MapPut("/quality", async (Quality quality, Live live, Bus bus, QualityChange change, CancellationToken cancel) => { await quality.Change(change, cancel); await live.Changed("quality"); await bus.Say(new TasteChanged(), cancel); return quality.View(); }).RunsMovo();
         api.MapPost("/quality/own", async (Quality quality, Live live, QualityDraft draft, CancellationToken cancel) => { var made = await quality.Keep(null, draft, cancel); await live.Changed("quality"); return made; }).RunsMovo();
-        api.MapPut("/quality/own/{id}", async (Quality quality, Live live, string id, QualityDraft draft, CancellationToken cancel) => { var made = await quality.Keep(id, draft, cancel); await live.Changed("quality"); return made; }).RunsMovo();
-        api.MapDelete("/quality/own/{id}", async (Quality quality, Live live, string id, CancellationToken cancel) => { await quality.Remove(id, cancel); await live.Changed("quality"); }).RunsMovo();
+        api.MapPut("/quality/own/{id}", async (Quality quality, Live live, Bus bus, string id, QualityDraft draft, CancellationToken cancel) => { var made = await quality.Keep(id, draft, cancel); await live.Changed("quality"); await bus.Say(new TasteChanged(), cancel); return made; }).RunsMovo();
+        api.MapDelete("/quality/own/{id}", async (Quality quality, ILibrary library, Live live, string id, CancellationToken cancel) =>
+        {
+            if ((await library.Folders(cancel)).FirstOrDefault(f => f.QualityId == id && LibraryFolder.Sure(f.Tag)) is { } folder) throw new Problem("in-use", $"{folder.Path} uses it. Choose another one there first.");
+            await quality.Remove(id, cancel);
+            await live.Changed("quality");
+        }).RunsMovo();
         api.MapGet("/quality/example", (Quality quality, string? id, string? kind, string? title) => quality.Example(id, kind == "series" ? TitleKind.Series : TitleKind.Movie, title)).RunsMovo();
 
         api.MapPost("/search/try", async (Releases releases, Quality quality, ICatalogue catalogue, TrySearch what, CancellationToken cancel) =>

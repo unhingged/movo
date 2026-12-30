@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { api, ApiProblem, problem } from '../../api/client';
 import type { PasswordTicket } from '../../api/types';
 import { Button, Field, Load, Note, useToast } from '../../kit';
-import { boss, useDoor } from './api';
+import { useDoor } from './api';
 import { backTo, Front } from './Front';
 
 export const BackToSignIn = () => <Button plain wide to="/signin">Back to sign in</Button>;
@@ -16,7 +16,7 @@ export default function Forgot() {
   const [who, setWho] = useState<string | null>(from.code ? '' : null), [name, setName] = useState(from.name ?? '');
   return (
     <Front title="New password">
-      <Load of={door}>{(d) => (who === null && d.email ? <Who name={name} setName={setName} onSent={setWho} onCode={() => setWho('')} /> : <TypeCode who={who ?? ''} email={d.email} by={boss(d)} />)}</Load>
+      <Load of={door}>{(d) => (who === null && d.email ? <Who name={name} setName={setName} onSent={setWho} onCode={() => setWho('')} /> : <TypeCode who={who ?? ''} email={d.email} />)}</Load>
     </Front>
   );
 }
@@ -38,7 +38,7 @@ function Who({ name, setName, onSent, onCode }: { name: string; setName: (name: 
   );
 }
 
-function TypeCode({ who, email, by }: { who: string; email: boolean; by: string }) {
+function TypeCode({ who, email }: { who: string; email: boolean }) {
   const [code, setCode] = useState(''), digits = code.replace(/\D/g, ''), form = useRef<HTMLFormElement>(null), navigate = useNavigate(), toast = useToast();
   const check = useMutation({
     mutationFn: () => api<PasswordTicket>('POST', '/password/code', { name: who || null, code: digits }),
@@ -50,7 +50,7 @@ function TypeCode({ who, email, by }: { who: string; email: boolean; by: string 
   return (
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (ready && !check.isPending) check.mutate(); }}>
       <h1>{who ? 'Look at your email' : 'Type the code'}</h1>
-      <p>{who ? `If ${who} has an account here with an email address, a message is on its way. Use the button in it, or type the code here.` : `It has six digits. You got it from ${by} or in an email.`}</p>
+      <p>{who ? `If ${who} has an account here with an email address, a message is on its way. Use the button in it, or type the code here.` : 'It has six digits. You got it from whoever runs movo, or in an email.'}</p>
       {problem(again.error) && <Note tone="fail" title={problem(again.error)} />}
       <Field label="Code" value={code} onChange={setCode} mode="numeric" auto="one-time-code" hint="000 000" error={problem(check.error, 'code') ?? problem(check.error)} />
       <div className="me-foot">
@@ -58,7 +58,7 @@ function TypeCode({ who, email, by }: { who: string; email: boolean; by: string 
         {who && email && <Button big wide busy={again.isPending} onClick={() => again.mutate()}>Send another email</Button>}
         <BackToSignIn />
       </div>
-      {who && <ul className="no-help"><li>Nothing after a few minutes? Look in the spam folder, or ask {by} for a link.</li><li>If you sign in with Jellyfin, the password is changed there.</li></ul>}
+      {who && <ul className="no-help"><li>Nothing after a few minutes? Look in the spam folder, or ask whoever runs movo for a link.</li><li>If you sign in with Jellyfin, the password is changed there.</li></ul>}
     </form>
   );
 }

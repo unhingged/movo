@@ -9,7 +9,7 @@ static class LibraryApi
     public static void Map(IEndpointRouteBuilder api)
     {
         var library = api.MapGroup("/library");
-        library.MapGet("", (string? q, string? kind, string? genre, bool? gaps, string? sort, int? skip, int? take, Pages pages, Caller who, CancellationToken cancel) => pages.Held(q, CatalogueApi.Kind(kind), genre, gaps is true, sort, skip ?? 0, take ?? 60, who, cancel));
+        library.MapGet("", (string? q, string? kind, string? genre, bool? gaps, bool? subtitles, string? sort, int? skip, int? take, Pages pages, Caller who, CancellationToken cancel) => pages.Held(q, CatalogueApi.Kind(kind), genre, gaps is true, subtitles is true, sort, skip ?? 0, take ?? 60, who, cancel));
         library.MapDelete("/titles/{id}", async (string id, int? files, long? size, Library all, IDbContextFactory<Db> dbs, CancellationToken cancel) =>
         {
             Tmdb.Read(id);
@@ -85,36 +85,51 @@ static class LibraryApi
         return [.. (await db.Set<Folder>().AsNoTracking().OrderBy(f => f.AddedAt).ToListAsync(cancel)).Select(f =>
         {
             var room = f.State is FolderState.Gone ? null : disk.Room(f.Path);
-            return new LibraryFolderView(f.Id, f.Path, f.Kind, f.Tag, titles.GetValueOrDefault(f.Id), room?.Free, room?.Total, scan.FolderId == f.Id ? FolderState.Reading : f.State, Words.Of(f), Math.Max(0, f.Vanished), f.ReadAt);
+            return new LibraryFolderView(f.Id, f.Path, f.Kind, f.Tag, titles.GetValueOrDefault(f.Id), room?.Free, room?.Total, scan.FolderId == f.Id ? FolderState.Reading : f.State, Words.Of(f), Math.Max(0, f.Vanished), f.ReadAt) { QualityId = LibraryFolder.Sure(f.Tag) ? f.QualityId : null, MayHaveQuality = LibraryFolder.Sure(f.Tag) };
         })];
     }
 
     /// <summary>Read is false during the setup: there the owner first chooses every folder, and then lets movo read them.</summary>
-    static async Task<LibraryFolderView> Add(LibraryFolderForm body, bool? read, Disk disk, DataFolder data, Scan scan, Bus bus, Live live, IDbContextFactory<Db> dbs, TimeProvider clock, CancellationToken cancel)
+    static async Task<LibraryFolderView> Add(LibraryFolderForm body, bool? read, Disk disk, DataFolder data, Scan scan, Bus bus, Live live, IReleases releases, IDbContextFactory<Db> dbs, TimeProvider clock, CancellationToken cancel)
     {
+        var quality = await Quality(body, releases, cancel);
         var id = await Crossing.Again(async () =>
         {
             await using var db = await dbs.CreateDbContextAsync(cancel);
             var path = Usable(body.Path, disk, data, await db.Set<Folder>().Select(f => f.Path).ToListAsync(cancel));
-            var folder = db.Add(new Folder { Id = Ids.New(), Path = path, Kind = body.Kind, Tag = Short(body.Tag), AddedAt = clock.GetUtcNow() }).Entity;
+            var folder = db.Add(new Folder { Id = Ids.New(), Path = path, Kind = body.Kind, Tag = Short(body.Tag), QualityId = quality, AddedAt = clock.GetUtcNow() }).Entity;
             await db.SaveChangesAsync(cancel);
             return folder.Id;
         });
         await live.Changed("library", "health");
         await bus.Say(new Reachable(ReachableKind.Folder), cancel);
+        if (quality is not null) await bus.Say(new TasteChanged(), cancel);
         if (read is not false) scan.Ask();
         return (await All(disk, scan, dbs, cancel)).Single(f => f.Id == id);
     }
 
-    static async Task<LibraryFolderView> Change(string id, LibraryFolderForm body, bool? read, Disk disk, DataFolder data, Scan scan, Bus bus, Live live, Library library, IDbContextFactory<Db> dbs, CancellationToken cancel)
+    /// <summary>The quality the form asks for. Null when the folder has none of its own.</summary>
+    static async Task<string?> Quality(LibraryFolderForm body, IReleases releases, CancellationToken cancel)
     {
-        var (titles, moved) = (new HashSet<string>(), false);
+        if (string.IsNullOrEmpty(body.QualityId)) return null;
+        if (!LibraryFolder.Sure(Short(body.Tag))) throw new Problem("quality", "What goes in here depends on the file, so this folder has no quality of its own.", "qualityId");
+        return (await releases.Choices(body.Kind, cancel)).All.Any(q => q.Id == body.QualityId) ? body.QualityId : throw new Problem("quality", "This quality is gone. Choose another one.", "qualityId");
+    }
+
+    static async Task<LibraryFolderView> Change(string id, LibraryFolderForm body, bool? read, Disk disk, DataFolder data, Scan scan, Bus bus, Live live, Library library, IReleases releases, IDbContextFactory<Db> dbs, CancellationToken cancel)
+    {
+        var (titles, moved, taste) = (new HashSet<string>(), false, false);
+        var quality = await Quality(body, releases, cancel);
         await Crossing.Again(async () =>
         {
             await using var db = await dbs.CreateDbContextAsync(cancel);
             var folder = await db.Set<Folder>().FindAsync([id], cancel) ?? throw NoFolder;
             moved = !Disk.Same.Equals(folder.Path, body.Path);
+            var before = (folder.Kind, folder.Tag, folder.QualityId);
             folder.Tag = Short(body.Tag);
+            if (body.QualityId is not null) folder.QualityId = quality;
+            // Only a folder with a quality of its own changes what movo takes, before or from now on
+            taste = before != (body.Kind, folder.Tag, folder.QualityId) && (before.QualityId ?? folder.QualityId) is not null;
             if (moved)
             {
                 var path = Usable(body.Path, disk, data, await db.Set<Folder>().Where(f => f.Id != id).Select(f => f.Path).ToListAsync(cancel));
@@ -137,14 +152,16 @@ static class LibraryApi
         await library.Count(titles, cancel, onPurpose: true);
         await live.Changed("library", "health");
         if (moved) await bus.Say(new Reachable(ReachableKind.Folder), cancel);
+        if (taste) await bus.Say(new TasteChanged(), cancel);
         if (read is not false) scan.Ask();
         return (await All(disk, scan, dbs, cancel)).Single(f => f.Id == id);
     }
 
     /// <summary>movo forgets the folder. Nothing happens on the disk.</summary>
-    static async Task Remove(string id, Library library, Live live, IDbContextFactory<Db> dbs, CancellationToken cancel)
+    static async Task Remove(string id, Library library, Live live, Bus bus, IDbContextFactory<Db> dbs, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
+        var taste = await db.Set<Folder>().AnyAsync(f => f.Id == id && f.QualityId != null, cancel);
         var titles = await db.Set<HeldRow>().Where(r => r.FolderId == id && r.TitleId != null).Select(r => r.TitleId!).Distinct().ToListAsync(cancel);
         await db.Set<FileSet>().Where(s => s.FolderId == id).ExecuteDeleteAsync(cancel);
         if (await db.Set<Folder>().Where(f => f.Id == id).ExecuteDeleteAsync(cancel) == 0) throw NoFolder;
@@ -153,6 +170,7 @@ static class LibraryApi
         if (left.Folders.RemoveAll(l => l.FolderId == id) > 0) await settings.Save(left, cancel);
         await library.Count(titles, cancel, onPurpose: true);
         await live.Changed("library", "health");
+        if (taste) await bus.Say(new TasteChanged(), cancel);
     }
 
     static string? Short(string? id) => string.IsNullOrWhiteSpace(id) ? null : id.Length <= 60 ? id : throw new Problem("choice", "movo doesn't know this choice.");

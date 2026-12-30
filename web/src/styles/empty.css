@@ -1,0 +1,42 @@
+/* Empty pages (kit/Empty.tsx). Only opacity and the place of a whole ring or strip ever change. The covers have their own part of the page and
+   the words theirs, so nothing can lie over the words, however small the window is. The prototype has the same rules in demo/empty.css. */
+
+/* The page has what is free. --em-top is the bar with the title, --em-end what has to stay free below: under 720 the bar with the pages floats there */
+.mv { --em-top: 72px; --em-end: 24px; } @container (max-width: 720px) { .mv :is(main, .mo-fx) { --em-top: 60px; --em-end: 92px; } }
+.mv main:has(> .content > .em:not(.em-strip)) { display: flex; flex-direction: column; } .mv .content:has(> .em:not(.em-strip)) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; } .mv .content:has(> .em:not(.em-strip)) > :not(.em) { margin-inline: var(--rim); }
+.mv .em { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } .mv .em i { font-style: normal; }
+.mv .em-say { position: relative; z-index: 1; display: grid; justify-items: center; padding: 0 24px; } .mv .em h2 { font: 720 30px/36px var(--display); font-stretch: 112%; letter-spacing: -.036em; word-spacing: .05em; text-wrap: balance; } .mv .em p { font-size: 17px; line-height: 25px; letter-spacing: -.015em; color: var(--label2); margin-top: 8px; max-width: 27em; text-wrap: balance; }
+.mv .em-say > :is(.b, .acts) { margin-top: 24px; } .mv .em-say > .acts { justify-content: center; } .mv .em:not(.em-strip) .b { min-height: 42px; padding: 0 20px; font-size: 16px; }
+
+/* ---------- The round room. --h is how high a cover is, and everything else follows from it ---------- */
+.mv :is(.em-room, .em-grey) { flex: 1; min-height: 0; margin-top: calc(var(--em-top) * -1); grid-template-rows: minmax(var(--em-top), 1fr) auto minmax(var(--em-end), 1fr); }
+.mv .em-wall { --edge-y: linear-gradient(transparent calc(var(--em-top) - 24px), #000 calc(var(--em-top) + 44px)); position: relative; justify-self: stretch; container-type: size; overflow: hidden; } .mv .em-wall.low { --edge-y: linear-gradient(#000 calc(100% - var(--em-end)), transparent); } .mv .em-wall > div { --h: clamp(80px, (100cqh - var(--em-top)) * .76, 340px); position: absolute; inset: 0 max(0px, 50% - var(--h) * 6); overflow: hidden; perspective: calc(var(--h) * 3.8); perspective-origin: 50% calc(100% + 90px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent), var(--edge-y); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent), var(--edge-y); mask-composite: intersect; }
+.mv .em-wall.low > div { perspective-origin: 50% -90px; } @container (max-height: 170px) { .mv .em-wall > div { display: none; } }
+.mv .em-ring { position: absolute; left: 50%; bottom: calc(26px + var(--h) / 2); transform-style: preserve-3d; translate: 0 0 calc(var(--h) * 2.87); } .mv .low .em-ring { bottom: auto; top: calc(26px + var(--h) / 2); }
+.mv .em-ring i { position: absolute; width: calc(var(--h) / 1.5); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--h) / -3); transform: rotateY(calc(var(--i) * 15deg)) translateZ(calc(var(--h) * -3.04)); backface-visibility: hidden; border-radius: calc(var(--h) * .052); overflow: hidden; background: linear-gradient(170deg, var(--fill2), var(--fill)); box-shadow: inset 0 0 0 1px var(--fill2); }
+.mv .em-ring img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .9s; } .mv .em-ring img[data-mo-on] { opacity: 1; }
+/* On every cover and not on the whole wall: so it is worked out once, and not for every picture of the movement */
+.mv .em-grey .em-ring img { filter: grayscale(1); }
+
+/* Below something else (a note, files movo isn't sure about) it doesn't go up under the title */
+.mv .em:not(:first-child) { --em-top: 0px; margin-top: 0; }
+
+/* When the first entry arrives the whole page fades out where it stands */
+.mv .mo-ghost > .em { height: 100%; margin: 0; }
+
+/* ---------- The film in lines. Every line is one column of colour of a cover ---------- */
+.mv .em-film { flex: 1; min-height: 0; margin-top: calc(var(--em-top) * -1); padding: var(--em-top) 0 var(--em-end); align-content: center; grid-template-rows: minmax(0, 232px) auto; row-gap: 42px; } .mv .em-film h2 { font-size: 52px; line-height: 56px; letter-spacing: -.046em; } @container (max-width: 720px) { .mv .em-film { grid-template-rows: minmax(0, 190px) auto; row-gap: 32px; } .mv .em-film h2 { font-size: 34px; line-height: 38px; letter-spacing: -.036em; } }
+.mv .em-band { justify-self: stretch; min-height: 0; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); } .mv .em-reel { display: flex; width: max-content; height: 100%; }
+.mv .em-lines { --g0: color-mix(in srgb, var(--label) 5%, transparent); --g1: color-mix(in srgb, var(--label) 7%, transparent); --g2: color-mix(in srgb, var(--label) 9%, transparent); --g3: color-mix(in srgb, var(--label) 12%, transparent); --g4: color-mix(in srgb, var(--label) 14%, transparent); --g5: color-mix(in srgb, var(--label) 17%, transparent); --g6: color-mix(in srgb, var(--label) 19%, transparent); --g7: color-mix(in srgb, var(--label) 22%, transparent); --g8: color-mix(in srgb, var(--label) 25%, transparent); --g9: color-mix(in srgb, var(--label) 28%, transparent); display: block; flex: none; width: 1413px; height: 100%; }
+.mv .em-lines canvas { width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s; } .mv .em-lines canvas[data-mo-on] { opacity: 1; }
+
+/* The short one stands still: people meet it many times a day while they filter and search */
+.mv .em-strip { padding: 40px 0 48px; row-gap: 22px; } .mv .em-strip h2 { font-size: 20px; line-height: 25px; font-stretch: 108%; letter-spacing: -.026em; } .mv .em-strip p { font-size: 15px; line-height: 21px; margin-top: 5px; } .mv .em-strip .em-say > :is(.b, .acts) { margin-top: 16px; }
+.mv .em-short { width: min(340px, 84%); height: 60px; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); } .mv .em-short .em-lines { width: 706px; }
+/* A low window, or a normal one with everything twice as large: the button stays in view */
+@media (max-height: 520px) { .mv .em-strip { padding: 14px 0 20px; row-gap: 12px; } .mv .em-short { height: 36px; } .mv .em-strip .em-say > :is(.b, .acts) { margin-top: 12px; } }
+
+/* With more contrast the pictures step back. With less see-through nothing goes on under the title */
+@media (prefers-contrast: more) { .mv :is(.em-wall, .em-band, .em-short) { opacity: .45; } }
+@media (prefers-reduced-transparency: reduce) { .mv .em-wall:not(.low) { --edge-y: linear-gradient(transparent var(--em-top), #000 0); } }

@@ -11,7 +11,13 @@ static class NewPassword
         {
             if (!OperatingSystem.IsWindows()) BecomeOwnerOf(args);
             await using var app = await MovoHost.Build(args, MovoHost.Find(), b => b.Logging.ClearProviders());
-            if (app.Services.GetRequiredService<Gate>().Trouble is { } trouble) throw trouble;
+            if (app.Services.GetRequiredService<Gate>() is { Trouble: { } trouble } gate)
+            {
+                // This command writes no log
+                if (gate.Why is { } why) Console.Error.WriteLine(why);
+                throw trouble;
+            }
+
             await using var scope = app.Services.CreateAsyncScope();
             var known = (await scope.ServiceProvider.GetRequiredService<Settings>().Get<ServerInfo>()).Address;
             var at = known ?? $"http://localhost:{app.Configuration["port"] ?? "6686"}";

@@ -18,9 +18,9 @@ export function PlayerRow() {
   return (
     <>
       <Load of={q}>{(p) => (
-        <Group foot={p.connected ? 'movo tells Jellyfin when something new arrives, and people open titles there from movo.' : "movo doesn't play anything itself. With Jellyfin connected, a finished title is one press from playing."}>
+        <Group foot={p.connected ? 'movo tells Jellyfin when something new arrives. You can watch in both.' : "You don't need it, because movo plays films itself. With it, new films show up in Jellyfin too."}>
           {p.connected ? <Row icon="play" title="Jellyfin" sub={shows(p) ? `Shows ${shows(p)}` : 'No library chosen'} trail={<Working on={p.answers} />} onClick={() => setOpen(true)} />
-            : <Row icon="plus" title="Connect Jellyfin" sub="The app you watch in" onClick={() => setOpen(true)} />}
+            : <Row icon="plus" title="Connect Jellyfin" sub="If your household already uses it" onClick={() => setOpen(true)} />}
         </Group>
       )}</Load>
       {open && q.data && (q.data.connected ? <Connected of={q.data} onClose={() => setOpen(false)} /> : <Connect onClose={() => setOpen(false)} />)}
@@ -53,7 +53,7 @@ function Connect({ address: before = '', onClose }: { address?: string; onClose:
 function Connected({ of: p, onClose }: { of: PlayerView; onClose: () => void }) {
   const [open, setOpen] = useState<'libraries' | 'address' | 'connect'>(), ask = useAsk(), toast = useToast();
   const drop = useMutation({ mutationFn: () => api('DELETE', '/player'), onSuccess: async () => { onClose(); toast('Jellyfin disconnected'); await again(); } });
-  const stop = async () => { if (await ask({ title: 'Disconnect Jellyfin?', text: "New files no longer show up there by themselves, and people can't open titles from movo.", ok: 'Disconnect', danger: true })) drop.mutate(); };
+  const stop = async () => { if (await ask({ title: 'Disconnect Jellyfin?', text: 'New files no longer show up there by themselves. You can still watch everything in movo.', ok: 'Disconnect', danger: true })) drop.mutate(); };
   if (open === 'libraries') return <Libraries of={p.libraries} main="Save" save={(libraries) => api('PATCH', '/player', { libraries, opensAt: null })} onSaved={() => toast('Libraries saved')} onClose={onClose} />;
   if (open === 'address') return <Opens of={p} onClose={onClose} />;
   if (open === 'connect') return <Connect address={p.address ?? ''} onClose={onClose} />;

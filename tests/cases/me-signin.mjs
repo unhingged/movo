@@ -1,6 +1,6 @@
 // Áron signs in on another computer: a mistake first, then the right password, and everything Áron asked for is there
 export default async (t) => {
-  await t.see('This is Nóra\'s server.');
+  await t.see('Use the name and password you have in movo.');
   await t.look('signin');
   await t.press('Use a Jellyfin account instead');
   await t.see('Use the name and password you have in Jellyfin.');

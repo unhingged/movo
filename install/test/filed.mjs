@@ -1,11 +1,12 @@
 // movo knows its own films again, also when the computer gave them other numbers: after a restart, and in the middle of running when memory is tight.
-//   node install/test/filed.mjs <scratch folder> [mac|volume|running|memory]      Port 6707, made-up services on 7707. Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1) and dotnet.
+//   node install/test/filed.mjs <scratch folder> [mac|volume|running|memory]      Port 6707, made-up services on 7707. Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1, or another name in MOVO_IMAGE) and dotnet.
 // "memory" only runs when you ask for it: it makes the memory really tight until Linux forgets the film, and sometimes Linux doesn't. "running" gives the film its new number for certain.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { shut } from './alone.mjs';
 import { answers, api, count, crowd, docker, free, inside, made, must, number, ok, outside, owner, press, renumber, root, until } from './container.mjs';
-import { clear, own, shared } from './own.mjs';
+import { clear, onlyOne, ours, own, shared } from './own.mjs';
+await onlyOne();
 
 const at = own('filed'), only = process.argv[3], volume = 'movo-install-second-disk', compose = (...a) => docker('compose', '-p', 'movo-install-filed', '-f', `${at}/compose.yaml`, ...a);
 const rounds = { mac: ['a folder of this computer, new numbers and a restart', '/media', '/second'], volume: ['a named volume and a restart', '/second', '/media'], running: ['a folder of this computer, new numbers while movo runs', '/media', '/second'], memory: ['a folder of this computer, tight memory and no restart', '/media', '/second'] };
@@ -13,10 +14,10 @@ free(); const fake = await outside(shared('built'), `${at}/media/sab`);
 
 for (const [kind, [what, home, other]] of Object.entries(rounds).filter(([k]) => (only ? k === only : k !== 'memory'))) {
   console.log(`\n${what}`); clear(at); for (const d of ['movo', 'media/Movies', 'media/sab/finished/movo']) mkdirSync(`${at}/${d}`, { recursive: true });
-  const yaml = shut(readFileSync(`${root}install/docker/compose.yaml`, 'utf8'), { Outside__Tmdb: `${made}/tmdb/`, Outside__TmdbImages: `${made}/tmdb/` }).replace('ghcr.io/unhingged/movo:latest', 'movo-install-test:0.1.0').replace('"6686:6686"', '"127.0.0.1:6707:6686"').replace('/mnt/storage', `${at}/media`).replace('/media\n', `/media\n      - ${volume}:/second\n`);
+  const yaml = shut(readFileSync(`${root}install/docker/compose.yaml`, 'utf8'), { Outside__Tmdb: `${made}/tmdb/`, Outside__TmdbImages: `${made}/tmdb/` }).replace('ghcr.io/unhingged/movo:latest', ours).replace('"6686:6686"', '"127.0.0.1:6707:6686"').replace('/mnt/storage', `${at}/media`).replace('/media\n', `/media\n      - ${volume}:/second\n`);
   writeFileSync(`${at}/compose.yaml`, `${kind === 'memory' ? yaml.replace('    container_name: movo\n', '    container_name: movo\n    mem_limit: 180m\n    memswap_limit: 180m\n') : yaml}volumes:\n  ${volume}:\n    external: true\n`);
   try {
-    docker('volume', 'create', volume); docker('run', '--rm', '-u', '0', '--network', 'none', '--name', 'movo-install-help', '--entrypoint', 'sh', '-v', `${volume}:/second`, 'movo-install-test:0.1.0', '-c', 'mkdir -p /second/Movies && chown -R 1000:1000 /second');
+    docker('volume', 'create', volume); docker('run', '--rm', '-u', '0', '--network', 'none', '--name', 'movo-install-help', '--entrypoint', 'sh', '-v', `${volume}:/second`, ours, '-c', 'mkdir -p /second/Movies && chown -R 1000:1000 /second');
     const up = compose('up', '-d', '--pull', 'never'); if (up.code !== 0) throw new Error(up.out); await answers(); await owner(); await must('PUT', '/catalogue/key', { key: 'a-made-up-key-0123456789', region: 'US' });
     for (const p of [home, other]) await must('POST', '/library/folders', { path: `${p}/Movies`, kind: 'movie', tag: p === other ? 'kids' : null }); const folders = await must('GET', '/library/folders'), away = folders.find((f) => f.path === `${other}/Movies`).id;
     const room = folders.map((f) => { const [total, , free] = inside(`df -P -k "${f.path}" | tail -1`).split(/\s+/).slice(1).map((n) => n * 1024); return { path: f.path, movo: f.free, df: free, same: Math.abs(f.free - free) < 2e9 && Math.abs(f.total - total) < 2e9 }; }), gb = (n) => `${(n / 1e9).toFixed(0)} GB`;

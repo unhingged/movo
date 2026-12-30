@@ -120,8 +120,15 @@ public class ApiTests
         Ask(home, Request("m-116", "aron"));
         var (aron, mate) = (await home.App.SignIn("Aron"), await home.App.SignIn("Mate", Role.Viewer));
         var view = await aron.Send("GET", "/api/discover").Read<DiscoverView>();
-        Assert.Equal(["trending", "new", "movies", "series", "soon"], view.Rows.Select(r => r.Key));
-        Assert.Equal(["m-131", "m-132", "m-133"], view.Rows[4].Titles.Select(t => t.Id).Order());
+        Assert.Equal(["trending", "new", "soon", "movies", "series"], view.Rows.Select(r => r.Key));
+        // What isn't out yet, the next one first, each with its day. Everything else has no such day
+        Assert.Equal(["m-131", "m-132", "m-133"], view.Rows[2].Titles.Select(t => t.Id));
+        Assert.All(view.Rows[2].Titles, t => Assert.True(t.Comes > DateOnly.FromDateTime(DateTime.UtcNow)));
+        Assert.All(view.Rows.Where(r => r.Key != "soon").SelectMany(r => r.Titles).Concat(view.Lead), t => Assert.Null(t.Comes));
+        // Nobody sees a title twice
+        var shown = view.Rows.SelectMany(r => r.Titles.Select(t => t.Id)).ToList();
+        Assert.Equal(shown.Distinct(), shown);
+        Assert.Empty(shown.Intersect(view.Lead.Select(t => t.Id)).Except(view.Rows[1].Titles.Select(t => t.Id)));
         Assert.Equal(["Popular now", "New in the library", "Series"], view.Rows.Where(r => r.Key is "trending" or "new" or "series").Select(r => r.Name));
         Assert.All(view.Lead, t => Assert.True(t.Kind is TitleKind.Movie ? t.Minutes > 0 && t.Seasons is null : t.Seasons > 0));
         var all = view.Rows.SelectMany(r => r.Titles).Concat(view.Lead).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
@@ -133,6 +140,9 @@ public class ApiTests
         Assert.Equal(["m-129", "s-212"], his.Lead.Select(t => t.Id).Order());
         var seen = his.Rows.SelectMany(r => r.Titles).First(t => t.Id == "m-116");
         Assert.Equal((StandingKind.OnTheWay, null), (seen.Standing.Kind, seen.Standing.RequestId));
+        // The page Search shows all that is popular, also what already leads Discover, and the same to everybody
+        Assert.Equal(view.Popular.Select(t => t.Id), his.Popular.Select(t => t.Id));
+        Assert.Subset(view.Popular.Select(t => t.Id).ToHashSet(), view.Lead.Concat(view.Rows[0].Titles).Select(t => t.Id).ToHashSet());
         Assert.Equal(HttpStatusCode.Unauthorized, (await home.App.Browser().GetAsync("/api/discover")).StatusCode);
     }
 
@@ -151,7 +161,16 @@ public class ApiTests
         Assert.True(best.Count > 3);
         Assert.Equal(best.OrderDescending(), best);
         Assert.Equal((2, 2), ((await Find("kind=movie&page=2")).Page, (await Find("kind=movie&page=2")).Pages));
-        foreach (var wrong in new[] { "genre=Nonsense", "year=3000", "language=xx", "service=1|2", "rating=90", "kind=Book" }) Assert.Equal("filter", (await aron.Send("GET", $"/api/discover/find?{wrong}").Problem()).Code);
+        // Several years at once, and everything before one
+        static int Year(TitleCard t) => t.Year ?? 0;
+        Assert.All((await Find("year=2010&until=2019")).Titles, t => Assert.InRange(Year(t), 2010, 2019));
+        Assert.All((await Find("until=2019&kind=series")).Titles, t => Assert.True(Year(t) <= 2019 && t.Kind is TitleKind.Series));
+        Assert.Equal((await Find("year=2020")).Titles.Select(t => t.Id).Order(), (await Find("year=2020&until=2020")).Titles.Select(t => t.Id).Order());
+        Assert.Empty((await Find("until=1900")).Titles);
+        // Nothing at all is chosen, or an empty word: everything
+        Assert.NotEmpty((await Find("")).Titles);
+        Assert.NotEmpty((await Find("genre=&language=")).Titles);
+        foreach (var wrong in new[] { "genre=Nonsense", "year=3000", "year=2020&until=2019", "until=99999", "until=2300", "language=xx", "language=%22", "service=1|2", "service=1%2C2", "service=-1", "rating=90", "rating=-1", "rating=NaN", "kind=Book" }) Assert.Equal("filter", (await aron.Send("GET", $"/api/discover/find?{wrong}").Problem()).Code);
         var filters = await aron.Send("GET", "/api/discover/filters").Read<DiscoverFilters>();
         Assert.Equal("Lantern", filters.Services[0].Name);
         Assert.Contains(filters.Languages, l => l is { Id: "hu", Name: "Hungarian" });
@@ -261,6 +280,7 @@ public class ApiTests
         var guess = (await catalogue.Guess("sivatagi királyok", 2021, null))[0];
         Assert.Equal(("m-115", true), (guess.Title.Id, guess.Sure > .8));
         Assert.Equal(6, (await catalogue.Episodes("s-201", 1)).Count);
+        Assert.All(await catalogue.Episodes("s-201", 1), e => Assert.True(e.Picture && e.Minutes > 0));
     }
 
     [Fact]
@@ -289,8 +309,44 @@ public class ApiTests
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await app.Browser().GetAsync("/api/titles/m-101/play")).StatusCode);
     }
 
-    // ---------- Pictures ----------
+    sealed class Placing : IPlayer
+    {
+        public Task<bool> Connected(CancellationToken cancel = default) => Task.FromResult(true);
+        public Task<JellyfinPerson?> SignIn(string name, string password, CancellationToken cancel = default) => Task.FromResult<JellyfinPerson?>(null);
+        public Task<IReadOnlyList<JellyfinPerson>> People(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<JellyfinPerson>>([]);
+        public Task<string?> LinkTo(string titleId, CancellationToken cancel = default) => Task.FromResult<string?>(null);
+        public Task<WatchView?> PlaceIn(string titleId, string jellyfinId, CancellationToken cancel = default) =>
+            jellyfinId == "j-away" ? throw new Problem("no-answer", "Nothing answers.") : Task.FromResult<WatchView?>(new(new(2, jellyfinId.Length), 10, [], jellyfinId));
+    }
 
+    [Fact]
+    public async Task Tells_everybody_only_their_own_place_in_a_series()
+    {
+        await using var app = await TestApp.Start([new CatalogueModule()], s => s.AddSingleton<IPlayer, Placing>(), "--Outside:TmdbKey", "an-invented-key");
+        async Task<HttpClient> Joined(string name, string? there)
+        {
+            var client = await app.SignIn(name, name == "Nora" ? Role.Owner : Role.Member);
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            (await db.People.SingleAsync(p => p.Name == name)).JellyfinId = there;
+            await db.SaveChangesAsync();
+            return client;
+        }
+
+        async Task<string> Asked(HttpClient who, string id = "s-101") => await (await who.GetAsync($"/api/titles/{id}/place")).EnsureSuccessStatusCode().Content.ReadAsStringAsync();
+        var (nora, aron, lili, away) = (await Joined("Nora", "j-nora"), await Joined("Aron", "j-aron-2"), await Joined("Lili", null), await Joined("Mate", "j-away"));
+        Assert.Contains("\"link\":\"j-nora\"", await Asked(nora));
+        Assert.Contains("\"link\":\"j-aron-2\"", await Asked(aron));
+        // Whoever runs movo can't ask for anybody else, whatever stands in the address
+        Assert.Contains("\"link\":\"j-nora\"", await (await nora.GetAsync("/api/titles/s-101/place?person=j-aron-2&jellyfinId=j-aron-2&userId=j-aron-2")).Content.ReadAsStringAsync());
+        // Somebody without an account at Jellyfin has no place, and neither has a film. When Jellyfin is away, the page goes on without one
+        Assert.True(await Asked(lili) is "" or "null");
+        Assert.True(await Asked(nora, "m-101") is "" or "null");
+        Assert.True(await Asked(away) is "" or "null");
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await app.Browser().GetAsync("/api/titles/s-101/place")).StatusCode);
+    }
+
+    // ---------- Pictures ----------
     [Fact]
     public async Task Tells_other_parts_about_ten_thousand_titles_at_once_without_asking_outside()
     {

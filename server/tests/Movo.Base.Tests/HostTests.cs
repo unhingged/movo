@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Movo.Contracts;
 using Movo.Fakes;
 
@@ -28,6 +29,9 @@ public class HostTests
             api.MapPost("/part/problem", () => { throw new Problem("nope", "It can't.", "name"); });
             api.MapPost("/part/read", (Limit limit) => limit);
             api.MapPost("/part/live", (Live live) => live.Changed("requests", "requests/1"));
+            api.MapPost("/part/tell", (Live live, Caller me) => live.Tell(me.Id, "play"));
+            // The real ones belong to other parts. Here they only break
+            foreach (var opening in new[] { "/play/s/{token}/film.mp4", "/pair/{ticket}", "/part/broken/{name}" }) api.MapGet(opening, string () => throw new InvalidOperationException("It broke.")).AllowAnonymous();
         }
     }
 
@@ -47,12 +51,68 @@ public class HostTests
         Assert.Equal("yes", await nora.Send("GET", "/api/part/owner").Read<string>());
     }
 
+    sealed class Lines : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> All { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => All.Enqueue($"{formatter(state, exception)} {exception}");
+        public void Dispose() { }
+    }
+
+    /// <summary>A film while it plays and an account on a TV are opened by their address alone. When something breaks there, the log may not say it.</summary>
+    [Fact]
+    public async Task What_opens_something_by_itself_never_gets_into_the_log()
+    {
+        var log = new Lines();
+        await using var app = await TestApp.Start([new Part()], s => s.AddSingleton<ILoggerProvider>(log));
+        foreach (var path in new[] { "/api/play/s/very-secret/film.mp4", "/API/Play/S/very-secret/film.mp4", "/api/pl%61y/s/very-secret/film.mp4", "/api/pair/very-secret", "/api/part/broken/this-one" })
+            Assert.Equal((HttpStatusCode.InternalServerError, false), await app.Browser().GetAsync(path) is var a ? (a.StatusCode, (await a.Content.ReadAsStringAsync()).Contains("secret", StringComparison.Ordinal)) : default);
+        Assert.DoesNotContain(log.All, l => l.Contains("very-secret", StringComparison.Ordinal));
+        Assert.Equal((3, 1, 1), (log.All.Count(l => l.StartsWith("GET /api/play/s/… broke", StringComparison.Ordinal)), log.All.Count(l => l.StartsWith("GET /api/pair/… broke", StringComparison.Ordinal)), log.All.Count(l => l.StartsWith("GET /api/part/broken/this-one broke", StringComparison.Ordinal))));
+    }
+
+    [Fact]
+    public async Task What_is_for_one_person_reaches_nobody_else()
+    {
+        await using var app = await TestApp.Start([new Part()]);
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        async Task<HubConnection> Screen(string name)
+        {
+            var token = await app.With(async s => { await app.SignIn(name); return await s.GetRequiredService<Sessions>().Start(name.ToLowerInvariant(), "Test"); });
+            var hub = new HubConnectionBuilder().WithUrl("http://localhost/live", o => { o.HttpMessageHandlerFactory = _ => app.Handler(); o.Transports = HttpTransportType.LongPolling; o.Headers["Cookie"] = $"movo={token}"; }).Build();
+            hub.On<string[]>("changed", t => heard.Enqueue($"{name} {string.Join(",", t)}"));
+            hub.On<Dictionary<string, long>>("lately", t => heard.Enqueue($"{name} lately {string.Join(",", t.Keys.Order())}"));
+            await hub.StartAsync();
+            return hub;
+        }
+
+        async Task Heard(int lines) { for (var i = 0; i < 250 && heard.Count < lines; i++) await Task.Delay(20); }
+
+        await using var nora = await Screen("Nora");
+        await using var lili = await Screen("Lili");
+        await (await app.SignIn("Nora")).Send("POST", "/api/part/tell");
+        await (await app.SignIn("Nora")).Send("POST", "/api/part/live");
+        await Heard(3);
+        Assert.Equal(["Lili requests,requests/1", "Nora play", "Nora requests,requests/1"], heard.Order(StringComparer.Ordinal));
+
+        // The same for a screen that connects a moment later
+        heard.Clear();
+        await using var hers = await Screen("Nora");
+        await using var theirs = await Screen("Lili");
+        await Heard(2);
+        Assert.Equal(["Lili lately requests,requests/1", "Nora lately play,requests,requests/1"], heard.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task Me_says_who_and_whether_setup_is_done()
     {
         await using var app = await TestApp.Start([]);
-        Assert.Equal(new(null, false, "movo", MovoHost.Version), await app.Browser().Send("GET", "/api/me").Read<Me>());
         await app.With(async s => { await s.GetRequiredService<Settings>().Save(new ServerInfo { Name = "Home", SetupDone = true }); return 0; });
+        // Whoever isn't signed in doesn't hear what the server is called
+        Assert.Equal(new(null, true, "", MovoHost.Version), await app.Browser().Send("GET", "/api/me").Read<Me>());
         var me = await (await app.SignIn("Nora", Role.Owner)).Send("GET", "/api/me").Read<Me>();
         Assert.Equal(("Home", true, "Nora", Role.Owner), (me.ServerName, me.SetupDone, me.Person!.Name, me.Person.Role));
     }
@@ -160,5 +220,14 @@ public class HostTests
         await hub.StartAsync();
         await (await app.SignIn("Nora")).Send("POST", "/api/part/live");
         Assert.Equal(["requests", "requests/1"], await heard.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // A page that has asked already and is only connecting now hears it too
+        await using var late = new HubConnectionBuilder().WithUrl("http://localhost/live", o => { o.HttpMessageHandlerFactory = _ => app.Handler(); o.Transports = HttpTransportType.LongPolling; o.Headers["Cookie"] = $"movo={token}"; }).Build();
+        var missed = new TaskCompletionSource<Dictionary<string, long>>();
+        late.On<Dictionary<string, long>>("lately", missed.SetResult);
+        await late.StartAsync();
+        var lately = await missed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(["requests", "requests/1"], lately.Keys.Order());
+        Assert.All(lately.Values, ago => Assert.InRange(ago, 0, 60_000));
     }
 }

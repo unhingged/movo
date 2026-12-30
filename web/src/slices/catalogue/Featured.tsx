@@ -2,47 +2,13 @@ import { useEffect, useReducer, useRef, type KeyboardEvent, type PointerEvent, t
 import type { TitleCard } from '../../api/types';
 import { many } from '../../kit';
 import { useAsked } from './api';
+import { FIRST, have, load, NONE, type Pictures, within } from './pictures';
 import { kindOf, length, Rating, Stand } from './pieces';
 
 /* The titles that lead Discover: M.parts.featured of prototype/demo/member.js, with the same markup, words and times. A dot answers at
    once. The picture follows when it is loaded and the change before it is over: first the words go, then the picture and the new words
    come. The bar in the dot that is on is also the clock, and catalogue.css stops it. */
-const GO = 160, COME = 640, FIRST = 1500, LATE = 8000;
-
-// ---------- Pictures ----------
-
-interface Pictures { wide: string; name: string; dark: boolean }
-const NONE: Pictures = { wide: '', name: '', dark: false };
-const have = new Map<string, Pictures>(), asked = new Map<string, Promise<void>>();
-
-const picture = async (src: string) => { const i = new Image(); i.src = src; try { await i.decode(); return i; } catch { return null; } };
-/** 1280 points are enough for a laptop. On a large or a dense screen the whole picture comes. */
-const large = () => Math.max(innerWidth, (Math.min(innerHeight * 0.74, 900) * 16) / 9) * devicePixelRatio > 1600;
-
-/** Lettering made for white paper is shown in white. Without a part one can see through it isn't lettering, and movo writes the name itself. */
-function ink(img: HTMLImageElement) {
-  const w = 160, h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth)), at = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })!;
-  at.drawImage(img, 0, 0, w, h);
-  const px = at.getImageData(0, 0, w, h).data, line = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  let count = 0, sum = 0;
-  for (let i = 0; i < px.length; i += 4) if (px[i + 3]! > 127) { count++; sum += 0.2126 * line(px[i]!) + 0.7152 * line(px[i + 1]!) + 0.0722 * line(px[i + 2]!); }
-  return !count || count > w * h * 0.9 ? '' : sum / count < 0.25 ? 'dark' : 'light';
-}
-
-function load(t: TitleCard) {
-  const before = asked.get(t.id);
-  if (before) return before;
-  const at = `/api/art/${encodeURIComponent(t.id)}`, src = [`${at}/backdrop${large() ? '?size=large' : ''}`, `${at}/lettering`] as const;
-  const all = Promise.all([t.hasBackdrop ? picture(src[0]) : null, t.hasLettering ? picture(src[1]) : null]).then(([wide, name]) => {
-    const kind = name ? ink(name) : '';
-    have.set(t.id, { wide: wide ? src[0] : '', name: kind && src[1], dark: kind === 'dark' });
-    // What didn't come is asked for again the next time
-    if ((t.hasBackdrop && !wide) || (t.hasLettering && !name)) asked.delete(t.id);
-  });
-  asked.set(t.id, all);
-  return all;
-}
-const within = (ms: number, all: Promise<void>) => Promise.race([all, new Promise<void>((done) => setTimeout(done, ms))]);
+const GO = 160, COME = 640, LATE = 8000;
 
 // ---------- Which one is shown ----------
 

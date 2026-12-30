@@ -7,13 +7,21 @@
 - `data.js`, `icons.js`, `posters/` (posters stay out of git).
 - `flow.js`: what several parts share: folders and disks, tags, email, codes for a new password, joining, and the numbered guide.
 - `motion.js`: how things move. A screen is redrawn by patching the page, so it notes where things were before and animates after.
-- `title.js`: the page of a movie or a series, for web and phone. `episodes.js` has the episodes (TVmaze, CC BY-SA), `stills/` their pictures (out of git).
-- `request.js`: everything a request can do. `request-page.js` draws its page (`rb-`). `dropped/` has the two designs that were not chosen.
+- `title.js`: the page of a movie or a series, for web and phone, with its trailer and scores, and Settings, Scores. Scores and facts in `data.js` (`MovoFacts`) are made up, and so are the wide pictures of Dune, Interstellar and The Grand Budapest Hotel.
+- `episodes.js` has the episodes (TVmaze, CC BY-SA), `stills/` their pictures (out of git).
+- `request.js`: everything a request can do. `request-page.js` draws its page (`rb-`). `dropped/` has the designs that were not chosen.
+- `empty.js`: pages with nothing on them. `M.empty(icon, title, text, act, look)`, where the look is `room`, `grey`, `film`, `strip` or none. `empty-cases.js` has their use cases.
 - `search.js`: finding a title in spite of typing mistakes, for web and phone, and the page Search (`se-`).
 - `sure.js`: "movo asks", the questions about files and downloads movo isn't sure about (`as-`).
 - `sites.js`, `sites-more.js`: the made-up list of sites, and what each of them asks for.
-- `phone-home.js`, `phone-states.js`, `phone-cases.js`, `phone-more.css`: the rest of the phone app. `subtitles.js` (`sb-`) is a proposal that isn't built.
-- One part per file, each with its own CSS file and class prefix: `setup` (`su-`), `connect` (`co-`), `admin` (`ad-`), `member` (`me-`), `phone` (`ph-`), `files` (`fi-`, folders, tags, checks), `notify` (`no-`, email and notifications), `door` (`do-`, getting in on the phone), `sites` (`si-`, every kind of indexer).
+- `phone-home.js`, `phone-states.js`, `phone-cases.js`, `phone-more.css`: the rest of the phone app. `subtitles.js` (`sb-`) has everything about subtitles, and stays silent in a world without `W.subs`.
+- `play.js`, `play.css` (`wp-`, `wa-`): watching, and the player. `play-phone.js`, `play-phone.css`: the same player held in a hand (`class Hand`), the row "Carry on watching", bars and ticks on covers, what isn't here yet in the library and the search, letting a TV in, and their use cases (`ph-carry` and so on).
+- `pad.js`, `pad.css` (`pd-`): the app on an iPad. It is a screen of kind `web` with `pad: true`: the web app's pages and side list with room for fingers, the phone's order on Home, its sheets and its player. `stands: true` in a use case stands it up.
+- `device.js`, `device.css` (`dv-`): any device on any board, a TV, an iPhone, an Android phone, an iPad or a browser, large to use or small as a picture. How to call it is at the top of the file.
+- `../signin.html` shows every way to sign in on every device: `?on=tv`, `iphone`, `android`, `ipad` or `web`, and `&open=two-homes` for one of its pictures. The moments are in `signin.js` and `../tv/scenes.js`. The iPad uses the steps of `door.js` in the arrangement of the browser's sign-in (`page()` there, and the end of `pad.css`).
+- `play-maybe.js`, `play-maybe.css` (`mb-`): what isn't decided yet, playing on the TV with the phone as the remote, and films taken along. It only shows in a world with `W.maybe`.
+- `../phone.html` shows all of it for iPhone, Android and iPad, and is the one design for the apps. `../phone.html?on=ipad&who=member` opens it that way. `../player/hand.html` and `../player/tv.html` are an older second design, kept to compare. Nothing links to them.
+- One part per file, each with its own CSS file and class prefix: `setup` (`su-`), `connect` (`co-`), `admin` (`ad-`), `member` (`me-`), `phone` (`ph-`), `files` (`fi-`, folders, tags, checks), `notify` (`no-`, email and notifications), `door` (`do-`, getting in on the phone and the iPad), `sites` (`si-`, every kind of indexer).
 
 An outside service always gets `Movo.guide(steps)`: numbered steps with the real link, what to copy, and a field to paste each value into.
 

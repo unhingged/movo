@@ -21,8 +21,8 @@ export default {
   settings: [
     { path: '/settings/tags', label: 'Tags and folders', sub: useTagsSub, icon: 'tag', group: 'Library', order: 20, roles: RUNS },
     { path: '/settings/places', label: 'Where downloads go', sub: usePlacesSub, icon: 'arrow', group: 'Library', order: 30, roles: RUNS, useTone: usePlacesTone },
-    { path: '/settings/downloads', label: 'Download apps', sub: useAppsSub, icon: 'download', group: 'Works with', order: 10, roles: RUNS, useTone: useAppsTone },
-    { path: '/settings/jellyfin', label: 'Jellyfin', sub: usePlayerSub, icon: 'play', group: 'Works with', order: 20, roles: RUNS },
+    { path: '/settings/downloads', label: 'Download apps', sub: useAppsSub, icon: 'download', group: 'Watching and downloading', order: 10, roles: RUNS, useTone: useAppsTone },
+    { path: '/settings/jellyfin', label: 'Jellyfin', sub: usePlayerSub, icon: 'play', group: 'Watching and downloading', order: 20, roles: RUNS },
   ],
   needs: useDownloadNeeds,
   slots: { 'request-space': RequestSpace, 'need-window': NeedWindow, 'make-room': lazy(() => import('./RoomSheet')), 'title-files': lazy(() => import('./FixSheet')), 'setup-places': lazy(() => import('./Way')) },

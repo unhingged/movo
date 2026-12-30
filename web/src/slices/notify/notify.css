@@ -13,6 +13,7 @@
 .mv .no-guide .guide li > div > .field:last-child { margin-bottom: 4px; }
 .mv .no-guide .note { margin: 12px 0 0; background: color-mix(in srgb, var(--tone, var(--label3)) 12%, var(--card)); }
 .mv .no-guide .acts .b, .mv .no-guide .no-got .b { color: var(--label); }
+.mv .ti-guide .acts .b.main { color: var(--onkey); }
 .mv .no-guide + .group { margin-top: 16px; }
 .mv .no-home { margin-bottom: 30px; }
 .mv .no-block { margin-top: 12px; border-radius: 14px; background: var(--card); overflow: hidden; }

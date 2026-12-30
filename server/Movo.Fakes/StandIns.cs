@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +25,11 @@ public sealed class StandIns : IModule
         services.TryAddSingleton<INewServer, StandInNewServer>();
     }
 
-    public void Endpoints(IEndpointRouteBuilder api) { }
+    /// <summary>The pages ask this on every start, and a browser writes down each address that isn't there.</summary>
+    public void Endpoints(IEndpointRouteBuilder api)
+    {
+        if (api.ServiceProvider.GetService<ISubtitles>() is null) api.MapGet("/subtitles", () => new SubtitlesView(SubtitleService.Off, null, null, null, null, "", [], [], null));
+    }
 }
 
 public sealed class StandInCatalogue : ICatalogue
@@ -46,7 +51,11 @@ public sealed class StandInCatalogue : ICatalogue
         Task.FromResult<IReadOnlyList<TitleGuess>>([.. Titles.Where(t => kind is null || t.Kind == kind).Where(t => t.Name.Contains(name, StringComparison.OrdinalIgnoreCase) || name.Contains(t.Name, StringComparison.OrdinalIgnoreCase)).Select(t => new TitleGuess(t, year == t.Year ? 1 : .6)).OrderByDescending(g => g.Sure)]);
 
     public async Task<IReadOnlyList<EpisodeInfo>> Episodes(string titleId, int season, CancellationToken cancel = default) =>
-        (await Title(titleId, cancel)).Seasons.FirstOrDefault(s => s.Number == season) is { } s ? [.. Enumerable.Range(1, s.Episodes).Select(n => new EpisodeInfo(season, n, $"Episode {n}", s.Airs?.AddDays(7 * (n - 1))))] : [];
+        (await Title(titleId, cancel)).Seasons.FirstOrDefault(s => s.Number == season) is { } s ? [.. Enumerable.Range(1, s.Episodes).Select(n => new EpisodeInfo(season, n, $"Episode {n}", s.Airs?.AddDays(7 * (n - 1)), n % 2 == 1, 50))] : [];
+
+    /// <summary>As if all of them were in the library.</summary>
+    public Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) =>
+        Task.FromResult<IReadOnlyList<TitleCard>>([.. Titles.Where(t => !without.Contains(t.Id)).Take(take).Select(t => new TitleCard(t.Id, t.Kind, t.Name, t.Year, "", null, [], new(StandingKind.Here, null, null, 0, 0)))]);
 }
 
 public sealed class StandInLibrary : ILibrary

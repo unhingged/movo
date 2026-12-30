@@ -36,7 +36,7 @@ function anim(n: Element | null | undefined, frames: Keyframe[], o: Play, done?:
 const live = new Set<Animation>(), moves = new WeakMap<Element, Animation>(), comes = new WeakMap<Element, Animation>();
 /** Where something glides to, and how. */
 const goes = new WeakMap<Animation, { to: Box; frames: Keyframe[] }>();
-function run(n: Element | null | undefined, f: Keyframe[], o: Play, done?: () => void) { const a = anim(n, f, o, () => { if (a) live.delete(a); done?.(); }); if (a) live.add(a); }
+function run(n: Element | null | undefined, f: Keyframe[], o: Play, done?: () => void) { let a: Animation | null = null; a = anim(n, f, o, () => { if (a) live.delete(a); done?.(); }); if (a) live.add(a); }
 
 const put = (n: Element | Range): Box => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 const inView = (r: Box, m = 30) => r.w > 0 && r.h > 0 && r.y < el.offsetHeight + m && r.y + r.h > -m && r.x < el.offsetWidth + m && r.x + r.w > -m;
@@ -57,6 +57,8 @@ function layer(k: 'under' | 'over' | 'top') {
 }
 /* What has left the page plays its last part, and must not answer to anything any more */
 function mute<T extends Element>(n: T): T {
+  // A frame would load once more in its new place, and a trailer that was left would play again
+  n.querySelectorAll('iframe').forEach((f) => f.remove());
   for (const e of [n, ...n.querySelectorAll('*')]) for (const a of ['aria-modal', 'id', 'role', 'aria-live', 'for', 'form', 'name', 'autofocus', 'data-scroll']) e.removeAttribute(a);
   return n;
 }
@@ -66,13 +68,13 @@ const spot = () => (history.state as { idx?: number } | null)?.idx ?? 0;
 
 // ---------- Before a change ----------
 function take() {
-  const p = page(), main = p.querySelector('main'), posters = new Map<string, { r: Box; k: string }>(), heroes = new Map<string, Box>(), rects = new Map<HTMLElement, Box>();
-  for (const n of all('.poster[data-p]', p)) { const r = put(n), id = n.dataset.p!; if (!inView(r, 0)) continue; if (!posters.has(id)) posters.set(id, { r, k: kOf(n) }); if (n.matches(LAND) && !heroes.has(id)) heroes.set(id, r); }
+  const p = page(), main = p.querySelector('main'), posters = new Map<string, { r: Box; k: string }>(), heroes = new Map<string, Box & { soft: boolean }>(), rects = new Map<HTMLElement, Box>();
+  for (const n of all('.poster[data-p]', p)) { const r = put(n), id = n.dataset.p!; if (!inView(r, 0)) continue; if (!posters.has(id)) posters.set(id, { r, k: kOf(n) }); if (n.matches(LAND) && !heroes.has(id)) heroes.set(id, { ...r, soft: !!n.closest('[data-ghost], .ti-post[data-land="full"]') }); }
   for (const n of all(TRACK)) if (tracked(n)) { const r = put(n); if (inView(r, 200)) rects.set(n, r); }
   const overs = [...el.querySelectorAll(':scope > .over')];
   return {
     path: p.dataset.path, k: p.dataset.k ?? '', deep: 'deep' in p.dataset, subject: p.querySelector<HTMLElement>(LAND)?.dataset.p,
-    light: p.querySelector(':scope > .light'), css: p.getAttribute('style') ?? '', lit: p.dataset.lit, r: main && put(main), scroll: scrolled(p), posters, heroes, rects,
+    wide: wideOf(p), light: p.querySelector(':scope > .light'), css: p.getAttribute('style') ?? '', lit: p.dataset.lit, r: main && put(main), scroll: scrolled(p), posters, heroes, rects,
     sheet: overs.some((o) => o.querySelector('.sheet')), overScroll: overs.flatMap((o) => [...scrolled(o)]), toastTop: el.querySelector<HTMLElement>(':scope > .toasts')?.offsetTop ?? 0,
     thumbs: new Map(all('.seg, .side').map((g) => { const on = chosen(g); return [g, on && put(on)] as const; })),
     frames: new Map(all('.frames[data-f]').map((n) => [n.dataset.f, +n.dataset.n!])), wrong: new Set(all('.field.wrong')),
@@ -86,7 +88,8 @@ const been = new Set<string>();
 let settled: ReturnType<typeof setTimeout> | undefined, at: string | undefined, waits: string | undefined, wish: { id: string; from: Box; until: number } | undefined, arrived = 0, here = 0;
 
 function after(records: MutationRecord[]) {
-  const own = (n: Node) => n instanceof Element && !!n.closest('.mo-fx');
+  // What moves in the player it moves itself, several times a second
+  const own = (n: Node) => !!(n instanceof Element ? n : n.parentElement)?.closest('.mo-fx, .wp');
   const mine = records.filter((r) => !own(r.target) && !(r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every((n) => own(n) || (n instanceof Element && n.matches('.mo-fx')))));
   if (!mine.length) return;
   const was = s, p = page(), gone = mine.flatMap((r) => [...r.removedNodes].filter((n): n is HTMLElement => n instanceof HTMLElement && !n.isConnected).map((n) => [n, r.target as Element] as const));
@@ -140,13 +143,47 @@ function go(was: Snap, gone: (readonly [HTMLElement, Element])[]) {
     else old.append(n);
   }
   const id = way === 'out' ? was.subject : p.querySelector<HTMLElement>(LAND)?.dataset.p ?? press?.poster?.id, from = id && way !== 'side' ? start(was, id, way) : undefined;
-  settle(); layer('under').append(old); back(was.scroll);
+  settle();
+  if (way !== 'side' && !press?.poster && main !== p && stays(was, main, old)) { glow(was); if (waits !== undefined) { been.add(waits); waits = undefined; } arrived = performance.now(); press = undefined; return; }
+  layer('under').append(old); back(was.scroll);
   if (id && from && travel(was, id, way, main, from)) { if (way === 'in' && press?.poster) press.poster.el.style.visibility = 'hidden'; if (way === 'out') old.querySelectorAll<HTMLElement>(LAND).forEach((n) => { n.style.visibility = 'hidden'; }); }
   run(old, [{ opacity: 1 }, { opacity: 0 }], { ms: 110, hold: true }, () => old.remove());
   run(main, [{ opacity: 0, translate: way === 'side' ? '0 8px' : '0', scale: way === 'in' ? 0.985 : way === 'out' ? 1.012 : 1 }, { opacity: 1, translate: '0 0', scale: 1 }], { ms: 260, wait: 50 });
   glow(was);
   if (way === 'out' && waits !== undefined) { been.add(waits); waits = undefined; }
   arrived = performance.now(); press = undefined;
+}
+/* From the top of Discover to a title and back: the picture is the same one, so it stays, and only what is around it changes. The lettering glides to its
+   new place, the other words leave and arrive */
+const PIC = '.me-wide.on > img, .ti-wide > img', LETTERS = '.me-logo > img, .ti-logo > img';
+/** Where the picture itself is, also the part its frame cuts off. */
+function drawn(i: HTMLImageElement, r: Box) {
+  const [x = 0, y = 0] = getComputedStyle(i).objectPosition.split(' ').map((n) => parseFloat(n) / 100), k = Math.max(r.w / i.naturalWidth, r.h / i.naturalHeight), w = i.naturalWidth * k;
+  return { x: r.x + (r.w - w) * x, y: r.y + (r.h - i.naturalHeight * k) * y, w };
+}
+function wideOf(p: HTMLElement) {
+  const i = p.querySelector<HTMLImageElement>(PIC), l = p.querySelector(LETTERS);
+  if (!i?.naturalWidth || p.querySelector('.ti-tube')) return null;
+  const r = put(i);
+  return r.y + r.h > 160 ? { src: i.src, at: drawn(i, r), letters: l && put(l) } : null;
+}
+function stays(was: Snap, main: HTMLElement, old: HTMLElement) {
+  const i = main.querySelector<HTMLImageElement>(PIC);
+  if (!was.wide || !i?.naturalWidth || i.src !== was.wide.src) return false;
+  i.getAnimations().forEach((x) => x.finish());
+  const r = put(i); if (r.y + r.h < 160) return false;
+  const a = was.wide.at, b = drawn(i, r), z = a.w / b.w, x = a.x - r.x - (b.x - r.x) * z, y = a.y - r.y - (b.y - r.y) * z, l = main.querySelector<HTMLElement>(LETTERS), from = was.wide.letters;
+  old.classList.add('ti-left'); layer('over').append(old); back(was.scroll);
+  if (Math.abs(z - 1) > 0.004 || Math.abs(x) + Math.abs(y) > 1.5) { i.style.transformOrigin = '0 0'; run(i, [{ transform: `translate(${x}px, ${y}px) scale(${z})` }, { transform: 'none' }], { ms: 620 }); }
+  if (l && from) { const to = put(l), left = old.querySelector<HTMLElement>(LETTERS); if (left) left.style.visibility = 'hidden'; l.style.transformOrigin = '0 0'; run(l, [{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.w / to.w})` }, { transform: 'none' }], { ms: 460 }); }
+  run(old, [{ opacity: 1 }, { opacity: 0 }], { ms: 140, hold: true, ease: 'soft' }, () => old.remove());
+  come(main); main.querySelectorAll('.me-dots, .topbar').forEach((n) => run(n, [{ opacity: 0 }, { opacity: 1 }], { ms: 320, wait: 90 }));
+  return true;
+}
+/** The words on the picture come one after another, and what is below them fades in. For a page that had to ask first, once it knows. but: what stood there already. */
+export function come(main: HTMLElement, but?: Element | null) {
+  [...main.querySelectorAll('.ti-say > *, .me-lead .me-say > *')].filter((n) => n !== but && !n.matches('.loading') && !n.querySelector(':scope > img, :scope > .ti-wait')).forEach((n, j) => run(n, [{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], { ms: 340, wait: 110 + j * 34 }));
+  main.querySelectorAll('.content > :not(.ti-top, .me-lead)').forEach((n) => run(n, [{ opacity: 0 }, { opacity: 1 }], { ms: 320, wait: 90 }));
 }
 /* The light changes slowly, the way it does when a film cuts to another scene */
 function glow(was: Snap) {
@@ -157,23 +194,24 @@ function glow(was: Snap) {
 }
 /* The poster somebody pressed goes to its place on the next page, and home again on the way back */
 const homes: Record<string, string> = {};
-function start(was: Snap, id: string, way: Way): Box | undefined {
+function start(was: Snap, id: string, way: Way): (Box & { soft?: boolean }) | undefined {
   const flying = layers.top?.querySelector(`.mo-fly[data-p="${CSS.escape(id)}"]`);
   if (flying) return put(flying);
   return way === 'out' ? was.heroes.get(id) : (press?.poster?.id === id && press.poster.r) || was.heroes.get(id) || was.posters.get(id)?.r;
 }
-function travel(was: Snap, id: string, way: Way, where: HTMLElement, from: Box): boolean {
+function travel(was: Snap, id: string, way: Way, where: HTMLElement, from: Box & { soft?: boolean }): boolean {
   if (less()) return false;
   if (way === 'in') homes[id] = press?.poster?.k ?? was.posters.get(id)?.k ?? '';
   const here = all('.poster', where).filter((n) => n.dataset.p === id), land = way === 'out' ? here.filter((n) => inView(put(n), -20)).sort((x, y) => +(kOf(y) === homes[id]) - +(kOf(x) === homes[id]))[0] : here.find((n) => n.matches(LAND));
-  if (land) { flight(land, from); return true; }
+  if (land) { flight(land, from, way === 'out' && from.soft); return true; }
   // Its data isn't there yet: the poster flies as soon as its place is drawn
   if (way === 'in') wish = { id, from, until: performance.now() + 500 };
   return false;
 }
-function flight(land: HTMLElement, from: Box) {
+/** soft: where it comes from it was melted into the wide picture. */
+function flight(land: HTMLElement, from: Box, soft = false) {
   const to = put(land), full = land.closest('[data-land="full"]'), n = mute(land.cloneNode(true) as HTMLElement); n.classList.add('mo-fly'); n.removeAttribute('data-k'); set(n, to); layer('top').append(n);
-  run(n, [{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.w / to.w})`, opacity: 1 }, ...(full ? [{ opacity: 1, offset: 0.5 }] : []), { transform: 'none', opacity: full ? 0 : 1 }], { ms: 420, hold: true }, () => n.remove());
+  run(n, [{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.w / to.w})`, opacity: soft ? 0 : 1 }, ...(full || soft ? [{ opacity: 1, offset: full ? 0.5 : 0.3 }] : []), { transform: 'none', opacity: full ? 0 : 1 }], { ms: 420, hold: true }, () => n.remove());
   run(land, full ? [{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 0 }], { ms: full ? 420 : 405 });
 }
 
@@ -185,7 +223,7 @@ function slide(was: Snap, lift: { by?: [number, number] }, quiet: boolean) {
   // An answer can arrive while something glides. What still goes to the same place carries on from where it is
   const on = new Map(now.flatMap((n) => { const a = moves.get(n), to = a?.playState === 'running' ? goes.get(a) : undefined; return to ? [[n, { ...to, at: a!.currentTime }] as const] : []; }));
   now.forEach((n) => moves.get(n)?.cancel());
-  const at = new Map(now.map((n) => [n, put(n)])), opened = !was.sheet && !!el.querySelector(':scope > .over .sheet');
+  const at = new Map(now.map((n) => [n, put(n)])), opened = arriving();
   if (press?.poster) { const id = press.poster.id, land = all('.me-hero .poster', page()).find((n) => n.dataset.p === id), k = land?.closest<HTMLElement>('[data-k]'); if (land && !(k && was.rects.has(k)) && !less()) { flight(land, press.poster.r); press = undefined; } }
   for (const n of now) {
     const r = at.get(n)!, up = near(n, shift), old = was.rects.get(n) ?? gone.get(n.dataset.k!); if (near(n, fresh) || (opened && n.closest('.over'))) continue;
@@ -211,9 +249,13 @@ function carry(n: HTMLElement, old: Box, r: Box) {
 
 // ---------- Sheets, questions and messages: they come on a spring and leave faster ----------
 const playing = new WeakSet<Element>();
+/** A sheet that wasn't there a moment ago. What is in it comes with it, also when it takes the place of another. */
+const arriving = () => [...el.querySelectorAll(':scope > .over')].some((o) => !playing.has(o) && o.querySelector('.sheet'));
 function overlays(was: Snap, gone: HTMLElement[]) {
   const narrow = low();
-  for (const n of gone) if (n.matches('.over')) out([...n.children] as HTMLElement[], narrow && !!n.querySelector('.sheet'), was.overScroll);
+  // From one sheet to the next the page behind them stays as dark as it is
+  const next = arriving();
+  for (const n of gone) if (n.matches('.over')) out(([...n.children] as HTMLElement[]).filter((x) => !next || !x.matches('.dim')), narrow && !!n.querySelector('.sheet'), was.overScroll);
   dragged = 0;
   for (const o of el.querySelectorAll(':scope > .over')) {
     if (playing.has(o)) continue; playing.add(o);

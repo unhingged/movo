@@ -11,7 +11,7 @@ public sealed class Folder
     public required string Id { get; init; }
     public required string Path { get; set; }
     public TitleKind Kind { get; set; }
-    /// <summary>Not used. Whether a folder has a quality of its own isn't decided yet.</summary>
+    /// <summary>What new titles in here get instead of what the household chose. Null for nearly every folder.</summary>
     public string? QualityId { get; set; }
     public string? Tag { get; set; }
     public DateTimeOffset AddedAt { get; init; }
@@ -80,7 +80,7 @@ public sealed class Library(IDbContextFactory<Db> dbs, Titles titles, Tmdb tmdb,
     public async Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        return await db.Set<Folder>().OrderBy(f => f.AddedAt).Select(f => new LibraryFolder(f.Id, f.Path, f.Kind, null, f.Tag)).ToListAsync(cancel);
+        return await db.Set<Folder>().OrderBy(f => f.AddedAt).Select(f => new LibraryFolder(f.Id, f.Path, f.Kind, f.QualityId, f.Tag)).ToListAsync(cancel);
     }
 
     public async Task<Holding?> Of(string titleId, CancellationToken cancel = default)

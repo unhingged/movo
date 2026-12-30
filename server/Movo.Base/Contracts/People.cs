@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Movo.Contracts;
 
 // ---------- Setup ----------
@@ -22,13 +24,19 @@ public sealed record ServerNameForm(string Name);
 public enum Computer { Docker, Windows, Mac, Linux }
 
 /// <summary>
-/// What the pages in front of the door may know: whether a Jellyfin account works, whether movo can send an email with a code, and whose server this is.
-/// Helpers are the people who can make a link for a new password, and On is what movo runs on. Both only matter without email, and stay empty with it.
+/// What the pages in front of the door may know: whether a Jellyfin account works, and whether movo can send an email with a code. Never who lives here or who runs movo.
+/// On is what movo runs on. It only matters without email, and stays empty with it.
 /// </summary>
-public sealed record DoorView(bool Jellyfin, bool Email, string? Owner, IReadOnlyList<PersonRef> Helpers, Computer? On);
+public sealed record DoorView(bool Jellyfin, bool Email, Computer? On);
 
-/// <summary>Name is a name or an email address.</summary>
-public sealed record SignInForm(string Name, string Password);
+/// <summary>An app says what it runs on and what that is called: "Nora's iPhone". It then gets a token in the answer, which it sends as "Authorization: Bearer", and no cookie.</summary>
+public sealed record AppDevice(ScreenKind Kind, string Name);
+
+/// <summary>Name is a name or an email address. A browser leaves Device out.</summary>
+public sealed record SignInForm(string Name, string Password, AppDevice? Device = null);
+
+/// <summary>What an app gets. A browser gets the person alone, and a cookie.</summary>
+public sealed record SignedInView(PersonView Person, string Token);
 
 // ---------- An account and its devices ----------
 
@@ -88,11 +96,16 @@ public sealed record NameForm(string Secret, string Name, string? Email);
 
 public sealed record NameIsFree(bool Name, bool Email);
 
-/// <summary>With Jellyfin, Name and Password are the ones Jellyfin knows.</summary>
-public sealed record JoinForm(string Secret, bool Jellyfin, string Name, string Password, string? Email);
+/// <summary>With Jellyfin, Name and Password are the ones Jellyfin knows. Device is for apps, as in <see cref="SignInForm"/>.</summary>
+public sealed record JoinForm(string Secret, bool Jellyfin, string Name, string Password, string? Email, AppDevice? Device = null);
 
 /// <summary>New is false for somebody whose Jellyfin account already had a place here. The invite isn't used up then.</summary>
-public sealed record JoinedView(PersonView Person, bool New);
+public sealed record JoinedView(PersonView Person, bool New)
+{
+    /// <summary>Only there for an app.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Token { get; init; }
+}
 
 // ---------- A new password ----------
 

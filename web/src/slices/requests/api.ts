@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { api, ApiProblem, keep, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import type {
-  AppTest, AskAnswer, AskEpisode, AskFor, BetterCopies, FollowView, LibraryFolderView, LooseFileView, OverviewView, PersonView, PlayView, RequestChange, RequestCounts, RequestLine, RequestLists, RequestNeeds, RequestPage, RequestProgress, TitleAsk, WrongKind, WrongPage,
+  AppTest, AskAnswer, AskEpisode, AskFor, BetterCopies, FollowView, LibraryFolderView, LooseFileView, OverviewView, PersonView, RequestChange, RequestCounts, RequestLine, RequestLists, RequestNeeds, RequestPage, RequestProgress, TitleAsk, WrongKind, WrongPage,
 } from '../../api/types';
 import { many, useToast } from '../../kit';
 
@@ -41,7 +41,6 @@ export const useLoose = (id: string) => useQuery({ queryKey: ['downloads', 'loos
 /* From other parts, under the names they use themselves, so everybody shares one answer */
 export const useAsking = () => useQuery({ queryKey: ['people'], queryFn: () => api<PersonView[]>('GET', '/people'), retry: false });
 export const useRoom = () => useQuery({ queryKey: ['library', 'folders'], queryFn: () => api<LibraryFolderView[]>('GET', '/library/folders'), retry: false });
-export const usePlayLink = (id: string, on: boolean) => useQuery({ queryKey: ['player', 'play', id], queryFn: () => api<PlayView>('GET', `/titles/${at(id)}/play`), enabled: on, retry: false });
 
 // ---------- What moves every few seconds ----------
 

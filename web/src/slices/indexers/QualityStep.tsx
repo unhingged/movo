@@ -9,7 +9,7 @@ export default function QualityStep({ onDone }: SetupStepProps) {
   const go = () => (q?.chosen ? onDone() : save.mutate({}, { onSuccess: onDone, onError: (e) => toast(e.message) }));
   return (
     <StepBody title="How good should it look?" text="movo picks each download by this. You can choose something else for a single title, and change it any time." main={{ label: 'Continue', onClick: go, busy: save.isPending, disabled: !q }}>
-      <QualityBlock />
+      <QualityBlock setup />
     </StepBody>
   );
 }

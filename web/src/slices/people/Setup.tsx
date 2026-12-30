@@ -8,7 +8,7 @@ import { Button, Empty, Icon, Load, Note, Poster, Slot, StepBody, useTitle, Wait
 import { hasSlot } from '../../kit/Slot';
 import { StepFoot } from '../../kit/StepBody';
 import { setupSteps } from '../../slices';
-import { useDoor, useSetup } from './api';
+import { useSetup } from './api';
 import { OwnerCode } from './OwnerCode';
 import { MakeOwner } from './OwnerStep';
 import { Ready } from './Ready';
@@ -25,17 +25,14 @@ export default function Setup() {
 export const Alone = ({ children }: { children: ReactNode }) => <main className="su-one"><div className="brand">movo</div>{children}</main>;
 
 /** Somebody made the owner's account already, on this computer or another one. */
-function Started() {
-  const door = useDoor();
-  return <Alone><Load of={door}>{(d) => <Empty icon="lock" title={`${d.owner ?? 'Somebody'} started setting up movo`} action={<Button main to="/signin">Sign in</Button>}>Sign in with that account to carry on where it stopped.</Empty>}</Load></Alone>;
-}
+const Started = () => <Alone><Empty icon="lock" title="Somebody started setting up movo" action={<Button main to="/signin">Sign in</Button>}>Sign in with that account to carry on where it stopped.</Empty></Alone>;
 
 /** An invite works before the guide is through, so somebody can be here early. */
 function Early({ name }: { name: string }) {
-  const out = useMutation({ mutationFn: () => api('DELETE', '/session'), onSuccess: () => queries.invalidateQueries({ queryKey: ['me'] }) }), door = useDoor().data;
+  const out = useMutation({ mutationFn: () => api('DELETE', '/session'), onSuccess: () => queries.invalidateQueries({ queryKey: ['me'] }) });
   return (
     <Alone>
-      <Empty icon="clock" title="movo isn't ready yet" action={<Button icon="signout" busy={out.isPending} onClick={() => out.mutate()}>Sign out</Button>}>You have an account, {name}. {door?.owner ?? 'The owner'} is still setting things up. This page opens movo by itself when that's done.</Empty>
+      <Empty icon="clock" title="movo isn't ready yet" action={<Button icon="signout" busy={out.isPending} onClick={() => out.mutate()}>Sign out</Button>}>You have an account, {name}. Whoever runs movo is still setting things up. This page opens movo by itself when that's done.</Empty>
       {problem(out.error) && <Note tone="fail" title={problem(out.error)} />}
     </Alone>
   );
@@ -115,10 +112,10 @@ function Guide({ from }: { from: SetupView }) {
   );
 }
 
-/** The steps this movo needs. sure: every part has said whether its own is one of them. */
+/** The steps this movo needs. sure: every part has said whether its own is one of them. Before that, and for somebody who isn't signed in yet, only an optional one is left out. */
 function useSteps() {
   const all = setupSteps().map((step) => ({ step, shown: step.useShown ? step.useShown() : true }));
-  return { steps: all.filter((s) => s.shown).map((s) => s.step), sure: all.every((s) => s.shown !== undefined) };
+  return { steps: all.filter((s) => s.shown ?? !s.step.optional).map((s) => s.step), sure: all.every((s) => s.shown !== undefined) };
 }
 
 const Of = ({ at }: { at: number }) => <p className="su-of">{`Step ${at} of ${useSteps().steps.length + 1}`}</p>;

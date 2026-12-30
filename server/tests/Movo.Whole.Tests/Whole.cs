@@ -16,6 +16,7 @@ using Movo.Indexers;
 using Movo.Notify;
 using Movo.People;
 using Movo.Requests;
+using Movo.Subtitles;
 
 namespace Movo.Whole.Tests;
 
@@ -25,7 +26,7 @@ namespace Movo.Whole.Tests;
 /// </summary>
 sealed class Whole : IAsyncDisposable
 {
-    public const string Password = "a quiet green sofa", Host = "192.168.1.20:6686";
+    public const string Password = "a quiet green sofa", SubtitleKey = "a-typed-key-for-subtitles-5b2e", Host = "192.168.1.20:6686";
 
     readonly string root = Directory.CreateTempSubdirectory("movo-whole-").FullName;
     WebApplication outside = null!;
@@ -40,6 +41,7 @@ sealed class Whole : IAsyncDisposable
     public FakeJellyfin Jellyfin { get; }
     public FakeResend Mail { get; } = new() { Paid = true };
     public FakeNtfy Ntfy { get; } = new();
+    public Movo.Fakes.Outside.FakeOpenSubtitles Words { get; } = new();
     public string Address { get; private set; } = "";
     public string Movies => Path.Combine(root, "Movies");
     public string Series => Path.Combine(root, "Series");
@@ -54,6 +56,10 @@ sealed class Whole : IAsyncDisposable
         Jellyfin = new() { Movies = Movies, Series = Series };
     }
 
+    /// <summary>Films here are made up, but movo asks the real disk whether they fit. A build machine rarely has room for a film in 4K.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Roomy() => Drives.Least = 500_000_000_000;
+
     public static async Task<Whole> Open()
     {
         var h = new Whole();
@@ -62,17 +68,18 @@ sealed class Whole : IAsyncDisposable
         builder.Services.AddRouting(o => o.SetParameterPolicy<Microsoft.AspNetCore.Routing.Constraints.RegexInlineRouteConstraint>("regex"));
         builder.Logging.ClearProviders();
         h.outside = builder.Build();
-        IOutside[] ours = [h.Tmdb, h.Usenet, h.Torrents, h.Jellyfin, h.Mail, h.Ntfy];
+        h.Words.Clock = h.Clock;
+        IOutside[] ours = [h.Tmdb, h.Usenet, h.Torrents, h.Jellyfin, h.Mail, h.Ntfy, h.Words];
         foreach (var o in Outsiders.All().Where(o => ours.All(x => x.Name != o.Name)).Concat(ours)) o.Map(h.outside.MapGroup($"/{o.Name}"));
         await h.outside.StartAsync();
         h.Address = h.outside.Urls.Single();
         // Whatever isn't made up points at a port where nobody is
-        h.settings.AddRange([$"--Outside:Tmdb={h.Address}/tmdb/", $"--Outside:TmdbImages={h.Address}/tmdb/", $"--Outside:NCore={h.Address}/ncore/", $"--Outside:Archive={h.Address}/archive/", $"--Outside:Resend={h.Address}/resend/", $"--Outside:Ntfy={h.Address}/ntfy"]);
+        h.settings.AddRange([$"--Outside:Tmdb={h.Address}/tmdb/", $"--Outside:TmdbImages={h.Address}/tmdb/", $"--Outside:NCore={h.Address}/ncore/", $"--Outside:Archive={h.Address}/archive/", $"--Outside:Resend={h.Address}/resend/", $"--Outside:Imdb={h.Address}/imdb/", $"--Outside:Omdb={h.Address}/omdb/", $"--Outside:Ntfy={h.Address}/ntfy", $"--Outside:OpenSubtitles={h.Address}/opensubtitles"]);
         await h.Boot();
         return h;
     }
 
-    async Task Boot() => App = await TestApp.Start([new PeopleModule(), new NotifyModule(), new CatalogueModule(), new IndexersModule(), new DownloadsModule(), new RequestsModule()],
+    async Task Boot() => App = await TestApp.Start([new PeopleModule(), new NotifyModule(), new CatalogueModule(), new IndexersModule(), new DownloadsModule(), new RequestsModule(), new SubtitlesModule(), new Play.PlayModule()],
         s =>
         {
             s.AddSingleton<TimeProvider>(Clock).AddSingleton<Window>(Window).AddSingleton<IStartupFilter, Comes>().AddSingleton<AppDoor>(new Door(this));
@@ -99,9 +106,10 @@ sealed class Whole : IAsyncDisposable
         public override HttpMessageHandler Player() => new Fence(home) { InnerHandler = base.Player() };
     }
 
-    public async Task Restart()
+    public async Task Restart(Action? between = null)
     {
         await App.DisposeAsync();
+        between?.Invoke();
         await Boot();
     }
 
@@ -145,7 +153,7 @@ sealed class Whole : IAsyncDisposable
 
     // ---------- Setting it up as the guide does ----------
 
-    public async Task<Whole> SetUp(bool torrents = true, bool usenet = false, bool player = false)
+    public async Task<Whole> SetUp(bool torrents = true, bool usenet = false, bool player = false, bool subtitles = false)
     {
         await Owner();
         await Nora.Send("PUT", "/api/catalogue/key", new { key = "test-key-0123456789" }).Json();
@@ -158,6 +166,11 @@ sealed class Whole : IAsyncDisposable
             var trial = await Nora.Send("POST", "/api/player/try", new { address = $"{Address}/jellyfin", user = "Nora", password = "right" }).Json();
             Assert.Equal(JsonValueKind.Null, trial.GetProperty("trial").GetProperty("problem").ValueKind);
             await Nora.Send("PUT", "/api/player", new { ticket = trial.Text("ticket"), libraries = trial.GetProperty("libraries").EnumerateArray().Select(l => l.Text("id")).ToArray() }).Json();
+        }
+        if (subtitles)
+        {
+            var tried = await Nora.Send("POST", "/api/subtitles/site/try", new { user = "home", password = "seven green umbrellas", key = SubtitleKey }).Json();
+            await Nora.Send("PUT", "/api/subtitles/site", new { ticket = tried.Text("ticket") }).Json();
         }
         await Nora.Send("POST", "/api/setup/done").Json();
         return this;
@@ -179,6 +192,7 @@ sealed class Whole : IAsyncDisposable
     {
         await Once<Rounds>();
         await Once<ScanLoop>();
+        await Once<Subtitles.Finder>();
         await Once<Engine>();
         await Once<FollowLoop>();
         await Once<FileLoop>();

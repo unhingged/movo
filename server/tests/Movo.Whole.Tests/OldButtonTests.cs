@@ -75,6 +75,34 @@ public sealed class OldButtonTests
         Assert.Equal("asked", await h.State(id));
     }
 
+    /// <summary>One message about one request, wherever it is read. The old button is dead, the new one says yes to what the message says.</summary>
+    [Fact]
+    public async Task A_new_message_takes_the_place_of_the_old_one()
+    {
+        await using var h = await Open();
+        var (lili, aron) = (await h.Join("Lili"), await h.Join("Aron"));
+        var id = await Ask(lili, 1);
+        var old = Assert.Single(await News(h, keep: true));
+        var number = Assert.Single(h.Ntfy.Messages).Key;
+        await Ask(aron, 2);
+        h.Clock.Ahead += TimeSpan.FromMinutes(1);
+        await Ask(aron, 3);
+        Assert.Equal(old, Assert.Single(await News(h, keep: true)));
+        h.Clock.Ahead += TimeSpan.FromMinutes(2);
+
+        var now = Assert.Single(await News(h, keep: true));
+        Assert.Equal(number, Assert.Single(h.Ntfy.Messages).Key);
+        Assert.Contains("seasons 1 to 3", now.Title);
+        var notes = (await h.Nora.Send("GET", "/api/notes").Json()).GetProperty("notes").EnumerateArray().Where(n => n.Text("kind") == "asked").Select(n => n.Text("text")).ToList();
+        Assert.Contains("seasons 1 to 3", Assert.Single(notes));
+
+        Assert.Equal((422, "changed"), await Press(h, old.Yes));
+        Assert.Equal("asked", await h.State(id));
+        Assert.Equal(204, (await Press(h, now.Yes)).Status);
+        Assert.NotEqual("asked", await h.State(id));
+        Assert.Equal("1 2 3", string.Join(' ', await Seasons(h, id)));
+    }
+
     [Fact]
     public async Task A_season_was_taken_back()
     {

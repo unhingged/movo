@@ -119,8 +119,17 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
         if (f.File is not null) r.FileProblem = why;
         await db.Refuse(r.TitleId, f.Key, now, cancel);
         f.LeaveAt = now;
+        Lapse(db, r, f, now);
         (r.Looking, r.LookAt, r.Looks, r.Stuck) = (false, null, 0, null);
         if (r.OpenFor is not null) db.Log(r, now, $"{why.TrimEnd('.', ' ')}. movo {(f.File is null ? "takes the next best release" : "looks for a release")}", plain);
+    }
+
+    /// <summary>Somebody wanted the film from before movo replaced with this very release, and it won't come. movo chooses the next one by itself, and for that nobody said yes. So the old one stays, and movo asks when the new one is here.</summary>
+    public static void Lapse(Db db, Request r, Fetch f, DateTimeOffset now)
+    {
+        if (f.Old is not { } old) return;
+        r.Both = $"The copy {old.By} chose isn't the one that came. movo took another one by itself, so it kept the film you had.";
+        db.Log(r, now, $"{Words.File(old.Path)} stays, because {old.By} chose another copy than the one that comes now", null);
     }
 
     // ---------- From a release to a download ----------
@@ -180,6 +189,7 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
             else if (same is not null) (x.Offer, x.TryAt, x.Tries) = (same, null, x.Tries + 1);
             else
             {
+                Lapse(db, now, x, at);
                 now.Fetches.Remove(x);
                 (now.Looking, now.LookAt, now.Looks) = (false, null, 0);
                 db.Log(now, at, $"{(x.Offer.IndexerId.Length == 0 ? "The link ran out before movo could use it" : $"{x.Offer.Name} isn't offered any more")}, so movo chooses again", null);
@@ -211,7 +221,7 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
         if (!mine) return;
 
         var w = Planner.Ask(t, f.Brings, r.Wish);
-        var order = new Order(r.Id, t, w.Seasons, w.Episodes, r.Wish.FolderId);
+        var order = new Order(r.Id, t, w.Seasons, w.Episodes, r.Wish.FolderId) { Old = f.Old };
         string id;
         try { id = f.File is not null ? await downloads.Use(f.File, order, cancel) : await downloads.Start(JsonSerializer.Deserialize<Grab>(secrets.Open(f.Grab!), Json.Options)!, order, cancel); }
         catch (Problem p) when (p.Code is "client" or "no-client" or "space")
@@ -286,7 +296,7 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
         f.Stuck = stuck;
         if (known || !f.Active() || r.OpenFor is null) return;
         if (stuck.Code is StuckCode.Stalled) return;
-        db.Log(r, now, stuck.Code switch { StuckCode.Client => stuck.Missing ? "There is no download app yet" : "The download app doesn't answer", StuckCode.Space => !stuck.Unfinished ? "Not enough space" : stuck.Text.Contains("isn't there", StringComparison.Ordinal) ? "The temporary folder isn't there" : "The temporary folder is full", StuckCode.Sites => stuck.Text, _ => $"Waiting for a check: {stuck.Text}" },
+        db.Log(r, now, stuck.Code switch { StuckCode.Client => stuck.Missing ? "There is no download app yet" : "The download app doesn't answer", StuckCode.Space => !stuck.Unfinished ? "Not enough space" : stuck.Text.Contains("isn't there", StringComparison.Ordinal) ? "The disk it downloads to isn't connected" : "No room to download it", StuckCode.Sites => stuck.Text, _ => $"Waiting for a check: {stuck.Text}" },
             stuck.Code switch { StuckCode.Client => "Waiting for the download app", StuckCode.Space => "The disk is full", StuckCode.Sites => "movo couldn't get it yet and tries again", _ => "Waiting for a check" });
         if (!heard) db.Tell(r, now, stuck.Code is StuckCode.Check ? NoteKind.Check : NoteKind.Stuck, folk.Admins, stuck.Code switch { StuckCode.Client => Sentence(stuck.Text), StuckCode.Check => $"movo asks about {r.TitleName}", StuckCode.Space when stuck.Unfinished => $"No room to download {r.TitleName}", _ => $"{r.TitleName} needs a look" }, more: stuck.Text);
     }
@@ -309,7 +319,7 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
     /// <summary>One look at a time: what nothing was found for is asked for more closely in the next step. Everything the indexers say is kept, so no question is asked twice.</summary>
     async Task Look(Request r, CancellationToken cancel)
     {
-        if (r.Wish.QualityId is { } quality && await looker.Choices(r.Kind, cancel) is var choices && choices.All.All(q => q.Id != quality))
+        if (r.Wish.QualityId is { } quality && await looker.Choices(r, cancel) is var choices && choices.All.All(q => q.Id != quality))
         {
             await Change(r, (db, x, now) =>
             {
@@ -379,13 +389,14 @@ public sealed class Work(Book book, Looker looker, IReleases releases, IDownload
         }, cancel);
         // When somebody opened the page a moment ago, movo knows already and doesn't ask again
         if (!(look?.At > book.Now - Looker.Fresh)) look = null;
-        var ranked = looker.Rank(t, missing, r.Wish, look, without);
+        var counts = await looker.Counts(t, r.Wish, cancel);
+        var ranked = looker.Rank(t, missing, counts, look, without);
         var plan = Planner.Choose(missing, ranked);
         var scope = plan.Short.Count == 0 ? null : Planner.Next(t, missing, r.Wish, look?.Scopes ?? [], plan.Short, true);
 
         if (scope is null)
         {
-            await Decide(r, plan, looker.Rank(t, missing, r.Wish, look).Count, cancel);
+            await Decide(r, plan, looker.Rank(t, missing, counts, look).Count, cancel);
             return;
         }
 

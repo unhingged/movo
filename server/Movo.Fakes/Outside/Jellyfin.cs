@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-
+using Movo.Contracts;
 namespace Movo.Fakes;
 
 /// <summary>A Jellyfin with three accounts: Nora runs it, Aron watches, Old is switched off. Every password is "right". A Quick Connect code is typed in by itself at the third look.</summary>
@@ -42,9 +42,13 @@ public sealed class FakeJellyfin : IOutside
     /// <summary>What it shows: the kind, the name, the year and the number of TMDB.</summary>
     public List<(string Id, string Kind, string Name, int Year, string? Tmdb)> Items { get; } = [("a1", "Movie", "Past Lives", 2023, "666277"), ("a2", "Movie", "Past Lives", 2019, "999999"), ("b1", "Series", "Slow Horses", 2022, "95480")];
 
+    /// <summary>Which episodes an account has seen, by account and series, with the one that is next for it and how much of that one it has seen.</summary>
+    public ConcurrentDictionary<(string Person, string Series), (EpisodeRef Next, double Percent, EpisodeRef[] Seen)> Places { get; } = new();
+
     static readonly (string Id, string Name, bool Admin, bool Off)[] People = [("j-nora", "Nora", true, false), ("j-aron", "Aron", false, false), ("j-old", "Old", false, true), ("j-guest", "Guest", false, false)];
 
     static object View((string Id, string Name, bool Admin, bool Off) p) => new { p.Id, p.Name, Policy = new { IsAdministrator = p.Admin, IsDisabled = p.Off } };
+    static object Part(string series, EpisodeRef e, double percent) => new { Id = $"{series}-{e.Season}-{e.Number}", ParentIndexNumber = e.Season, IndexNumber = e.Number, UserData = new { PlayedPercentage = percent } };
     static IResult Say(object? value) => Results.Json(value, new JsonSerializerOptions());
 
     public void Map(IEndpointRouteBuilder at)
@@ -101,9 +105,13 @@ public sealed class FakeJellyfin : IOutside
             return Results.NoContent();
         });
         at.MapPost("/Library/Refresh", (HttpRequest r) => { if (!Admin(r)) return Results.Unauthorized(); LookedAtAll++; Skipped.Clear(); return Results.NoContent(); });
-        at.MapGet("/Items", (HttpRequest r, string? parentId, string? searchTerm, string? includeItemTypes, int? limit) =>
+        // Like the real one, it calls the first episode next for somebody who never began
+        at.MapGet("/Shows/NextUp", (HttpRequest r, string userId, string seriesId) => !Admin(r) ? Results.Unauthorized() : People.All(p => p.Id != userId) ? Results.NotFound()
+            : Say(new { Items = Places.TryGetValue((userId, seriesId), out var p) ? new[] { Part(seriesId, p.Next, p.Percent) } : [Part(seriesId, new(1, 1), 0)] }));
+        at.MapGet("/Items", (HttpRequest r, string? parentId, string? searchTerm, string? includeItemTypes, int? limit, string? userId, bool? isPlayed) =>
         {
             if (!Admin(r)) return Results.Unauthorized();
+            if (isPlayed is true) return Say(new { Items = Places.TryGetValue((userId ?? "", parentId ?? ""), out var p) ? p.Seen.Select(e => Part(parentId!, e, 0)).ToArray() : [] });
             if (parentId is not null && !Lists) return Results.BadRequest();
             var fit = Items.Where(i => (parentId is null || i.Kind == (parentId == "l1" ? "Movie" : "Series")) && (includeItemTypes is null || includeItemTypes.Split(',').Contains(i.Kind)) && (searchTerm is null || i.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))).ToList();
             return Say(new { Items = fit.Take(limit ?? int.MaxValue).Select(i => new { i.Id, i.Name, ProductionYear = i.Year, ProviderIds = i.Tmdb is null ? new Dictionary<string, string>() : new() { ["Tmdb"] = i.Tmdb }, Path = At(i) }), TotalRecordCount = fit.Count });

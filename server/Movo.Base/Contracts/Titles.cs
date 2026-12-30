@@ -22,9 +22,12 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
     /// <summary>Only on the titles that lead Discover: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in the language of the browser when there is one.</summary>
     public bool HasLettering { get; init; }
 
-    /// <summary>Only on the titles that lead Discover: how long the movie is, or how many seasons the series has.</summary>
+    /// <summary>How long the movie is, or how many seasons the series has. Only on the titles that lead Discover, and in a search on what is in the library.</summary>
     public int? Minutes { get; init; }
     public int? Seasons { get; init; }
+
+    /// <summary>The day a movie comes out that isn't out yet. Null for everything else.</summary>
+    public DateOnly? Comes { get; init; }
 }
 
 // ---------- Discover ----------
@@ -32,7 +35,11 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
 public sealed record DiscoverRow(string Key, string Name, IReadOnlyList<TitleCard> Titles);
 
 /// <summary>OldSince is set when TMDB doesn't answer and this is what movo still knew.</summary>
-public sealed record DiscoverView(IReadOnlyList<TitleCard> Lead, IReadOnlyList<DiscoverRow> Rows, DateTimeOffset? OldSince);
+public sealed record DiscoverView(IReadOnlyList<TitleCard> Lead, IReadOnlyList<DiscoverRow> Rows, DateTimeOffset? OldSince)
+{
+    /// <summary>All that is popular this week, for the page Search. In the rows of Discover no title stands twice, so there a part of it is missing.</summary>
+    public IReadOnlyList<TitleCard> Popular { get; init; } = [];
+}
 
 public sealed record TitlePage(IReadOnlyList<TitleCard> Titles, int Page, int Pages, int Total, DateTimeOffset? OldSince);
 
@@ -105,6 +112,29 @@ public sealed record TitleView(
 {
     /// <summary>What deleting it would free, for people who run movo. Nothing while the download app shares its files. Null when nobody can tell.</summary>
     public long? Frees { get; init; }
+
+    /// <summary>The wide picture is at /api/art/{id}/backdrop, and its name in its own lettering at /api/art/{id}/lettering, as for the titles that lead Discover.</summary>
+    public bool HasBackdrop { get; init; }
+    public bool HasLettering { get; init; }
+
+    /// <summary>IMDb, Rotten Tomatoes and Metacritic, in this order, and only those movo knows. TMDB's own stands in when IMDb has none. What comes later is announced as "titles".</summary>
+    public IReadOnlyList<Score> Scores { get; init; } = [];
+    /// <summary>Lines that have to stand on the page while it shows these scores. Their sources ask for them, word for word.</summary>
+    public IReadOnlyList<string> ScoreCredits { get; init; } = [];
+    /// <summary>"Won 4 Oscars". Only OMDb says it, so only a home with a key there has it.</summary>
+    public string? Awards { get; init; }
+    /// <summary>Up to three, the best one first: in the language of the browser, in English, in the title's own.</summary>
+    public IReadOnlyList<TrailerView> Trailers { get; init; } = [];
+    public string? Tagline { get; init; }
+    public TitleStatus? Status { get; init; }
+    public AgeRating? Age { get; init; }
+    /// <summary>Where it was made, in English, and who made it. Networks are the channels and services a series was made for.</summary>
+    public IReadOnlyList<string> Countries { get; init; } = [];
+    public IReadOnlyList<string> Studios { get; init; } = [];
+    public IReadOnlyList<string> Networks { get; init; } = [];
+    /// <summary>The collection a film belongs to. Its films are at /api/titles/{id}/collection.</summary>
+    public CollectionPart? Collection { get; init; }
+    public StreamingView? Streaming { get; init; }
 }
 
 /// <summary>Link is null while Jellyfin doesn't have the title, or while it doesn't answer.</summary>
@@ -112,3 +142,6 @@ public sealed record PlayView(bool Connected, string? Link)
 {
     public bool Answers { get; init; } = true;
 }
+
+/// <summary>Where the person who asks is in a series: the episode that is next for them, how much of it they have seen in percent, and which ones they have seen. Link opens that episode in Jellyfin.</summary>
+public sealed record WatchView(EpisodeRef Next, int Percent, IReadOnlyList<EpisodeRef> Seen, string? Link);

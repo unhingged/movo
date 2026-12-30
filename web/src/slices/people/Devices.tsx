@@ -16,7 +16,7 @@ export function Devices({ devices, path, may }: { devices: SignedInDevice[]; pat
         {devices.length === 0 && <Row icon="phone" title="Not signed in anywhere" />}
         {devices.map((d) => (
           <div key={d.id} className="row" data-k={d.id}>
-            <span className="glyph"><Icon name={/iPhone|Android/.test(d.name) ? 'phone' : 'globe'} /></span>
+            <span className="glyph"><Icon name={/\bTV\b/.test(d.name) ? 'tv' : /iPhone|iPad|Android/.test(d.name) ? 'phone' : 'globe'} /></span>
             <span className="body"><b>{d.name}</b><small>{inUse(d) ? 'Now' : ago(d.seenAt)}</small></span>
             {d.here ? <span className="trail">This one</span> : may && <Button busy={out.isPending && out.variables.id === d.id} label={`Sign ${d.name} out`} onClick={() => out.mutate(d)}>Sign out</Button>}
           </div>

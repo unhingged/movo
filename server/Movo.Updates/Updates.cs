@@ -14,11 +14,12 @@ public sealed class LastLook
 
 /// <summary>
 /// The Server page's updates. On Windows and on a Mac a keeper starts movo (--kept names its folder), and movo can bring its own new version and hand over to it.
-/// In Docker only Docker can do that, so there is a command to copy.
+/// In Docker only Docker can do that, so there are two commands to copy.
 /// </summary>
 public sealed class Updates(Releases releases, IServiceScopeFactory scopes, Gate gate, Ending ending, IHostApplicationLifetime life, Live live, Bus bus, TimeProvider clock, IConfiguration config, ILogger<Updates> log) : Loop(scopes, log), IUpdates
 {
-    const string Docker = "docker compose pull && docker compose up -d";
+    // Two lines: "&&" doesn't work in every terminal of Windows
+    const string Docker = "docker compose pull\ndocker compose up -d";
     static readonly TimeSpan Keep = TimeSpan.FromDays(7), KeepNewer = TimeSpan.FromDays(30);
 
     readonly IServiceScopeFactory services = scopes;
@@ -68,12 +69,13 @@ public sealed class Updates(Releases releases, IServiceScopeFactory scopes, Gate
         var failed = journal is { State: Trying.Failed } && journal.To == (newer?.Version ?? journal.To) ? journal : null;
         return new(newer, Home is not null && releases.CanCheck, container ? Docker : null,
             step ?? journal?.State switch { Trying.Ready => UpdateStep.Start, Trying.Now => UpdateStep.Check, _ => null },
-            failed?.To, failed?.Why, last.At, trouble ?? last.Trouble);
+            failed?.To, failed?.Why, last.At, trouble ?? last.Trouble) { CanCheck = releases.CanCheck };
     }
 
     public async Task<UpdateState> Look(CancellationToken cancel = default)
     {
         trouble = null;
+        if (!releases.CanCheck) return await State(cancel) with { Trouble = "This movo can't check for new versions. The list of versions is on GitHub." };
         var last = new LastLook { At = clock.GetUtcNow() };
         try
         {

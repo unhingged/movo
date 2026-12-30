@@ -73,3 +73,12 @@
 .mv.phone[data-os="android"] .do-write { bottom: 50px; }
 .mv.phone .b.do-link { margin-left: 0; padding-inline: 0; } .mv.phone .star .pn-bone-top { height: 640px; margin: 0 -16px; border-radius: 0; background: linear-gradient(var(--fill2) 60%, transparent); } .mv.phone[data-os="android"] .star .pn-bone-top { height: 520px; } .mv.phone .ph.star:has(.pn-bones) .ph-status { color: var(--label); animation: none !important; }
 .mv.phone[data-text="big"] .rb-req > header { flex-wrap: wrap; gap: 0 12px; } .mv.phone[data-text="big"] .rb-req > header .b { margin: 0; padding-inline: 0; text-align: left; }
+
+/* An iPhone draws its own switch: wider, with a longer knob. Android keeps movo's */
+.mv.phone:not([data-os="android"]) .toggle { width: 63px; height: 28px; } .mv.phone:not([data-os="android"]) .toggle i { top: 2px; left: 2px; width: 39px; height: 24px; } .mv.phone:not([data-os="android"]) .toggle[aria-checked="true"] i { translate: 20px; }
+/* Indexers: the list of sites, and one indexer's page */
+.mv.phone .pn-fresh { display: grid; justify-items: start; gap: 10px; margin: 0 4px 28px; } .mv.phone .pn-fresh p { font-size: 15px; line-height: 20px; color: var(--label2); } .mv.phone .pn-fresh p.need { color: var(--need); }
+.mv.phone .note .b { max-width: 100%; white-space: normal; text-wrap: balance; text-align: center; justify-content: center; height: auto; padding-block: 7px; } .mv.phone .pn-used { flex-wrap: wrap; row-gap: 10px; } .mv.phone .pn-used .ph-bar { flex: 1 0 100%; margin: 0; } .mv.phone .pn-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px; }
+/* What movo asks: the switch at the end is as wide as the page, as in the app */
+.mv.phone .as .group .seg { display: flex; width: 100%; }
+.mv.phone .field .box .b { min-height: 44px; } .mv.phone .ti-under small a { display: inline-flex; align-items: center; min-height: 46px; } .mv.phone .si-sel select { min-height: 44px; }

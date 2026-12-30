@@ -5,19 +5,19 @@ import { api, problem } from '../../api/client';
 import { useMe } from '../../api/me';
 import type { InviteOffer, JoinedView, NameIsFree } from '../../api/types';
 import { Button, Field, Load, Note, useToast } from '../../kit';
-import { boss, cameIn, secretHere, useDoor } from './api';
+import { cameIn, secretHere, useDoor } from './api';
 import { backTo, Front } from './Front';
 import { atLeast8, Secret } from './password';
 
 export default function Join() {
-  const [secret] = useState(secretHere), door = useDoor();
+  const [secret] = useState(secretHere);
   const offer = useQuery({ queryKey: ['invite', secret], queryFn: () => api<InviteOffer>('POST', '/invites/open', { secret }), staleTime: Infinity, gcTime: 0 });
   return (
     <Front title="Join">
       <Load of={offer}>{(o) => (o.state === 'open' ? <Form offer={o} secret={secret} again={() => void offer.refetch()} /> : (
         <>
           <h1>This invite has run out</h1>
-          <p>An invite link works once, for seven days. Ask {o.by ?? boss(door.data)} for a new one.</p>
+          <p>An invite link works once, for seven days. Ask whoever sent it to you for a new one.</p>
           <div className="me-foot"><Button big wide to="/signin">Sign in instead</Button></div>
         </>
       ))}</Load>
@@ -50,7 +50,7 @@ function Form({ offer: o, secret, again }: { offer: InviteOffer; secret: string;
   const turn = () => { setJellyfin(!jellyfin); setName(''); setPassword(''); join.reset(); };
   return (
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (ready && !join.isPending) join.mutate(); }}>
-      <h1>{o.by ?? 'Whoever runs this server'} invites you to movo</h1>
+      <h1>{o.by ?? 'Whoever runs movo'} invites you to movo</h1>
       <p>Find a movie or a series, ask for it, and hear when it's ready to watch.</p>
       {me?.person && <Note title={`You're signed in as ${me.person.name}`}>Joining makes another account, and signs {me.person.name} out on this device.</Note>}
       {problem(join.error) && <Note tone="fail" title={problem(join.error)} />}
@@ -70,8 +70,25 @@ function Form({ offer: o, secret, again }: { offer: InviteOffer; secret: string;
         <Button main big wide submit busy={join.isPending} disabled={!ready}>{jellyfin ? 'Join' : 'Create account'}</Button>
         {(door?.jellyfin || jellyfin) && <Button big wide onClick={turn}>{jellyfin ? 'Make a movo account instead' : 'Use a Jellyfin account instead'}</Button>}
       </div>
+      {HELD && <InApp />}
     </form>
   );
+}
+
+/** A phone or a tablet. An iPad calls itself a Mac, and only its screen can be touched. */
+const HELD = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Hands this link to the app. A page can't know whether the app is there, and without it nothing happens. So the page stays as it is, and says so. */
+function InApp() {
+  const [still, setStill] = useState(false), wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    // The app came up over the page
+    const left = () => clearTimeout(wait.current);
+    document.addEventListener('visibilitychange', left);
+    return () => { left(); document.removeEventListener('visibilitychange', left); };
+  }, []);
+  const press = () => { clearTimeout(wait.current); wait.current = setTimeout(() => setStill(true), 2000); };
+  return <p className="me-inapp" role="status">{still ? "Nothing happened? Then the app isn't on this device. You can join right here." : 'Do you have the movo app?'} <a href={`movo://join?link=${encodeURIComponent(location.href)}`} onClick={press}>Open in the app</a></p>;
 }
 
 /** Whether nobody here has this name and address yet, asked once somebody stops typing for a moment. */

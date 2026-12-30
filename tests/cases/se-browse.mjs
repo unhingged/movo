@@ -2,6 +2,7 @@
 const FIELD = 'Search movies, series and people';
 export default async (t) => {
   await t.see('Popular now');
+  await t.see('Here, and you haven\'t seen them');
   await t.gone('Recent searches');
   for (const q of ['arrival', 'parasite']) {
     await t.type(FIELD, q);

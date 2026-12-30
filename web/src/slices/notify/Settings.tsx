@@ -14,4 +14,4 @@ export default function Settings() {
   );
 }
 
-const ORDER = ['Library', 'Works with', 'This server'];
+const ORDER = ['Library', 'Watching and downloading', 'This server'];

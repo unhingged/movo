@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { alone } from './alone.mjs';
-import { clear, own } from './own.mjs';
+import { clear, onlyOne, own } from './own.mjs';
+await onlyOne();
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), at = own('update'), port = 6707, shop = 7707;
 const system = `osx-${process.arch}`, run = (cmd, args, env = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...env } }).toString();

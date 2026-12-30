@@ -18,6 +18,7 @@ public sealed class StandInUpdates(IServiceProvider services, IConfiguration set
     public bool ByButton { get; set; } = true;
     public string? Command { get; set; }
     public bool CanRestart { get; set; } = true;
+    public bool CanCheck { get; set; } = true;
     public Func<Task>? Again { get; set; }
     public TimeSpan Pace { get; set; } = TimeSpan.FromSeconds(1.1);
     public int Restarts { get; private set; }
@@ -25,7 +26,7 @@ public sealed class StandInUpdates(IServiceProvider services, IConfiguration set
     /// <summary>The update that runs, for whoever wants to wait for its end.</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
 
-    public Task<UpdateState> State(CancellationToken cancel = default) => Task.FromResult(new UpdateState(Newer, ByButton, Command, step, failed, why, looked, null));
+    public Task<UpdateState> State(CancellationToken cancel = default) => Task.FromResult(new UpdateState(Newer, ByButton, Command, step, failed, why, looked, null) { CanCheck = CanCheck });
 
     public Task<UpdateState> Look(CancellationToken cancel = default)
     {

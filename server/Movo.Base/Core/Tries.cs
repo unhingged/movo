@@ -1,10 +1,11 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Http;
 
-namespace Movo.People;
+namespace Movo;
 
 /// <summary>
-/// Counts tries in memory. A try counts from the moment it starts, so a hundred at the same time don't slip through. What strangers type is only kept as a
+/// Counts tries in memory, for everything somebody could guess: passwords, invites, codes. A try counts from the moment it starts, so a hundred at the same time don't slip through. What strangers type is only kept as a
 /// hash, and there is room for 20,000 counts. Nothing makes room before its time: when it is full, what is new shares a count with others.
 /// </summary>
 public sealed class Tries(TimeProvider clock)
@@ -69,10 +70,4 @@ public sealed class Tries(TimeProvider clock)
         { AddressFamily: AddressFamily.InterNetworkV6 } ip => $"from {new IPAddress([.. ip.GetAddressBytes().Take(8), .. new byte[8]])}",
         var ip => $"from {ip}",
     };
-}
-
-/// <summary>What only the person at the computer can see: the window movo runs in, or `docker logs`.</summary>
-public class Window
-{
-    public virtual void Say(string text) => Console.WriteLine(text);
 }

@@ -135,6 +135,8 @@ public static partial class Names
         ["japanese"] = "Japanese", ["ko"] = "Korean", ["kor"] = "Korean", ["korean"] = "Korean", ["pl"] = "Polish", ["pol"] = "Polish", ["ro"] = "Romanian", ["rum"] = "Romanian", ["ron"] = "Romanian", ["sk"] = "Slovak", ["slo"] = "Slovak", ["cs"] = "Czech",
         ["cze"] = "Czech", ["pt"] = "Portuguese", ["por"] = "Portuguese", ["nl"] = "Dutch", ["dut"] = "Dutch", ["sv"] = "Swedish", ["swe"] = "Swedish", ["ru"] = "Russian", ["rus"] = "Russian", ["uk"] = "Ukrainian", ["ukr"] = "Ukrainian",
         ["zh"] = "Chinese", ["chi"] = "Chinese", ["hr"] = "Croatian", ["hrv"] = "Croatian", ["sr"] = "Serbian", ["srp"] = "Serbian", ["da"] = "Danish", ["dan"] = "Danish", ["fi"] = "Finnish", ["fin"] = "Finnish", ["no"] = "Norwegian", ["nor"] = "Norwegian", ["tr"] = "Turkish", ["tur"] = "Turkish",
+        ["el"] = "Greek", ["gre"] = "Greek", ["ell"] = "Greek", ["he"] = "Hebrew", ["heb"] = "Hebrew", ["ar"] = "Arabic", ["ara"] = "Arabic", ["hi"] = "Hindi", ["hin"] = "Hindi", ["ta"] = "Tamil", ["tam"] = "Tamil", ["te"] = "Telugu", ["tel"] = "Telugu",
+        ["th"] = "Thai", ["tha"] = "Thai", ["vi"] = "Vietnamese", ["vie"] = "Vietnamese", ["bg"] = "Bulgarian", ["bul"] = "Bulgarian", ["sl"] = "Slovenian", ["slv"] = "Slovenian",
     };
 
     static readonly HashSet<string> BesideKinds = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup", ".nfo" };

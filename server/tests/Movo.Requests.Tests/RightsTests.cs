@@ -53,6 +53,7 @@ public sealed class RightsTests
         ("POST", R + "/test", null, "yes", "403", "403", "403"),
         ("POST", R + "/look", null, "yes", "403", "403", "403"),
         ("POST", R + "/take", new TakeRelease("x", true), "may", "403", "403", "403"),
+        ("POST", R + "/old", new OldChoice(null), "may", "403", "403", "403"),
         ("POST", R + "/link", new TakeLink("magnet:?dn=Past.Lives.2023.1080p-X"), "yes", "403", "403", "403"),
         ("GET", R + "/files", null, "yes", "403", "403", "403"),
         ("POST", R + "/file", new TakeFile("/media/downloads/Past.Lives.2023.1080p-X.mkv"), "yes", "403", "403", "403"),
@@ -166,7 +167,7 @@ public sealed class RightsTests
         await h.Aron.Send("POST", "/api/requests", new AskFor(Horses, [3], null, null)).Read<AskAnswer>();
         var three = await Newest();
         Assert.Equal(("s2", "Series, 2022, season 2"), (two.About, two.Short));
-        Assert.Equal(("s2 s3", "Aron asks for season 3 of Slow Horses", "Series, 2022, seasons 2 and 3"), (three.About, three.Text, three.Short));
+        Assert.Equal(("s2 s3", "Lili and Aron ask for seasons 2 and 3 of Slow Horses", "Series, 2022, seasons 2 and 3"), (three.About, three.Text, three.Short));
         Assert.Equal("changed", await Press(id, true, one.About!));
         Assert.Equal("changed", await Press(id, true, two.About!));
         Assert.Equal("done", await Press(id, true, three.About!));

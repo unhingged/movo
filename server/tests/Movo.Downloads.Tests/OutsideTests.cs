@@ -188,7 +188,7 @@ public class OutsideTests
         Assert.Equal((home.Finished, true, null), (before.Finished.Path, before.Linked, before.TorrentApp));
         Assert.Equal(Path.Combine(home.Root, "unfinished"), before.Suggested);
         var (done, temp) = (Path.Combine(home.Root, "ready"), Path.Combine(home.Root, "half"));
-        Assert.Equal(["Put a small test file in " + done, "Link it to " + home.Movies], (await Try("finished", done)).Steps.Select(s => s.Text));
+        Assert.Equal(["Put a small test file in " + done, $"Put it in {home.Movies} too"], (await Try("finished", done)).Steps.Select(s => s.Text));
         Assert.Equal(["Put a small test file in " + temp, "Move it to " + done], (await Try("unfinished", temp)).Steps.Select(s => s.Text));
         Assert.Equal("same", (await Try("unfinished", done)).Problem?.Code);
         Assert.Equal((done, temp, true), (await Now()) is var p ? (p.Finished.Path, p.Unfinished.Path, p.Temp) : default);
@@ -295,6 +295,30 @@ public class OutsideTests
         Assert.Null(await home.With<IPlayer, string?>(p => p.LinkTo("m-438631")));
         await nora.Send("PATCH", "/api/player", new PlayerChange(null, "https://watch.example")).Read<string>();
         Assert.StartsWith("https://watch.example/web/", await home.With<IPlayer, string?>(p => p.LinkTo("m-666277")));
+    }
+
+    [Fact]
+    public async Task Says_where_one_person_is_in_a_series_and_nobody_else()
+    {
+        await using var home = await Home.Open();
+        Task<WatchView?> Of(string person, string title = "s-95480") => home.With<IPlayer, WatchView?>(p => p.PlaceIn(title, person));
+        Assert.Null(await Of("j-aron"));
+        await Connected(home);
+        // Jellyfin calls the first episode next for somebody who never began
+        Assert.Null(await Of("j-aron"));
+        home.Jellyfin.Places[("j-nora", "b1")] = (new(2, 3), 40.6, [new(1, 1), new(2, 1), new(2, 2)]);
+        Assert.Null(await Of("j-aron"));
+        var nora = (await Of("j-nora"))!;
+        Assert.Equal((new EpisodeRef(2, 3), 40, "http://jelly:8096/web/#/details?id=b1-2-3&serverId=server1"), (nora.Next, nora.Percent, nora.Link));
+        Assert.Equal([new(1, 1), new(2, 1), new(2, 2)], nora.Seen);
+        // In the middle of the very first one is a place too
+        home.Jellyfin.Places[("j-aron", "b1")] = (new(1, 1), 12, []);
+        Assert.Equal((new EpisodeRef(1, 1), 12), ((await Of("j-aron"))!.Next, (await Of("j-aron"))!.Percent));
+        // An account that Jellyfin doesn't have any more, and a title it doesn't have
+        Assert.Equal("not-jellyfin", await Refusal(() => Of("j-gone")));
+        Assert.Null(await Of("j-nora", "s-1"));
+        home.Jellyfin.Away = true;
+        Assert.Equal("no-answer", await Refusal(() => Of("j-nora")));
     }
 
     [Theory, InlineData(true), InlineData(false)]

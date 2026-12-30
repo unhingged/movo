@@ -15,8 +15,10 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { youtube } from './youtube.mjs';
 
-/** A step is what to press, or [what to press, the words to wait for], or { type: [field, text] }, or { until: [text, how often] } to let time run. */
+/** A step is what to press, or [what to press, the words to wait for], or { type: [field, text] }, or { until: [text, how often] } to let time run.
+    slow: how many milliseconds the made-up OpenSubtitles takes for each answer. Without it, it answers at once, and what movo says meanwhile is gone before it can move. */
 const NORA = { proto: 'world=home&screens=web:nora:', world: 'home', as: '/stage/as/nora' };
 const PRESSES = [
   { name: 'approve', case: 'admin-approve', steps: ['Approve Past Lives'] },
@@ -26,9 +28,21 @@ const PRESSES = [
   { name: 'choice', case: 'rq-series', steps: ['Small files', 'Tonight'] },
   { name: 'switch', ...NORA, proto: `${NORA.proto}person:id:aron`, real: '/people/aron', steps: ["Approve Áron's requests without asking"] },
   { name: 'title', ...NORA, proto: `${NORA.proto}discover`, real: '/discover', steps: ['Show Dune', 'Arrival', 'Back'] },
+  { name: 'top', ...NORA, proto: `${NORA.proto}discover`, real: '/discover', steps: ['Read more', 'Back'] },
+  { name: 'trailer', case: 'ti-here', steps: ['Play the trailer, from YouTube', 'Close the trailer', 'More about it', 'Close'] },
   { name: 'menu', ...NORA, proto: `${NORA.proto}overview`, real: '/overview', steps: ['Discover', 'Library', 'Requests', 'Discover', 'Library'] },
   { name: 'answer', case: 'su-many', steps: ["40 files movo isn't sure about", 'Yes ↵', 'Skip', 'Undo'] },
   { name: 'indexer', case: 'co-add', steps: ['Add an indexer', { type: ['Find a site', 'harb'] }, 'NZB Harbor', { type: ['API key', 'harbor-key-1a2b'] }, ['Test and add', 'works and is added']] },
+  { name: 'filter', case: 'me-filter', steps: ['Filters', 'Series', '2020s', 'Disney+', ['Show 4 titles', 'Most popular first'], 'Remove 2020s', 'Clear all'] },
+  { name: 'soon', case: 'me-soon', steps: ['Night Ferry', 'Ask for it', ['Ask', 'movo waits for'], 'Back'] },
+  { name: 'own', case: 'admin-own', steps: ['Make your own', 'Only 4K', 'HDR first', ['Save and use', 'Movies now take'], 'Good on a TV'] },
+  { name: 'level', case: 'co-quality', steps: ['/media/Kids', 'Done'] },
+  { name: 'sub-film', case: 'sb-film', slow: 900, steps: ['Hungarian and English subtitles', 'HU', 'Another line', 'Something is wrong with them', "They don't belong to this", ['Fix it', 'These are new'], 'Remove them', 'Undo'] },
+  { name: 'sub-time', case: 'sb-film', steps: ['Hungarian and English subtitles', 'HU', 'Something is wrong with them', ['Fix it', 'movo finds nothing to move'], 'Earlier', 'Before', 'After'] },
+  { name: 'sub-series', case: 'sb-series', steps: ['2 episodes without Hungarian subtitles', ['Get both', 'Every episode has them'], 'Done'] },
+  { name: 'sub-pick', case: 'sb-film', steps: ['Hungarian and English subtitles', 'HU', 'Choose others by hand', ['Use the one: made for another copy', 'subtitles are next to the film'], 'Undo'] },
+  { name: 'sub-langs', case: 'sb-overview', steps: ['Languages', 'French', 'More languages', 'Done'] },
+  { name: 'sub-history', case: 'sb-history', steps: ['Undo: Knives Out, moved the Hungarian subtitles by 2.4 seconds', 'Undo'] },
   { name: 'finish', ...NORA, proto: `${NORA.proto}requests`, real: '/requests', steps: [{ until: ['Ready to watch', 2] }] },
 ];
 
@@ -40,6 +54,7 @@ const shell = shells.length ? readdirSync(`${store}/${shells.at(-1)}`).map((d) =
 const browser = await pw.chromium.launch({ executablePath: shell }), plan = JSON.parse(readFileSync(o.pages ?? `${root}tools/stage/pages.json`, 'utf8')), at = o.at ?? plan.at;
 const ALONE = `.board-header, .cases, .strip, .wire, .slot > header, .slot:not(.webby) { display: none !important; }
   .slot.webby .web { position: fixed !important; inset: 0; z-index: 99; width: auto !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; }`;
+const known = JSON.parse(readFileSync(`${root}tests/cases/_known.json`, 'utf8')).moves ?? {};
 const PROTO = '.slot.webby .web', wanted = (n) => !only.length || only.some((x) => (x.endsWith('*') ? n.startsWith(x.slice(0, -1)) : n === x));
 
 /** Runs in both pages before anything else. */
@@ -72,10 +87,11 @@ const world = async (c) => (await c.cookies()).find((x) => x.name === 'stage')?.
 /** The same page in both, in a world of its own. The time stands still in the prototype and on the stage until a step lets it run. more: other pages of that world. */
 async function both(p, less, act, more = []) {
   for (let again = 0; ; again++) {
-    const look = { viewport: { width: 1440, height: 900 }, reducedMotion: less ? 'reduce' : 'no-preference' }, [a, b] = await Promise.all([browser.newContext(look), browser.newContext(look)]); let mine;
+    const look = { viewport: { width: 1440, height: 900 }, reducedMotion: less ? 'reduce' : 'no-preference' }, [a, b] = await Promise.all([browser.newContext(look), browser.newContext(look)]); let mine; await Promise.all([youtube(a), youtube(b)]);
     try {
       const [x, y] = await Promise.all([a, b].map(async (c) => { await c.addInitScript(RECORD); const q = await c.newPage(); q.setDefaultTimeout(8000); return q; }));
       const r = await y.request.post(`${at}/stage/${p.case ? `case/${p.case}` : `world/${p.world}`}`, { timeout: 120_000 }); if (!r.ok()) throw new Error(r.status() === 503 ? 'the stage is full, try again' : `the stage doesn't know ${p.case ?? p.world} (${r.status()})`);
+      if (p.slow) await y.request.post(`${at}/stage/slow/${p.slow}`);
       const start = await r.json(), said = []; mine = await world(b); let who;
       for (const q of [p, ...more]) {
         const as = q.as ?? (start.as && `/stage/as/${start.as}`); if (as && as !== who) { await b.clearCookies({ name: /^(?!stage$)/ }); await y.goto(at + (who = as)); }
@@ -130,14 +146,15 @@ async function press(p) {
   const [[on], [less]] = await Promise.all([false, true].map((calm) => both(p, calm, async (x, y) => {
     const said = []; for (const s of p.steps) { await Promise.all([step(x, PROTO, s), step(y, 'body', s)]); said.push(await Promise.all([x.evaluate(taken), y.evaluate(taken)])); } return said;
   })));
-  const bad = [], more = [];
+  const bad = [], more = [], reasons = [];
   p.steps.forEach((s, i) => {
     const [a, b] = on[i].map((r) => r.by), all = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort(), say = (l) => `"${named(s)}": ${l.map((k) => `${k} ${a[k] ?? 0} → ${b[k] ?? 0}`).join(', ')}`;
-    const lost = all.filter((k) => (a[k] ?? 0) > (b[k] ?? 0)), extra = all.filter((k) => (a[k] ?? 0) < (b[k] ?? 0)); if (lost.length) bad.push(say(lost)); if (extra.length) more.push(say(extra));
+    // Only the one movement that has a reason in tests/cases/_known.json: "moves": { "filter": { "Series: card comes": "why" } }
+    const why = (k) => known[p.name]?.[`${named(s)}: ${k}`], lost = all.filter((k) => (a[k] ?? 0) > (b[k] ?? 0) && !(why(k) && reasons.push(`${k}, ${why(k)}`))), extra = all.filter((k) => (a[k] ?? 0) < (b[k] ?? 0)); if (lost.length) bad.push(say(lost)); if (extra.length) more.push(say(extra));
     const [own, real] = less[i].map((r) => r.shifts); if (real.length) bad.push(`"${named(s)}" with reduced motion: ${real.join(', ')} still ${real.length > 1 ? 'move' : 'moves'}${own.length ? ', in the prototype too. Nothing may' : ''}`);
   });
   const n = on.flatMap(([a]) => Object.values(a.by)).reduce((x, y) => x + y, 0);
-  const also = more.length ? `\n       more in the real app, fine only when it comes from loading: ${more.join('; ')}` : '';
+  const also = (reasons.length ? `\n       known: ${reasons.join('; ')}` : '') + (more.length ? `\n       more in the real app, fine only when it comes from loading: ${more.join('; ')}` : '');
   return [[!bad.length, bad.length ? `missing, prototype → real app\n       ${bad.join('\n       ')}${also}` : `${more.length ? 'nothing is missing' : 'the same'}, ${n} movements, and none with reduced motion${also}`]];
 }
 

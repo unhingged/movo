@@ -1,4 +1,4 @@
-// An empty server becomes a working movo: account, folders, library, quality, indexer, download app, Jellyfin, messages, household. Nóra opens it at the end
+// An empty server becomes a working movo: account, the key for the movie database, folders, library, quality, indexer, download app, Jellyfin, subtitles, scores, messages, household. Nóra opens it at the end
 import { stranger } from './_people.mjs';
 
 export default async (t) => {
@@ -9,6 +9,9 @@ export default async (t) => {
   await t.look('account');
   await t.type('Your name', 'Nóra'); await t.type('Password', 'an invented phrase'); await t.type('Your email, if you like', 'nora@example.com');
   await t.press('Create account');
+  await t.see('Where should movo look things up?');
+  await t.look('tmdb');
+  await t.type('Your key', 'f3a91c5e7b2d4860a1c9e4d75b8036f2'); await t.press('Check and continue');
   await t.see('Where are your movies and series?');
   if (t.real) t.is((await stranger(t, 'POST', '/setup/owner', { name: 'Second', password: 'another good one', email: null, serverName: 'Home', code: null })).refused, 'taken', 'a second owner');
   await t.look('folders');
@@ -38,12 +41,17 @@ export default async (t) => {
   await t.see('Downloads will arrive', 15000);
   await t.press('Connect'); await t.see('qBittorrent is connected'); await t.see('Add SABnzbd'); await t.press('Continue');
 
-  await t.see('Without it, movo can\'t open titles for you.');
+  await t.see('Without it, you watch in movo.');
   await t.look('player');
   await t.press('Connect Jellyfin');
   await t.type('Address', 'http://192.168.1.20:8096'); await t.type('Name', 'Nóra'); await t.type('Password', 'an invented one'); await t.press('Test and continue');
   await t.see('Which libraries?', 15000);
   await t.press('Connect'); await t.see('Jellyfin is connected'); await t.see('Shows Movies and Series'); await t.press('Continue');
+
+  await t.see('Should movo find subtitles?'); await t.look('subtitles'); await t.press('Skip for now');
+  await t.see('Do you want more scores?');
+  await t.look('scores');
+  await t.press('Skip for now');
 
   await t.see('How should movo reach people?');
   await t.look('messages');
@@ -65,13 +73,13 @@ export default async (t) => {
   await t.press('Continue');
 
   await t.see('Everything works'); await t.see('What\'s missing can wait. You can add it now, or later in Settings.');
-  for (const line of ['and 4 series in the library', 'Finds and downloads new titles', '1 indexer, qBittorrent', 'Opens titles in Jellyfin', 'Backs itself up every night', 'No messages']) await t.see(line);
+  for (const line of ['and 4 series in the library', 'Finds and downloads new titles', '1 indexer, qBittorrent', 'Tells Jellyfin about new films', 'Backs itself up every night', 'No messages', 'No subtitles', 'No score from Rotten Tomatoes']) await t.see(line);
   await t.press('Open movo');
   await t.see('Everything answers'); await t.see('1 indexer, qBittorrent and Jellyfin');
   if (!t.real) return;
   const me = await t.api('GET', '/me'), setup = await t.api('GET', '/setup'), account = await t.api('GET', '/account');
   t.is([me.setupDone, me.person.name, me.person.role, account.person.email], [true, 'Nóra', 'owner', 'nora@example.com'], 'the owner');
-  t.is(setup.skipped, ['messages'], 'what was skipped');
+  t.is(setup.skipped, ['subtitles', 'scores', 'messages'], 'what was skipped');
   t.is((await t.api('GET', '/library/folders')).map((f) => f.path).sort(), ['/media/Movies', '/media/Series'], 'the folders');
   t.is((await t.api('GET', '/indexers')).map((x) => x.name), ['Internet Archive'], 'the indexers');
   t.is((await t.api('GET', '/invites')).length, 1, 'the invites');

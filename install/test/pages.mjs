@@ -1,5 +1,5 @@
 // The real pages in a real browser, from the first start to an update: in Docker, and the way Windows and Mac run movo.
-//   node install/test/pages.mjs <scratch folder> [docker] [keeper]      Uses the ports 6707 and 7707. Needs MOVO_PLAYWRIGHT, the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1), dotnet and openssl.
+//   node install/test/pages.mjs <scratch folder> [docker] [keeper]      Uses the ports 6707 and 7707. Needs MOVO_PLAYWRIGHT, the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1, or another name in MOVO_IMAGE), dotnet and openssl.
 // It builds the web app into server/Movo.Server/wwwroot, a second time with other names for its files, as each new version has. So run it from a copy of the source.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -8,9 +8,10 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, st
 import { fileURLToPath } from 'node:url';
 import { alone, shut } from './alone.mjs';
 import { browser } from '../desktop/test/browser.mjs';
-import { own, shared } from './own.mjs';
+import { image, onlyOne, own, shared } from './own.mjs';
+await onlyOne();
 
-const root = fileURLToPath(new URL('../..', import.meta.url)), at = own('pages'), art = shared('built'), parts = process.argv.slice(3), does = (p) => !parts.length || parts.includes(p), port = 6707, side = 7707, base = `http://127.0.0.1:${port}`, image = 'movo-install-test', pics = `${shared('pictures')}/pages`;
+const root = fileURLToPath(new URL('../..', import.meta.url)), at = own('pages'), art = shared('built'), parts = process.argv.slice(3), does = (p) => !parts.length || parts.includes(p), port = 6707, side = 7707, base = `http://127.0.0.1:${port}`, pics = `${shared('pictures')}/pages`;
 let failed = 0, n = 0; const ok = (good, what) => { if (!good) failed++; console.log(`${good ? 'ok  ' : 'FAIL'}  ${what}`); }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (cmd, args, o = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...o }), sh = (cmd, args, o = {}) => { const r = spawnSync(cmd, args, { encoding: 'utf8', ...o }); return { code: r.status, out: `${r.stdout}${r.stderr}` }; };
 mkdirSync(pics, { recursive: true }); setInterval(() => {}, 1000);

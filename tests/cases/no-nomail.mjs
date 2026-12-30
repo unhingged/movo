@@ -5,10 +5,10 @@ export default async (t) => {
   await first(t);
   await t.press('Forgot the password');
   await t.see('movo can\'t send email here, so somebody gives you a link. With it you choose a new password.');
-  await t.see('Nóra'); await t.see('Can make a link for you, in movo\'s settings');
+  await t.see('Ask whoever runs movo'); await t.see('They can make a link for you, in movo\'s settings'); await t.gone('Nóra');
   await t.look('ask');
   await t.press('I have a code');
-  await t.see('It has six digits. You got it from Nóra or in an email.');
+  await t.see('It has six digits. You got it from whoever runs movo, or in an email.');
   await t.look('code');
 
   await t.as('nora', 'settings-alerts');

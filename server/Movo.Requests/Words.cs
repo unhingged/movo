@@ -12,6 +12,8 @@ public static class Words
 
     public static string Runs(IReadOnlyList<int> a) => a.Count > 2 && a[^1] - a[0] == a.Count - 1 ? $"{a[0]} to {a[^1]}" : List([.. a.Select(n => n.ToString(CultureInfo.InvariantCulture))]);
 
+    public static string File(string path) => path.TrimEnd('/', '\\').Split('/', '\\')[^1];
+
     public static string Gb(long bytes) => (bytes / 1e9) switch
     {
         >= 1000 and var n => string.Create(CultureInfo.InvariantCulture, $"{n / 1000:0.0} TB"),

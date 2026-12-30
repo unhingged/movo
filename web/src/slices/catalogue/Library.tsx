@@ -3,15 +3,17 @@ import { useSearchParams } from 'react-router';
 import { runs, usePerson } from '../../api/me';
 import type { LibraryTitle } from '../../api/types';
 import { Button, Empty, gb, Load, many, Note, Page, Seg, Slot } from '../../kit';
+import { useSubs } from '../subtitles/api';
+import { Calm, lacks, Missing } from '../subtitles/Missing';
 import { useCatalogue, useFolders, useLibrary, useScan, useSettled, type Shown } from './api';
 import { cap, Card, Find, Pick, res, seasons } from './pieces';
 import './catalogue.css';
 import './search.css';
 
 export default function Library() {
-  const [params, setParams] = useSearchParams(), admin = runs(usePerson()), [text, setText] = useState(params.get('q') ?? ''), q = useSettled(text);
-  const by: Shown = { kind: (params.get('show') ?? 'all') as Shown['kind'], genre: params.get('genre') ?? '', sort: params.get('sort') ?? '', q };
-  const all = useLibrary(by), pages = all.data?.pages, first = pages?.[0], plain = by.kind === 'all' && !by.genre && !q && !text, empty = plain && first?.total === 0;
+  const [params, setParams] = useSearchParams(), admin = runs(usePerson()), [text, setText] = useState(params.get('q') ?? ''), q = useSettled(text), subs = useSubs().data;
+  const by: Shown = { kind: (params.get('show') ?? 'all') as Shown['kind'], genre: params.get('genre') ?? '', sort: params.get('sort') ?? '', q, mute: params.get('subtitles') === 'missing' && subs?.service !== 'off' };
+  const all = useLibrary(by), pages = all.data?.pages, first = pages?.[0], plain = by.kind === 'all' && !by.genre && !by.mute && !q && !text, empty = plain && first?.total === 0;
   const set = (k: string, v: string) => setParams((p) => { if (v && v !== 'all') p.set(k, v); else p.delete(k); return p; }, { replace: true });
   useEffect(() => { if (q !== (params.get('q') ?? '')) set('q', q); }, [q]);
 
@@ -26,12 +28,14 @@ export default function Library() {
             <>
               <div className="me-lib">
                 <Seg label="Show" items={[['all', 'All'], ['movie', 'Movies'], ['series', 'Series'], ['gaps', 'Not complete']]} value={by.kind} onChange={(v) => set('show', v)} />
+                {(by.mute || shown[0]!.lacking > 0) && <Missing on={!!by.mute} onChange={(on) => set('subtitles', on ? 'missing' : '')} />}
                 <span className="soft" role="status">{many(total, 'title')}{by.sort === 'size' ? `, ${gb(size)}` : ''}{shown[0]!.instead && <>. Showing results for <b>{shown[0]!.instead}</b></>}</span>
               </div>
               <Slot name="library-asks" />
-              {titles.length ? <div className="shelf">{titles.map((t) => <Card key={t.title.id} of={t.title} sub={says(t, by.sort)} />)}</div>
-                : q && by.kind === 'all' && !by.genre ? <Empty icon="search" title={`Nothing here matches "${q}"`} action={<Button main icon="search" to={`/search?q=${encodeURIComponent(q)}`}>Search everywhere</Button>}>It isn't in the library. Search everywhere, and you can ask for it.</Empty>
-                  : <Empty icon="filter" title="Nothing fits these filters" action={<Button onClick={() => { setText(''); setParams({}, { replace: true }); }}>Show everything</Button>}>{by.kind === 'gaps' ? 'Every series in this selection is complete.' : 'Try another genre, or show everything.'}</Empty>}
+              {titles.length ? <div className="shelf">{titles.map((t) => <Card key={t.title.id} of={t.title} sub={(by.mute && lacks(t)) || says(t, by.sort)} />)}</div>
+                : q && by.kind === 'all' && !by.genre ? <Empty look="strip" icon="search" title={`Nothing here matches "${q}"`} action={<Button main icon="search" to={`/search?q=${encodeURIComponent(q)}`}>Search everywhere</Button>}>It isn't in the library. Search everywhere, and you can ask for it.</Empty>
+                  : <Empty look="strip" icon="filter" title="Nothing fits these filters" action={<Button onClick={() => { setText(''); setParams({}, { replace: true }); }}>Show everything</Button>}>{by.kind === 'gaps' ? 'Every series in this selection is complete.' : by.mute ? 'Every title in this selection has its subtitles.' : 'Try another genre, or show everything.'}</Empty>}
+              {by.mute && titles.length > 0 && !all.hasNextPage && <Calm />}
               {all.hasNextPage && <div className="me-next"><Button busy={all.isFetchingNextPage} onClick={() => void all.fetchNextPage()}>Show more</Button></div>}
             </>
           );
@@ -53,7 +57,7 @@ function Nothing({ admin }: { admin: boolean }) {
   // The note above says what the files wait for. "Nothing" below it would be wrong
   if (admin && scan?.problem && scan.waiting) return null;
   return admin && folders && !folders.length ? <Empty icon="folder" title="movo has no folders yet" action={<Button main to="/settings/folders">Add a folder</Button>}>It needs to know where your movies and series are.</Empty>
-    : <Empty icon="library" title="Nothing in the library yet" action={<Button main to="/discover">Go to Discover</Button>}>{admin ? 'movo shows what it finds in your folders, and everything it adds later.' : "What the household asks for shows up here once it's ready."}</Empty>;
+    : <Empty look="grey" icon="library" title="Nothing in the library yet" action={<Button main to="/discover">Go to Discover</Button>}>{admin ? 'movo shows what it finds in your folders, and everything it adds later.' : "What the household asks for shows up here once it's ready."}</Empty>;
 }
 
 /** Only while there is something to say: it is reading, or it had to stop. */

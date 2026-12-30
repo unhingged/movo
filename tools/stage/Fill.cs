@@ -24,18 +24,19 @@ public sealed class Fill(World w)
     bool Ready => s["setup"].Is("done");
     bool Anybody => s.Each("people").Any();
 
-    /// <summary>The first setup looks through the same folders, so what lies in them is the same.</summary>
-    JsonObject Have => s["have"]!.AsObject() is { Count: > 0 } have ? have : Worlds.World("home")!["have"]!.AsObject();
+    /// <summary>The first setup looks through the same folders, so what lies in them is the same. A home that is set up and has nothing really has nothing.</summary>
+    JsonObject Have => s["have"]!.AsObject() is var have && (have.Count > 0 || Ready) ? have : Worlds.World("home")!["have"]!.AsObject();
     /// <summary>Folders movo was told to leave out, and what lies in them.</summary>
     IEnumerable<JsonObject> Left => s.Each("left").SelectMany(l => l.Each("l"));
     /// <summary>What is in the library under a title that isn't its own.</summary>
     IEnumerable<(string Path, string Title)> Wrong => s["have"]!.AsObject().Where(h => h.Value?.AsObject().Text("file") is not null).Select(h => ($"/media/{h.Value!.AsObject().Text("file")}", Worlds.Title(h.Key).MovoId));
-    IEnumerable<JsonObject> Unmatched => s["have"]!.AsObject().Count > 0 ? s.Each("unmatched") : Worlds.World("home")!.Each("unmatched");
+    IEnumerable<JsonObject> Unmatched => s["have"]!.AsObject().Count > 0 || Ready ? s.Each("unmatched") : Worlds.World("home")!.Each("unmatched");
 
     public async Task Run()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         List<string> took = [];
+        FillSubtitles.Of(s, Have);
         async Task Do(string name, Func<Task> what) { var from = clock.ElapsedMilliseconds; await what(); took.Add($"{name} {clock.ElapsedMilliseconds - from}"); }
         Disks();
         w.Clock.Set(now.AddDays(-8));
@@ -51,7 +52,7 @@ public sealed class Fill(World w)
         var past = s.Each("requests").Where(r => r.Text("state") == "ready").ToList();
         if (s.Each("folders").Any()) await w.Rows(db =>
         {
-            foreach (var (f, i) in s.Each("folders").Select((f, i) => (f, i))) db.Add(new Folder { Id = f.Text("id")!, Path = f.Text("path")!, Kind = f.Text("kind") == "series" ? TitleKind.Series : TitleKind.Movie, Tag = f.Text("tag"), AddedAt = now.AddDays(-200).AddMinutes(i) });
+            foreach (var (f, i) in s.Each("folders").Select((f, i) => (f, i))) db.Add(new Folder { Id = f.Text("id")!, Path = f.Text("path")!, Kind = f.Text("kind") == "series" ? TitleKind.Series : TitleKind.Movie, Tag = f.Text("tag"), QualityId = f.Text("quality"), AddedAt = now.AddDays(-200).AddMinutes(i) });
         });
         await Do("past", async () => { foreach (var r in past) await Request(r); });
         Library();
@@ -72,9 +73,13 @@ public sealed class Fill(World w)
         await Do("counts", Counts);
         await Do("refused", Refuse);
         await Do("parted", Parted);
+        await Do("subtitles", () => FillSubtitles.Run(w));
         Machine.Level();
         await Do("notify", () => FillNotify.Run(w));
-        if (Anybody && answers is null) await w.Use<Db>(async db => answers = ([.. await db.Set<Answer>().AsNoTracking().ToListAsync()], [.. await db.Set<Known>().AsNoTracking().ToListAsync()]));
+        if (Anybody) await Do("places", () => Film.Fill(w));
+        if (Anybody && answers is null) await w.Use<Db>(async db => answers = ([.. await db.Set<Answer>().AsNoTracking().Where(a => !a.Key.StartsWith("omdb/")).ToListAsync()], [.. await db.Set<Known>().AsNoTracking().ToListAsync()]));
+        // Everything above needed the movie database. A setup that hasn't come that far, or left it out, has no key yet
+        if (Anybody && !Ready && (Step("step") is "welcome" or "owner" or "tmdb" || s["setup"].Texts("skipped").Contains("tmdb"))) await w.Set<Movo.Catalogue.CatalogueSettings>(c => c.Key = null);
         w.Outside.Web.Quick = false;
         if (Environment.GetEnvironmentVariable("STAGE_TIMES") is not null) Console.WriteLine(string.Join(", ", took));
     }
@@ -137,25 +142,32 @@ public sealed class Fill(World w)
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             // movo reads the languages from the names, and the prototype's rule for them is this one
             string first = title.Language, sound = string.Join(' ', (h.Texts("sound") is { Length: > 0 } said ? said : id.Length % 2 == 1 ? ["English", "Hungarian"] : ["English"]).Select(l => l == "English" ? first : l).Distinct());
-            string[] subs = h.Texts("subs") is { Length: > 0 } read ? read : ["English", "Hungarian"];
             // One that movo took for this title, and that is another one
-            if (h.Text("file") is { } wrong) { Put($"/media/{wrong}", size, q, added, h.Number("min") ?? 155); continue; }
-            if (title.Kind is TitleKind.Movie) { Put($"{folder}/{name} {q} {sound}.mkv", size, q, added, title.Minutes, subs); continue; }
+            if (h.Text("file") is { } wrong) { Put($"/media/{wrong}", size, q, added, h.Number("min") ?? 155, title, "English"); continue; }
+            // One that somebody had before movo, alone or beside the one movo brought
+            if (h.Text("mine") is { } mine)
+            {
+                var alone = h.Number("mineSize") is null;
+                Put($"{folder}/{mine}", (long)((h.Number("mineSize") ?? h.Number("size"))!.Value * 1e9), mine.Contains("720p") ? "720p" : "1080p", added.AddDays(-30), title.Minutes, alone ? title : null, sound);
+                if (alone) continue;
+            }
+            if (title.Kind is TitleKind.Movie) { Put($"{folder}/{name} {q} {sound}.mkv", size, q, added, title.Minutes, title, sound); continue; }
 
             // What isn't out yet can't be here
             var (gaps, today) = (h["gaps"]?.AsObject(), now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             var all = h.Numbers("seasons").SelectMany(n => Enumerable.Range(1, title.Seasons[n - 1].Count).Where(e => string.CompareOrdinal(title.Seasons[n - 1][e - 1].Date, today) <= 0 && (gaps?[$"{n}"] is not JsonArray g || g.All(x => (int)x! != e))).Select(e => (Season: n, Number: e))).ToList();
             var show = name[..name.LastIndexOf(" (", StringComparison.Ordinal)];
-            foreach (var e in all) Put($"{folder}/Season {e.Season:00}/{show} S{e.Season:00}E{e.Number:00} {q} {sound}.mkv", size / all.Count, q, added, title.Seasons[e.Season - 1][e.Number - 1].Minutes, subs);
+            foreach (var e in all) Put($"{folder}/Season {e.Season:00}/{show} S{e.Season:00}E{e.Number:00} {q} {sound}.mkv", size / all.Count, q, added, title.Seasons[e.Season - 1][e.Number - 1].Minutes, title, sound);
         }
 
         foreach (var u in Unmatched.Concat(Left)) Put($"/media/{u.Text("file")}", (long)((u.Number("size") ?? 8) * 1e9), u.Text("file")!.Contains("2160p") ? "2160p" : u.Text("file")!.Contains("720p") ? "720p" : "1080p", now.AddDays(-20), u.Number("min") is { } min and > 0 ? min : 34);
 
-        static void Put(string path, long size, string q, DateTimeOffset at, double minutes, params string[] subs)
+        static void Put(string path, long size, string q, DateTimeOffset at, double minutes, Title? title = null, string sound = "")
         {
-            Programs.File(path, size, q == "2160p" ? 2160 : q == "720p" ? 720 : 1080, minutes: minutes);
+            var lines = q == "2160p" ? 2160 : q == "720p" ? 720 : 1080;
+            Programs.File(path, size, lines, minutes: minutes, film: title is not null ? FillSubtitles.Film(title, path, lines, FillSubtitles.Sounds(sound.Split(' ')), minutes) : null);
             File.SetLastWriteTimeUtc(path, at.UtcDateTime);
-            foreach (var l in subs) File.WriteAllText(Path.ChangeExtension(path, $"{(l == "Hungarian" ? "hu" : "en")}.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+            if (title is not null) FillSubtitles.Beside(title, path, minutes);
         }
     }
 
@@ -186,7 +198,7 @@ public sealed class Fill(World w)
         {
             foreach (var (p, i) in s.Each("people").Select((p, i) => (p, i)))
             {
-                var (id, jellyfin) = (p.Text("id")!, p.Text("via") == "jellyfin");
+                var (id, jellyfin) = (p.Text("id")!, p.Text("via") == "jellyfin" || s["seen"]?[p.Text("id")!] is not null);
                 db.People.Add(new()
                 {
                     Id = id, Name = p.Text("name")!, Email = p.Text("email"), Role = Enum.Parse<Role>(p.Text("role")!, true), SkipsApproval = p.Text("role") == "owner", JellyfinId = jellyfin ? $"j-{id}" : null, PasswordHash = jellyfin ? null : "stage:1", JoinedAt = now.AddDays(-60).AddMinutes(i),
@@ -221,19 +233,33 @@ public sealed class Fill(World w)
     }
 
     /// <summary>The steps of the first setup, by the names the real pages give them.</summary>
-    static readonly string[] Guide = ["welcome", "owner", "folders", "library", "quality", "indexers", "clients", "player", "messages", "household", "done"];
+    string[] Guide => ["welcome", "owner", "tmdb", "folders", "library", "quality", "indexers", "clients", "player", "subtitles", "scores", "messages", "household", "done"];
+
+    string Step(string key) => Guide[(int)(s["setup"].Number(key) ?? s["setup"].Number("step") ?? 0)];
 
     async Task Connected()
     {
         var all = w.Host.Services;
         var address = s["server"].Text("url")!;
+        // The prototype's household lives in Hungary
+        await w.Set<Movo.Catalogue.CatalogueSettings>(c => (c.Region, c.Key) = ("HU", Anybody ? Lock(all, "5a6e5a6e5a6e5a6e5a6e5a6e5a6e5a6e") : null));
+        // IMDb's scores came this morning, and what OMDb says about the prototype's titles is here already when there is a key
+        Scores.Had(World.Data, now);
+        await w.Set<Movo.Catalogue.ScoreSettings>(c => (c.Imdb, c.Key) = (s["imdb"] is not JsonValue off || (bool)off, s["omdb"].Text("key") is { } omdb ? Lock(all, omdb) : null));
+        if (s["omdb"] is JsonObject o)
+        {
+            await w.Set<Movo.Catalogue.OmdbUse>(u => (u.Day, u.Asked) = (DateOnly.FromDateTime(now.UtcDateTime), (int)(o.Number("asked") ?? 0)));
+            await w.Rows(db => db.AddRange(Scores.Known(now)));
+        }
+
+        foreach (var (person, series) in s["seen"] as JsonObject ?? [])
+            foreach (var (title, at) in series!.AsObject()) w.Outside.Player.Seen[($"j-{person}", title)] = ((int)at![0]!, (int)at[1]!, (int)(at[2] ?? 0)!);
         await w.Set<ServerInfo>(i => { i.Name = Anybody ? s["server"].Text("name")! : i.Name; i.SetupDone = Ready; if (Ready) i.Address = address; });
         if (Ready) await w.Set<Movo.Notify.Addresses>(a => a.Home = address);
         // Without a download app the past couldn't have happened, so an owner who has none yet had one until now
         await Apps(Bare ? Worlds.World("home")! : s);
         if (!Ready && Anybody)
         {
-            string Step(string key) => Guide[(int)(s["setup"].Number(key) ?? s["setup"].Number("step") ?? 0)];
             await w.Set<Movo.People.SetupGuide>(g => (g.At, g.Far, g.Skipped) = (Step("step"), Step("max"), [.. s["setup"].Texts("skipped")]));
         }
 
@@ -253,7 +279,12 @@ public sealed class Fill(World w)
 
         if (s["mailSetup"] is JsonObject draft)
             await w.Set<EmailPlan>(p => (p.Started, p.Done, p.Domain, p.From, p.Key) = (true, [EmailStep.Account, EmailStep.Domain, EmailStep.Records, EmailStep.Key, EmailStep.From], draft.Text("domain"), draft.Text("from"), Lock(all, "re_StageStageStage9fQ2")));
-        if (s["server"].Text("newer") is { } newer && all.GetRequiredService<IUpdates>() is StandInUpdates updates) await Newer(updates, newer);
+        if (all.GetRequiredService<IUpdates>() is StandInUpdates updates)
+        {
+            if (s["server"].Text("host") == "docker") (updates.ByButton, updates.Command) = (false, "docker compose pull\ndocker compose up -d");
+            updates.CanCheck = !s["server"].Is("noKey");
+            if (s["server"].Text("newer") is { } newer) await Newer(updates, newer);
+        }
         if (!Anybody)
         {
             // Nobody has connected anything, and movo has read its list of sites all the same
@@ -401,12 +432,12 @@ public sealed class Fill(World w)
         if (!Ready) return;
         // A ready request brought its title as well. What lies there now is the prototype's file, so that is what movo has to know
         var landed = await w.Use<Db, List<Job>>(db => db.Set<Job>().AsNoTracking().Where(j => j.Stage == Stage.Landed).ToListAsync());
-        // What movo took for another title was there before movo
-        var mine = s["have"]!.AsObject().Where(h => h.Value is not null && h.Value.AsObject().Text("file") is null).OrderByDescending(h => h.Value.Number("added")).ToList();
+        // What movo took for another title was there before movo, and what somebody had
+        var mine = s["have"]!.AsObject().Where(h => h.Value is not null && h.Value.AsObject().Text("file") is null && (h.Value.AsObject().Text("mine") is null || h.Value.Number("mineSize") is not null)).OrderByDescending(h => h.Value.Number("added")).ToList();
         foreach (var (id, h) in mine)
         {
             var (title, at) = (await w.Host.Services.GetRequiredService<ICatalogue>().Title(Worlds.Title(id).MovoId), h.Moment("added")!.Value);
-            var files = Directory.EnumerateFiles(h.Text("path")!, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => new FileInfo(f)).ToList();
+            var files = Directory.EnumerateFiles(h.Text("path")!, "*", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != h.Text("mine")).Order(StringComparer.Ordinal).Select(f => new FileInfo(f)).ToList();
             var facts = new ReleaseFacts(title.Name, title.Year, h.Text("q") == "2160p" ? 2160 : 1080, null, null, false, false, null, [], [], [], null, false);
             EpisodeRef[] Of(string path) => Regex.Match(path, @"S(\d+)E(\d+)") is { Success: true } m ? [new(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value))] : [];
             string Stamp(FileInfo f) => Movo.Downloads.Disk.Stamp(f.FullName)!;
@@ -431,6 +462,10 @@ public sealed class Fill(World w)
                 await db.SaveChangesAsync();
             });
         }
+
+        // What movo asks about two copies stands with the request
+        foreach (var r in s.Each("requests").Where(r => r.Text("both") is { Length: > 0 }))
+            await w.Use<Db>(db => db.Set<Movo.Requests.Request>().Where(x => x.Id == r.Text("id")).ExecuteUpdateAsync(u => u.SetProperty(x => x.Both, r.Text("both"))));
     }
 
     // ---------- Requests ----------
@@ -559,8 +594,11 @@ public sealed class Fill(World w)
         await db.Set<Outgoing>().ExecuteDeleteAsync();
         await db.Set<NoteRow>().ExecuteDeleteAsync();
         await db.Set<Telling>().ExecuteDeleteAsync();
+        // Asking took a moment, and nobody is told before somebody asked
+        var asked = await db.Set<Movo.Requests.Request>().ToDictionaryAsync(r => r.Id, r => r.AskedAt);
+        DateTimeOffset At(JsonNode n) => n.Moment("at")!.Value is var at && n.Text("kind") is "asked" && asked.TryGetValue(n.Text("req") ?? "", out var since) && since > at ? since : at;
         foreach (var n in s.Each("notes"))
-            db.Add(new NoteRow { Id = Ids.New(), PersonId = n.Text("to")!, Kind = Enum.Parse<NewsKind>(n.Text("kind")!, true), Text = n.Text("text")!, TitleId = n.Text("title") is { } t ? Worlds.Title(t).MovoId : null, Link = n.Text("req") is { } r ? $"/requests/{r}" : null, At = n.Moment("at")!.Value, ReadAt = n.Is("read") ? n.Moment("at") : null });
+            db.Add(new NoteRow { Id = Ids.New(), PersonId = n.Text("to")!, Kind = n.Text("kind") == "subs" ? NewsKind.Ready : Enum.Parse<NewsKind>(n.Text("kind")!, true), Text = n.Text("text")!, TitleId = n.Text("title") is { } t ? Worlds.Title(t).MovoId : null, Link = n.Text("kind") == "ready" && n.Text("title") is { } ready ? $"/title/{Worlds.Title(ready).MovoId}" : n.Text("req") is { } r ? $"/requests/{r}" : null, At = At(n), ReadAt = n.Is("read") ? n.Moment("at") : null });
         await db.SaveChangesAsync();
     });
 

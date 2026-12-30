@@ -80,7 +80,7 @@ public sealed class AskTests
         // More of the same request is the same ask
         Assert.Equal(AskOutcome.Added, (await Ask(h.Aron, "s-95480", [2])).Outcome);
         var no = await h.Aron.Send("POST", "/api/requests", new AskFor("m-496243", null, null, null)).Problem();
-        Assert.Equal(("limit", "No asks left this week. The next one frees up on Sunday."), (no.Code, no.Message));
+        Assert.Equal(("limit", "No requests left this week. The next one frees up on Sunday."), (no.Code, no.Message));
         var left = (await h.Aron.Send("GET", "/api/requests/title/m-496243").Read<TitleAsk>()).Left;
         Assert.Equal((0, h.Clock.Now.AddDays(5)), (left.Count, left.FreesAt));
         // Joining works without one
@@ -196,7 +196,7 @@ public sealed class AskTests
         await Limit(h, "aron", 1, LimitPer.Month);
         await Ask(h.Aron, "m-666277");
         h.Clock.Now += TimeSpan.FromDays(29);
-        Assert.Equal("No asks left this month. The next one frees up tomorrow.", (await h.Aron.Send("POST", "/api/requests", new AskFor("m-496243", null, null, null)).Problem()).Message);
+        Assert.Equal("No requests left this month. The next one frees up tomorrow.", (await h.Aron.Send("POST", "/api/requests", new AskFor("m-496243", null, null, null)).Problem()).Message);
         h.Clock.Now += TimeSpan.FromDays(1.01);
         await Ask(h.Aron, "m-496243");
     }

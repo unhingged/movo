@@ -107,7 +107,7 @@ export const effect = (f: Forecast, bySize: boolean) => (!f.offer ? 'nothing fit
 export const freesUp = (l: AsksLeft) => (l.freesAt ? ` The next one frees up ${on(l.freesAt)}.` : '');
 export function asksLeft(l: AsksLeft): string {
   if (!l.limit || l.count == null) return '';
-  return l.count ? `You have ${l.count} of ${l.limit.count} asks left this ${l.limit.per}.` : `No asks left this ${l.limit.per}.${freesUp(l)}`;
+  return l.count ? `You have ${l.count} of ${l.limit.count} requests left this ${l.limit.per}.` : `No requests left this ${l.limit.per}.${freesUp(l)}`;
 }
 
 export const onItsWay = (s: RequestView['state']) => !['asked', 'ready', 'declined'].includes(s);

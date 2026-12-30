@@ -5,7 +5,7 @@ using Movo.Contracts;
 namespace Movo.Downloads;
 
 /// <summary>Makes a plan for every file of a download, and carries it out so that the power can go at any moment.</summary>
-public sealed partial class Filing(Db db, Where where, ILibrary library, ICatalogue catalogue, Asked asked, Settings settings, Between between, TimeProvider clock)
+public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary library, ICatalogue catalogue, Asked asked, Settings settings, Between between, TimeProvider clock)
 {
     /// <summary>A release that names no language is in the one the film was made in. The file's own sound says it when it's known.</summary>
     public async Task<IReadOnlyList<string>> TagsOf(TitleInfo title, ReleaseFacts facts, CancellationToken cancel) =>
@@ -470,6 +470,89 @@ public sealed partial class Filing(Db db, Where where, ILibrary library, ICatalo
         foreach (var old in await db.Set<Job>().Where(j => j.Id != job.Id && j.Stage == Stage.Landed && !j.Replaced).ToListAsync(cancel)) if (old.Title.Id == job.Real.Id || old.Instead?.Id == job.Real.Id) old.Replaced = !left.Contains(old.Id) && !old.Plan.Any(p => p.Stamp is { } stamp && (p.Kind is InsideKind.Disc ? stamp == Disk.FolderStamp(p.To) : Disk.Fits(p.To, stamp)));
         await db.SaveChangesAsync(cancel);
         return gone;
+    }
+
+    // ---------- A film from before movo ----------
+
+    /// <summary>
+    /// The one file of a movie that was there before movo, as it lies on the disk at this moment. Film is null when movo leaves everything alone, and Why is the reason. Both are null when there is no such file.
+    /// </summary>
+    public async Task<(OldFilm? Film, string? Why)> Theirs(string titleId, CancellationToken cancel)
+    {
+        var held = (await library.Of(titleId, cancel))?.Files ?? [];
+        var paths = held.Select(f => f.Path).ToList();
+        var ours = (await db.Set<Filed>().AsNoTracking().Where(f => paths.Contains(f.Path)).Select(f => f.Path).ToListAsync(cancel)).ToHashSet();
+        var folders = await library.Folders(cancel);
+        var theirs = new List<(HeldFile File, LibraryFolder? In)>();
+        foreach (var file in held.Where(f => !ours.Contains(f.Path)))
+        {
+            var root = folders.Where(f => Disk.Inside(file.Path, f.Path)).MaxBy(f => f.Path.Length);
+            if (root is not null && !Directory.Exists(root.Path)) return (null, "The disk it is on isn't there right now.");
+            if (root is null || Path.Exists(file.Path)) theirs.Add((file, root));
+        }
+
+        if (theirs is not [var (one, folder)]) return (null, theirs.Count == 0 ? null : $"There are {theirs.Count} files of it from before movo.");
+        var path = one.Path;
+        if (folder is null || Disk.SameFolder(path, folder.Path) || Path.GetFullPath(path) != path) return (null, "It isn't in a library folder of movo any more.");
+        if (folder.Kind is not TitleKind.Movie || one.Episodes.Count > 0) return (null, "It isn't a movie.");
+        if (Disk.Linked(path, folder.Path)) return (null, "It is reached through a link.");
+        if (!File.Exists(path)) return (null, "It is a folder with several files.");
+        if (Disk.Stamp(path) is not { } stamp || stamp.Split(':') is not [var size, var time, { Length: > 0 }]) return (null, "movo can't read it.");
+        if (await Uses(path, folder.Path, cancel) is { } used) return (null, used);
+        return (new(path, Convert.ToInt64(size, 16), new(Convert.ToInt64(time, 16), TimeSpan.Zero), stamp), null);
+    }
+
+    /// <summary>Why this file is a download app's too, or null. An app can have it in a place movo knows by another name or not at all, and then the same name is enough to leave it alone.</summary>
+    async Task<string?> Uses(string path, string root, CancellationToken cancel)
+    {
+        var (saved, places) = (await where.Apps(cancel), await where.Places(cancel));
+        var names = Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in saved.All)
+        {
+            IReadOnlyList<Held> held;
+            try { var open = await apps.Open(app, cancel); held = await apps.Try(app, () => open.Holds(cancel)); }
+            catch (Problem) { return $"{app.Name} doesn't answer, so movo can't tell whether it still uses it."; }
+            if (held.Any(h => Where.Ours(app, places, h.Path) is { } at ? Disk.Inside(path, at) || Disk.Inside(at, path) : names.Contains(h.Path.TrimEnd('/', '\\').Split('/', '\\')[^1]))) return $"{app.Name} uses it right where it is.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The film from before movo that somebody wanted replaced. It goes last of all, and only while everything is as it was when they pressed. Whatever differs, both stay and Requests asks.
+    /// Doing it again after a power cut changes nothing. Gives back its path when it is gone.
+    /// </summary>
+    public async Task<string?> TakeTheirs(Job job, CancellationToken cancel)
+    {
+        if (job.Old is not { Told: false } old) return null;
+        if (!old.Over)
+        {
+            string? stays;
+            try { stays = await Goes(job, old.Film, cancel); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stays = "movo isn't allowed to delete it, or another program is using it."; }
+            job.Old = old = old with { Over = true, Stays = stays };
+            await db.SaveChangesAsync(cancel);
+            between.Here("old film saved");
+        }
+
+        return old.Stays is null && !Path.Exists(old.Film.Path) ? old.Film.Path : null;
+    }
+
+    /// <summary>Deletes exactly this one file, or says why not. Null when it is gone.</summary>
+    async Task<string?> Goes(Job job, OldFilm film, CancellationToken cancel)
+    {
+        if (job.RequestId.Length == 0 || job.Before is not null || job.Real.Kind is not TitleKind.Movie || job.Real.Id != job.Title.Id) return "Something else came than what was asked for.";
+        var (now, why) = await Theirs(job.Real.Id, cancel);
+        if (now is null) return why ?? (Path.Exists(film.Path) ? "It belongs to another title by now." : null);
+        if (now with { By = film.By } != film) return "It isn't the same file any more.";
+        var news = job.Plan.Where(p => p.Kind is InsideKind.Video).ToArray();
+        if (news.Any(p => Disk.SameFile(p.To, film.Path))) return "It is the same file as the new one.";
+        if (news.Length == 0 || news.Any(p => !p.Done || p.Trouble is not null || !Disk.Fits(p.To, p.Stamp, sure: true)) || job.Files.Any(f => f.Cut && news.Any(p => p.From == f.Full))) return "The new one isn't complete.";
+        foreach (var p in news) Disk.Settle(p.To);
+        between.Here("old film goes");
+        if (!Disk.Delete(film.Path, film.Stamp)) return "It isn't the same file any more.";
+        between.Here("old film gone");
+        return null;
     }
 
     /// <summary>Takes back what was put in place before somebody stopped it.</summary>

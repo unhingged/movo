@@ -62,7 +62,7 @@ public static class MovoHost
         services.ConfigureHttpJsonOptions(o => Json.Strict(Json.Set(o.SerializerOptions)));
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<Bus>().AddSingleton<Live>().AddSingleton<Secrets>().AddSingleton<IPasswordHasher<Person>, PasswordHasher<Person>>();
+        services.AddSingleton<Bus>().AddSingleton<Live>().AddSingleton<Tries>().AddSingleton<Secrets>().AddSingleton<IPasswordHasher<Person>, PasswordHasher<Person>>();
         services.AddScoped<Sessions>().AddScoped<Settings>();
         foreach (var module in modules)
         {
@@ -91,7 +91,8 @@ public static class MovoHost
         {
             var server = await all.Get<ServerInfo>(c.RequestAborted);
             var me = Caller.Of(c.User) is { } caller ? await db.People.FindAsync([caller.Id], c.RequestAborted) : null;
-            return new Me(me?.View(), server.SetupDone, server.Name, Version);
+            // People call their server "Nóra's movo", and that is nobody's business before they signed in
+            return new Me(me?.View(), server.SetupDone, me is null ? "" : server.Name, Version);
         }).AllowAnonymous();
         foreach (var module in modules) module.Endpoints(api);
         api.MapFallback(() => { throw Problem.Missing("There is nothing at this address."); }).AllowAnonymous();
@@ -130,11 +131,17 @@ public static class MovoHost
         return next(c);
     }
 
+    /// <summary>These addresses open something by themselves: a film while it plays, and an account on a TV. Whoever reads the log may not get in with them.</summary>
+    static readonly string[] Opening = ["/api/play/s", "/api/pair"];
+
+    static string Plain(PathString path) => Opening.FirstOrDefault(o => path.StartsWithSegments(o)) is { } start ? $"{start}/…" : path.ToString();
+
     static async Task Guard(HttpContext c, RequestDelegate next)
     {
         var path = c.Request.Path;
         var headers = c.Response.Headers;
-        headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        // The one page from somewhere else: YouTube's player for a trailer, at the address it has for more privacy. A film that arrives in pieces is put together in the page itself, which is blob:
+        headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
         headers.XContentTypeOptions = "nosniff";
         headers["Referrer-Policy"] = "no-referrer";
         if (path.StartsWithSegments("/api")) headers.CacheControl = "no-store";
@@ -150,7 +157,7 @@ public static class MovoHost
         // Whoever left isn't waiting for an answer
         catch (Exception e) when (!c.Response.HasStarted && !c.RequestAborted.IsCancellationRequested)
         {
-            c.RequestServices.GetRequiredService<ILogger<Db>>().LogError(e, "{Method} {Path} broke", c.Request.Method, path);
+            c.RequestServices.GetRequiredService<ILogger<Db>>().LogError(e, "{Method} {Path} broke", c.Request.Method, Plain(path));
             c.Response.ContentLength = null;
             await Say(500, new("broke", "movo couldn't do that. Its log says more.", null));
         }

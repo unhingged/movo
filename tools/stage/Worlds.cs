@@ -11,7 +11,14 @@ public sealed record Title(string Id, TitleKind Kind, int Number, string Name, i
     public string MovoId => $"{(Kind is TitleKind.Movie ? 'm' : 's')}-{Number}";
     /// <summary>What it is called in Hungarian and where it was made.</summary>
     public string[] Also { get; init; } = [];
+    /// <summary>The day a film that isn't out yet comes to the cinema, and the services that have it.</summary>
+    public string? Out { get; init; }
+    public string[] On { get; init; } = [];
     public string Imdb => $"tt{1_000_000 + Number:0000000}";
+    /// <summary>What its page says besides: scores, votes, age, countries, who made it. The movie database and the two sources of scores say it to movo.</summary>
+    public JsonObject? Facts { get; init; }
+    /// <summary>Whether there is a trailer.</summary>
+    public bool Trailer => !Facts.Is("mute") && Id != "glass-harbour";
 
     /// <summary>The language it was made in, as movo writes it, and as the movie database does.</summary>
     public string Language => Id switch { "parasite" or "past-lives" => "Korean", "spirited-away" or "shogun" => "Japanese", "amelie" or "portrait-lady-fire" => "French", _ => "English" };
@@ -39,7 +46,11 @@ public static class Worlds
     public static readonly IReadOnlyList<Title> Titles = [.. All["titles"]!.AsArray().Select(t => Read(t!.AsObject()))];
     static readonly Dictionary<string, Title> ById = Titles.ToDictionary(t => t.Id);
 
-    public static Title Title(string id) => ById[id];
+    /// <summary>Films that aren't out yet, and the services that stream the others.</summary>
+    public static readonly IReadOnlyList<Title> Soon = [.. All["soon"] is JsonArray soon ? soon.Select(t => Read(t!.AsObject())) : []];
+    public static readonly IReadOnlyList<string> Services = [.. All.Texts("services")];
+
+    public static Title Title(string id) => ById.TryGetValue(id, out var t) ? t : Soon.Single(s => s.Id == id);
 
     static Title Read(JsonObject t)
     {
@@ -48,7 +59,7 @@ public static class Worlds
         var more = All["episodes"]![id];
         return new(id, series ? TitleKind.Series : TitleKind.Movie, series ? Series[id] : (int)t["tmdb"]!, t.Text("t")!, (int)t["y"]!, t["min"] is { } m ? (int)m : 0, [.. t["g"]!.AsArray().Select(g => (string)g!)], (double)t["r"]!, t.Text("by")!,
             t.Text("cast")!.Split(", "), t.Text("s")!, more?["status"]?.GetValue<string>() ?? "Released",
-            more is null ? [] : [.. more["seasons"]!.AsArray().Select(s => (IReadOnlyList<Part>)[.. s!.AsArray().Select(e => new Part((string)e![0]!, (string)e[1]!, (int)e[2]!, e.AsArray().Count > 3 && (int)e[3]! == 1))])]) { Also = t.Texts("also") };
+            more is null ? [] : [.. more["seasons"]!.AsArray().Select(s => (IReadOnlyList<Part>)[.. s!.AsArray().Select(e => new Part((string)e![0]!, (string)e[1]!, (int)e[2]!, e.AsArray().Count > 3 && (int)e[3]! == 1))])]) { Facts = All["facts"]?[id] as JsonObject, Out = t.Text("out"), On = t.Texts("on"), Also = t.Texts("also") };
     }
 
     public static IEnumerable<string> Names => All["worlds"]!.AsObject().Select(w => w.Key);

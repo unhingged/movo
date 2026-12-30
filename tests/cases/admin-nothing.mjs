@@ -9,7 +9,7 @@ export default async (t) => {
   await t.look('releases');
   await t.press('Done');
   await t.press('Allow a small file, 3.7 GB');
-  await t.see('The dark part is what this takes.');
+  await t.see('The filled part is what this takes.');
   await t.look('small');
   await t.press('Get this one now');
   await t.see('Done. movo gets the 3.7 GB one.');

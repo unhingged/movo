@@ -21,6 +21,19 @@ services:
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # An NVIDIA card makes films smaller with less work. Optional: README.md, "NVIDIA on Linux". Without such a card Docker doesn't start movo with these lines
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    # The same for an Intel or AMD card on Linux: "Intel or AMD on Linux". "stat -c %g /dev/dri/renderD128" shows the number for the last line
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "993"
 
   # Downloads torrents. http://localhost:8080, in movo http://qbittorrent:8080
   # The name is admin. "docker logs qbittorrent" shows its legal notice and a password that is good until the next start.

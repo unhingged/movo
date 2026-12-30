@@ -43,9 +43,12 @@ public static class Course
     /// <summary>What a yes would be a yes to. The same wish always gives the same text, also when something was added and taken back.</summary>
     public static string About(this Request r)
     {
-        var (seasons, episodes) = r.State is RequestState.Asked ? (r.Wish.Seasons, r.Wish.Episodes) : (r.More?.Seasons ?? [], r.More?.Episodes ?? []);
+        var (seasons, episodes) = r.Waits();
         return string.Join(' ', seasons.Order().Select(s => $"s{s}").Concat(episodes.OrderBy(e => (e.Season, e.Number)).Select(e => $"s{e.Season}e{e.Number}")));
     }
+
+    /// <summary>What of it still needs a yes.</summary>
+    public static (IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes) Waits(this Request r) => r.State is RequestState.Asked ? (r.Wish.Seasons, r.Wish.Episodes) : (r.More?.Seasons ?? [], r.More?.Episodes ?? []);
 
     public static bool Finished(this RequestState s) => s is RequestState.Ready or RequestState.Declined;
 

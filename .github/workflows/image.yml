@@ -51,16 +51,29 @@ jobs:
           load: true
           tags: movo:try
 
-      # An image that doesn't start is never published
+      # An image that doesn't start is never published. Ten fresh starts, because something that only sometimes stops a start is easy to miss
       - name: See that it starts
         run: |
-          docker run -d --name movo -p 127.0.0.1:6686:6686 movo:try
-          for i in $(seq 1 60); do
-            curl -fsS -o /dev/null http://127.0.0.1:6686/live/ready && curl -fsS http://127.0.0.1:6686/ | grep -q '<div id=' && { echo "It answers after $i s"; exit 0; }
-            sleep 1
+          slowest=0
+          for round in $(seq 1 10); do
+            docker run -d --name movo -p 127.0.0.1:6686:6686 movo:try > /dev/null
+            began=$(date +%s); ready=
+            while [ $(( $(date +%s) - began )) -lt 60 ]; do
+              curl -fsS -m 5 -o /dev/null http://127.0.0.1:6686/live/ready 2> /dev/null && curl -fsS -m 5 http://127.0.0.1:6686/ | grep -q '<div id=' && { ready=yes; break; }
+              sleep 0.2
+            done
+            took=$(( $(date +%s) - began ))
+            [ -n "$ready" ] || { echo "Start $round: no answer in $took s"; docker logs movo; exit 1; }
+            [ "$took" -le "$slowest" ] || slowest=$took
+            docker rm -f -v movo > /dev/null
           done
-          docker logs movo
-          exit 1
+          echo "10 starts, the slowest answered after $slowest s"
+
+      # Without these two movo starts, but no film does. Each kind of computer has packages of its own, so both are tried before anything is published
+      - name: See that ffmpeg starts, for Intel, AMD and ARM
+        run: |
+          docker buildx build --platform linux/arm64 --load -f install/docker/Dockerfile --build-arg VERSION=${{ steps.version.outputs.number }} -t movo:try-arm64 .
+          for image in movo:try movo:try-arm64; do install/test/films.sh "$image"; done
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.ref_type == 'tag'

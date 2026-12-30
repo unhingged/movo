@@ -34,14 +34,14 @@ export async function keep<T>(queryKey: readonly string[], now: T | ((before: T 
   if (asked) void queries.invalidateQueries(one);
 }
 
-/** api<PersonView[]>('GET', '/people'). The header tells the server that the question comes from movo's own page. `headers` is for what must not stand in an address, such as the code from movo's window. */
+/** api<PersonView[]>('GET', '/people'). The header tells the server that the question comes from movo's own page. A Blob as the body goes as it is. `headers` is for what must not stand in an address, such as the code from movo's window. */
 export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: `/${string}`, body?: unknown, headers?: Record<string, string>): Promise<T> {
   let answer: Response;
   try {
     answer = await fetch(`/api${path}`, {
       method,
-      headers: { ...headers, 'X-Movo': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { ...headers, 'X-Movo': '1', ...(body === undefined ? {} : { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }) },
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiProblem('offline', "movo doesn't answer. Check that it runs, then try again.");

@@ -8,8 +8,8 @@ namespace Movo.Requests;
 /// What Downloads and the others say. The same thing can be said twice, late, or about something movo doesn't know any more: each is written
 /// so that hearing it again changes nothing.
 /// </summary>
-public sealed class Ears(Book book, Looker looker, Desk desk, IDownloads downloads, Eyes eyes) :
-    IHandle<DownloadMoved>, IHandle<DownloadFinished>, IHandle<DownloadStuck>, IHandle<DownloadFreed>, IHandle<Reachable>, IHandle<DownloadFailed>, IHandle<CheckNeeded>, IHandle<DownloadLanded>,
+public sealed class Ears(Book book, Looker looker, Desk desk, IDownloads downloads, Eyes eyes, Bus bus) :
+    IHandle<DownloadMoved>, IHandle<DownloadFinished>, IHandle<DownloadStuck>, IHandle<DownloadFreed>, IHandle<Reachable>, IHandle<TasteChanged>, IHandle<DownloadFailed>, IHandle<CheckNeeded>, IHandle<DownloadLanded>, IHandle<OldFilmSettled>,
     IHandle<LibraryChanged>, IHandle<PersonLeft>, IHandle<DataRestored>
 {
     static readonly TimeSpan PauseTime = TimeSpan.FromSeconds(30);
@@ -101,6 +101,42 @@ public sealed class Ears(Book book, Looker looker, Desk desk, IDownloads downloa
 
     public Task Handle(Reachable e, CancellationToken cancel) => GoOn(e.Kind switch { ReachableKind.DownloadApp => [StuckCode.Client], ReachableKind.Folder => [StuckCode.Space], _ => [StuckCode.Sites] }, cancel);
 
+    /// <summary>
+    /// Another quality counts now. A request that is looking decides once more, because it may have judged by the old one a moment ago. One that found nothing looks again when
+    /// something the indexers said before fits now, and otherwise waits for its turn, so a few presses on the quality page don't ask every site about every title. What is on its way stays.
+    /// </summary>
+    public async Task Handle(TasteChanged e, CancellationToken cancel)
+    {
+        var none = await book.Read(async db =>
+        {
+            var l = await db.Requests().Where(r => r.OpenFor != null && r.State == RequestState.Nothing).ToListAsync(cancel);
+            var ids = l.Select(r => r.TitleId).ToList();
+            var looks = await db.Set<Look>().Where(x => ids.Contains(x.TitleId)).ToDictionaryAsync(x => x.TitleId, cancel);
+            var no = (await db.Set<Refusal>().Where(x => ids.Contains(x.TitleId)).ToListAsync(cancel)).ToLookup(x => x.TitleId, x => x.Key);
+            return l.Where(r => r.Stuck?.Code is StuckCode.Nothing && looks.ContainsKey(r.TitleId)).Select(r => (Request: r, Look: looks[r.TitleId], Without: r.Fetches.Select(f => f.Key).Concat(no[r.TitleId]).ToHashSet())).ToList();
+        }, cancel);
+        var again = new HashSet<string>();
+        foreach (var (r, look, without) in none)
+        {
+            try
+            {
+                var t = await looker.Title(r.TitleId, cancel);
+                if (looker.Rank(t, r.Missing(), await looker.Counts(t, r.Wish, cancel), look, without).Any(w => w.Offer.Fits)) again.Add(r.Id);
+            }
+            catch (Exception x) when (x is Problem or HttpRequestException) { /* It has its turn anyway */ }
+        }
+
+        await book.Write(async db =>
+        {
+            foreach (var r in await db.Requests().Where(r => r.OpenFor != null && (r.State == RequestState.Approved || r.State == RequestState.Searching || again.Contains(r.Id))).ToListAsync(cancel))
+            {
+                r.Turn++;
+                if (again.Contains(r.Id)) r.LookAt = null;
+            }
+        }, cancel);
+        book.Wake();
+    }
+
     /// <summary>Whatever waits for one of these needn't wait for its turn any longer.</summary>
     Task GoOn(StuckCode[] codes, CancellationToken cancel) => book.Write(async db =>
     {
@@ -153,6 +189,23 @@ public sealed class Ears(Book book, Looker looker, Desk desk, IDownloads downloa
         (r.Looking, r.LookAt, r.Looks) = (false, null, 0);
         db.Log(r, now, $"{Words.Cap(Words.What(short_, r.Wish))} {(short_.Count == 1 ? "wasn't" : "weren't")} in it, so movo looks again", "Some of it is still missing, so movo looks again");
     }, cancel);
+
+    /// <summary>The film from before movo is gone, or both are here and movo asks. Said twice, the second one finds nothing to settle.</summary>
+    public async Task Handle(OldFilmSettled e, CancellationToken cancel)
+    {
+        var (folk, name) = (await book.Folk(cancel), Words.File(e.Film.Path));
+        var title = await book.Write(async db =>
+        {
+            if (await db.Requests().FirstOrDefaultAsync(r => r.Id == e.RequestId, cancel) is not { } r || r.Fetches.FirstOrDefault(f => f.DownloadId == e.DownloadId) is not { } f) return null;
+            var (now, asked, both) = (book.Now, r.Both is not null, e.Stays is null ? null : $"movo kept the film you had. {e.Stays}");
+            if (f.Old is null && (r.Both == both || f.LeaveAt is not null)) return null;
+            (f.Old, r.Both) = (null, both);
+            db.Log(r, now, e.Stays is null ? $"{name}, {Words.Gb(e.Film.Size)}, is deleted. {e.Film.By} said so" : $"{name} stays. {e.Stays}", null);
+            if (r.Both is { } why && !asked) db.AskBoth(r, now, folk.Admins, why);
+            return r.TitleName;
+        }, cancel);
+        if (title is not null && e.Stays is null) await bus.Say(new Happened($"{e.Film.By} replaced a film from before movo", $"{name}, {Words.Gb(e.Film.Size)}, was deleted when the new copy of {title} was in its place."), cancel);
+    }
 
     /// <summary>Something may be here that nobody downloaded through movo. What is on its way for it is left alone.</summary>
     public async Task Handle(LibraryChanged e, CancellationToken cancel)

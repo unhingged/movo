@@ -17,6 +17,7 @@ public sealed class DownloadsModule : IModule
         services.TryAddSingleton<DiskNames>();
         services.AddSingleton<IDisks>(s => s.GetRequiredService<DiskNames>());
         services.TryAddSingleton<ILengths, Lengths>();
+        services.TryAddSingleton<ITracks, Tracks>();
         services.TryAddSingleton<Between>();
         services.AddHttpContextAccessor();
         services.AddSingleton<Apps>().AddSingleton<Turns>().AddSingleton<PlayerState>().AddSingleton<FileLoopNudge>();
@@ -49,6 +50,7 @@ public sealed class DownloadsModule : IModule
             j.Property(x => x.Plan).AsJson();
             j.Property(x => x.Say).AsJson();
             j.Property(x => x.Back).AsJson();
+            j.Property(x => x.Old).AsJson();
         });
         model.Entity<Filed>(f => { f.HasKey(x => x.Path); f.HasIndex(x => x.TitleId); f.HasIndex(x => x.JobId); f.Property(x => x.Episodes).AsJson(); f.Ignore(x => x.StillOurs); });
         model.Entity<Correction>(c => { c.HasKey(x => x.TitleId); c.Property(x => x.Tags).AsJson(); });
@@ -100,7 +102,7 @@ public sealed class DownloadsModule : IModule
         files.MapPatch("/places", async (PlacesChange change, Settings settings, FileLoopNudge nudge, Live live, CancellationToken cancel) =>
         {
             var p = await settings.Get<Places>(cancel);
-            if (change.Temp == true && p.Unfinished is null) throw new Problem("folder", "Choose a temporary folder first.");
+            if (change.Temp == true && p.Unfinished is null) throw new Problem("folder", "Choose a folder for it first.");
             (p.Temp, p.SkipFull, p.After) = (change.Temp ?? p.Temp, change.SkipFull ?? p.SkipFull, change.After ?? p.After);
             await settings.Save(p, cancel);
             nudge.Now();

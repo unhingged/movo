@@ -30,6 +30,8 @@ public static class Near
         internal string[] Plain { get; }
         internal string[] Sounds { get; }
         internal string Joined { get; }
+        /// <summary>All of it, with the small words and the spaces.</summary>
+        internal string Written { get; }
         internal int Letters { get; }
 
         public Name(string text)
@@ -40,6 +42,7 @@ public static class Near
             (All, Main) = ([.. words.Select(Plainly)], [.. Plain.Select(Plainly)]);
             Sounds = [.. Main.Select(Sound)];
             Joined = string.Concat(Main);
+            Written = string.Join(' ', words);
             Letters = Joined.Length;
         }
 
@@ -174,6 +177,11 @@ public sealed partial record Typed(string Text, string Words, int? Year, int? Se
 
     /// <summary>What it's about, without the year and the season.</summary>
     public Near.Name Name => words;
+
+    /// <summary>
+    /// Whether one of these names begins with exactly what is there so far. Small words say nothing about a name, but whoever has typed "The" is on the way to one.
+    /// </summary>
+    public bool Begins(IReadOnlyList<Near.Name> names) => words.Written.Length > 0 && names.Any(n => n.Written.StartsWith(words.Written, StringComparison.Ordinal));
 
     /// <summary>How well the best of these names fits, which one that is, and whether movo had to look past a mistake.</summary>
     public (double Like, string? Name, bool Slip) Like(IReadOnlyList<Near.Name> names, int? when)

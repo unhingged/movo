@@ -12,7 +12,7 @@ export default function Indexers() {
   return (
     <Page title="Indexers" back={back} tools={some && <><Button icon="search" onClick={() => open({ is: 'try' })}>Try a search</Button><Button main icon="plus" label="Add an indexer" onClick={() => open({ is: 'add' })}>Add</Button></>}>
       <Load of={all}>{(l) => (l.length === 0 ? (
-        <Empty icon="indexers" title="No indexers yet" action={<Button main onClick={() => open({ is: 'add' })}>Add an indexer</Button>}>An indexer is a site that knows where releases are. movo asks all of yours at once and takes the best one.</Empty>
+        <Empty look="room" icon="indexers" title="No indexers yet" action={<Button main onClick={() => open({ is: 'add' })}>Add an indexer</Button>}>An indexer is a site that knows where releases are. movo asks all of yours at once and takes the best one.</Empty>
       ) : (
         <>
           {l.filter(inTrouble).map((x) => <Note key={x.id} tone={TROUBLE[x.trouble!.kind].tone} title={x.trouble!.title} actions={x.trouble!.act && <Button onClick={() => act(x)}>{x.trouble!.act}</Button>}>{x.trouble!.text} {others(l)}</Note>)}

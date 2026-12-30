@@ -16,19 +16,19 @@ export function AskFor({ t, chosen, onClose }: { t: TitleAsk; chosen?: number[];
   const some = can.filter((n) => want.includes(n)), full = some.length === can.length, wrong = ['seasons', 'qualityId', undefined].map((f) => problem(ask.error, f)).find(Boolean);
   const none = !r && t.left.count === 0 && !admin, mine = !!r && t.mine, every = series && !can.length && !join, stop = none || mine || every;
   const send = () => ask.mutate({ ask: { titleId: t.titleId, seasons: series ? [...new Set([...(join ? r!.seasons : []), ...some])] : null, episodes: series && join ? r!.episodes : null, qualityId: admin && !r && quality !== t.choices?.default ? quality : null },
-    done: (a) => { onClose(); say(join ? `You joined the request for ${t.titleName}` : a.outcome === 'started' ? `movo is looking for ${t.titleName}` : a.outcome === 'already' ? 'This was asked for already' : `${t.boss} hears about ${t.titleName}`, a.requestId); } });
+    done: (a) => { onClose(); say(join ? `You joined the request for ${t.titleName}` : a.outcome === 'started' ? `movo ${t.comes ? 'waits' : 'is looking'} for ${t.titleName}` : a.outcome === 'already' ? 'This was asked for already' : `${t.boss} hears about ${t.titleName}`, a.requestId); } });
 
-  const text = join ? `${list(r!.by.map((p) => p.name)) || 'Somebody'} already asked for ${series ? 'some of this' : 'this'}. Join, and you both hear when it's ready.${t.left.limit ? " Joining doesn't use up an ask." : ''}`
+  const text = join ? `${list(r!.by.map((p) => p.name)) || 'Somebody'} already asked for ${series ? 'some of this' : 'this'}. Join, and you both hear when it's ready.${t.left.limit ? " Joining doesn't use up a request." : ''}`
     : t.comes ? `It comes out ${on(t.comes)}. ${t.needsYes ? `${t.boss} decides, and movo gets it then.` : 'movo gets it then and tells you.'}`
       : t.needsYes ? `${t.boss} gets a message and decides. You hear back either way.` : "No approval needed. movo starts looking right away and tells you when it's ready.";
-  const left = !join && !admin && t.left.count != null ? ` ${series ? 'This counts as one ask, however many seasons. ' : ''}${asksLeft(t.left)}` : '';
+  const left = !join && !admin && t.left.count != null ? ` ${series ? 'This counts as one request, however many seasons. ' : ''}${asksLeft(t.left)}` : '';
   return (
     <Sheet title={admin ? 'Get it' : 'Ask for it'} onClose={onClose} main={stop ? undefined : { label: join ? 'Join' : admin ? 'Get it' : 'Ask', busy: ask.isPending, disabled: series && !join && !some.length, onClick: send }}>
       <div className="rq-ask"><Poster id={t.titleId} title={t.titleName} size="m" quiet /><div><b>{t.titleName}</b><Facts t={t} /></div></div>
       {wrong && <Note tone="fail" title={wrong} />}
       {mine ? <Note tone={saying(r!).tone} title="You already asked for this">{saying(r!).text}. You hear when it's ready.</Note>
         : every ? <Note tone="ready" title="Every season is here">There is nothing left to ask for.</Note>
-          : none ? <Note tone="need" title={`No asks left this ${t.left.limit?.per}`}>You can ask for {many(t.left.limit?.count ?? 0, 'title')} a {t.left.limit?.per}.{freesUp(t.left)} You can still join a request somebody else made.</Note>
+          : none ? <Note tone="need" title={`No requests left this ${t.left.limit?.per}`}>You can ask for {many(t.left.limit?.count ?? 0, 'title')} a {t.left.limit?.per}.{freesUp(t.left)} You can still join a request somebody else made.</Note>
             : <p className="rq-text">{text}{left}</p>}
       {series && !stop && (
         <section className="group rq-seasons">

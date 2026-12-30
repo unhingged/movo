@@ -34,6 +34,16 @@ public sealed class FakeDownloads : IDownloads
     public HashSet<string> Older { get; } = [];
     public Task<IReadOnlyList<string>> Ours(IReadOnlyCollection<string> paths, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<string>>([.. paths.Where(x => !Older.Contains(x))]);
     public List<LooseFile> Files { get; } = [];
+
+    /// <summary>The film from before movo, as it lies on the disk now. Goes: what happens when it should go.</summary>
+    public OldFilm? Film { get; set; }
+    public Func<string, OldFilm, Task>? Goes { get; set; }
+    public Task<OldFilm?> FromBefore(string titleId, CancellationToken cancel = default) => Task.FromResult(Film);
+    public Task LetGo(string downloadId, OldFilm film, CancellationToken cancel = default) => Goes!(downloadId, film);
+    /// <summary>The folders with a quality of their own. The first of a kind is where a title goes when nobody chose one.</summary>
+    public List<LibraryFolder> Folders { get; } = [];
+    public Task<LibraryFolder?> FolderOf(TitleInfo title, string? chosen, CancellationToken cancel = default) =>
+        Task.FromResult(Folders.FirstOrDefault(f => f.Id == chosen && f.Kind == title.Kind) ?? Folders.FirstOrDefault(f => f.Kind == title.Kind));
     int n;
 
     public async Task<string> Start(Grab grab, Order order, CancellationToken cancel = default)
@@ -87,6 +97,10 @@ public sealed partial class FakeReleases : IReleases
     public bool Away { get; set; }
     public QualityChoices Own { get; set; } = QualityChoices.Usual;
     public Task<QualityChoices> Choices(TitleKind kind, CancellationToken cancel = default) => Task.FromResult(Own);
+    /// <summary>What a quality that isn't one of the three takes.</summary>
+    public Func<string, Func<OfferView, bool>?>? Judges { get; set; }
+    /// <summary>Happens once an indexer was asked and before movo hears the answer.</summary>
+    public Func<Task>? OnSearch { get; set; }
     int round;
 
     [GeneratedRegex(@"S(\d+)(?:-S(\d+))?((?:E\d+)*)")]
@@ -108,13 +122,14 @@ public sealed partial class FakeReleases : IReleases
 
     OfferView Offer(string name, double gb) => new($"{name}#{round}", name, "northlight", "Northlight", Protocol.Torrent, (long)(gb * 1e9), 40, new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero), Read(name), true, 0, [], []);
 
-    public Task<Found> Search(Wanted wanted, CancellationToken cancel = default)
+    public async Task<Found> Search(Wanted wanted, CancellationToken cancel = default)
     {
         Searches.Enqueue(wanted);
         round++;
-        if (Silent) return Task.FromResult(new Found([], Asked, 0));
+        if (OnSearch is { } happens) await happens();
+        if (Silent) return new([], Asked, 0);
         var name = wanted.Title.Name.Replace(' ', '.');
-        return Task.FromResult(new Found(Judge([.. Has.Where(h => h.Name.StartsWith(name, StringComparison.Ordinal)).Select(h => Offer(h.Name, h.Gb))], wanted), Asked, Asked));
+        return new Found(Judge([.. Has.Where(h => h.Name.StartsWith(name, StringComparison.Ordinal)).Select(h => Offer(h.Name, h.Gb))], wanted), Asked, Asked);
     }
 
     /// <summary>small: at most 1080p and 5 GB a piece. tv: 1080p and up, at most 20 GB a piece. best: 4K.</summary>
@@ -123,6 +138,7 @@ public sealed partial class FakeReleases : IReleases
         var pieces = Math.Max(1, wanted.Seasons.Sum(s => wanted.Title.Seasons.First(x => x.Number == s).Episodes) + wanted.Episodes.Count);
         List<string> no = [];
         var q = wanted.QualityId ?? "tv";
+        if (Judges?.Invoke(q) is { } takes && !takes(o)) no.Add("It isn't what this quality takes");
         if (q == "tv" && o.Facts.Resolution < 1080) no.Add("720p isn't in \"Good on a TV\"");
         if (q == "best" && o.Facts.Resolution < 2160) no.Add("Not 4K");
         if (q == "small" && o.Size / pieces > 5e9) no.Add("Larger than your limit");

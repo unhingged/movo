@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ApiProblem, problem } from '../../api/client';
-import type { LinkAnswer, OfferView, QuestionChoice } from '../../api/types';
+import type { LinkAnswer, OfferView, QuestionChoice, TakeRelease } from '../../api/types';
 import { Button, Code, Empty, Field, gb, Group, Guide, Icon, list, Load, Note, Sheet, Tag, useAsk, useToast } from '../../kit';
 import { useDo, useLoose, useUndoable } from './api';
 import { Choice } from './lines';
+import { replaceOld } from './old';
 import type { View } from './view';
 import { facts, part, res, row, same } from './words';
 
@@ -14,9 +15,10 @@ const MANY = 40;
 export function Releases({ p, now, run, onClose }: View & { onClose: () => void }) {
   const sure = useAsk(), [all, setAll] = useState(false), yes = p.offers.filter((o) => o.fits), no = p.offers.filter((o) => !o.fits), shown = all ? no : no.slice(0, MANY), quality = p.choices.all.find((q) => q.id === (p.wish.qualityId ?? p.choices.default))?.name;
   const take = async (o: OfferView) => {
-    if (!o.fits && !await sure({ title: 'Take it anyway?', text: `movo refused it: ${o.whyNot.join('. ')}.`, ok: 'Take it' })) return;
+    const old = p.old, no = o.fits ? '' : `movo refused it: ${o.whyNot.join('. ')}.`;
+    if ((old || no) && !await sure(old ? replaceOld(old, no && `${no} `) : { title: 'Take it anyway?', text: no, ok: 'Take it' })) return;
     onClose();
-    run('take', `Taking the ${[res(o.facts.resolution), 'one'].filter(Boolean).join(' ')}, ${gb(o.size)}${p.wish.start === 'tonight' ? ', tonight at 1:00' : ''}`, { offerId: o.id, anyway: !o.fits });
+    run('take', `Taking the ${[res(o.facts.resolution), 'one'].filter(Boolean).join(' ')}, ${gb(o.size)}${p.wish.start === 'tonight' ? ', tonight at 1:00' : ''}`, { offerId: o.id, anyway: !o.fits, old } satisfies TakeRelease);
   };
   const one = (o: OfferView) => (
     <div className="row rq-rel" key={o.id} data-k={o.id}>

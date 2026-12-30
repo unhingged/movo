@@ -6,7 +6,7 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <Slice Include="People;Notify;Catalogue;Indexers;Downloads;Requests;Updates" Condition="'$(Slices)' == 'all'" />
+    <Slice Include="People;Notify;Catalogue;Indexers;Downloads;Requests;Subtitles;Play;Updates" Condition="'$(Slices)' == 'all'" />
     <Slice Include="$(Slices.Split('+'))" Condition="'$(Slices)' != 'all'" />
     <ProjectReference Include="../Movo.Base/Movo.Base.csproj" />
     <ProjectReference Include="../Movo.Keeper/Movo.Keeper.csproj" />

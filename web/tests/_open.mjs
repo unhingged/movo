@@ -27,6 +27,8 @@ export async function app({ role = 'owner', done = true, width = 1440, height = 
     const u = new URL(r.request().url()), ask = asks[u.pathname.replace(/^\/api/, '')];
     if (ask) return ask(r, me);
     if (u.pathname === '/api/me') return r.fulfill({ json: me });
+    // The setup waits until every part has said whether it has a step
+    if (u.pathname === '/api/subtitles') return r.fulfill({ json: { available: false, service: 'off', home: [], mine: [] } });
     const art = u.pathname.match(/^\/api\/art\/([\w-]+)\/poster$/), file = art && `${root}prototype/demo/posters/${art[1]}.jpg`;
     return file && existsSync(file) ? r.fulfill({ path: file }) : r.fulfill({ status: 404, json: { code: 'missing', message: "This isn't here.", field: null } });
   });

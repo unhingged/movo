@@ -82,6 +82,8 @@ export default function Kit() {
 
       <Part name="Nothing, waiting, wrong">
         <Empty icon="requests" title="Nobody asked for anything" action={<Button main to="/kit/discover">Find something</Button>}>When somebody does, it shows up here.</Empty>
+        <Empty look="strip" icon="filter" title="Nothing fits these filters" action={<Button>Show everything</Button>}>The short strip, for filters, searches and windows.</Empty>
+        {(['room', 'grey', 'film'] as const).map((look) => <div key={look} style={{ height: 560, display: 'flex', flexDirection: 'column' }}><Empty look={look} icon="requests" title={look === 'room' ? 'The round room' : look === 'grey' ? 'The same without colour' : 'A film in lines'} action={<Button main>Find something</Button>}>{look === 'room' ? 'For a page that is empty only at the beginning.' : look === 'grey' ? 'Only for the library.' : 'For Downloads, which is empty most days.'}</Empty></div>)}
         <Waiting />
         <Load of={{ data: undefined, error: new ApiProblem('offline', "movo doesn't answer. Check that it runs, then try again."), refetch: () => {} }}>{() => null}</Load>
       </Part>

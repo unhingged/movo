@@ -40,7 +40,7 @@ To stop everything, type `docker compose down`. Your settings stay. `docker comp
 
 One computer at home runs movo. Everyone else opens it in a browser or on the phone. It needs an Intel, AMD or ARM processor and Docker, a free program that runs other programs, each in its own box.
 
-You also need a free key from the movie database TMDB. The setup shows you where to get it.
+You also need a free key from the movie database TMDB. The setup shows you where to get it. A free key from OMDb is optional. It adds the scores from Rotten Tomatoes and Metacritic. For subtitles, movo asks for a free account and a free key from OpenSubtitles, and that is optional too.
 
 **1. Get Docker.** On a Mac or on Windows, install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it. In its settings, under General, turn on **Start Docker Desktop when you sign in to your computer**. Otherwise movo is gone after a restart. On Linux, follow [Docker's own page](https://docs.docker.com/engine/install/) for your system.
 
@@ -114,7 +114,7 @@ docker logs movo
 
 ## Everything in one go
 
-movo decides what to get. Other programs download and play it. You don't have them yet? [install/docker/bundle.yaml](install/docker/bundle.yaml), or on Windows [install/docker/windows.yaml](install/docker/windows.yaml), starts movo with qBittorrent for torrents, SABnzbd for Usenet and Jellyfin to watch. They stay separate programs, each with its own page. Delete the ones you don't want from the file.
+movo decides what to get, gets it and plays it. qBittorrent and SABnzbd do the downloading. You don't have them yet? [install/docker/bundle.yaml](install/docker/bundle.yaml), or on Windows [install/docker/windows.yaml](install/docker/windows.yaml), starts movo with qBittorrent for torrents and SABnzbd for Usenet. Jellyfin comes along too, but you don't need it: it is for homes that like its apps. They stay separate programs, each with its own page. Delete the ones you don't want from the file.
 
 **1. Save it as `compose.yaml`** in your folder, in place of the short one. Your own folder and your numbers stand at the top, once for all of them. In your own folder, make two folders: `Movies` and `Series`.
 
@@ -145,7 +145,7 @@ Open Tools, Options.
 - **Completed Download Folder**: `/media/downloads`
 - Press Save Changes.
 
-**5. Open Jellyfin**, at `http://localhost:8096`. Its first pages ask for a name, a password and your libraries. Press **Add Media Library** twice.
+**5. Open Jellyfin, if you kept it**, at `http://localhost:8096`. Its first pages ask for a name, a password and your libraries. Press **Add Media Library** twice.
 
 - Content type Movies, with the folder `/media/Movies`
 - Content type Shows, with the folder `/media/Series`
@@ -154,7 +154,7 @@ Open Tools, Options.
 
 - qBittorrent: the name `admin` and your password
 - SABnzbd: the **API Key** from `http://localhost:8085/config/general/`
-- Jellyfin: the name and password you chose there
+- Jellyfin, if you kept it: the name and password you chose there
 
 movo doesn't find one of them? Then type its address. Inside Docker the programs reach each other by their names.
 
@@ -178,6 +178,8 @@ SABnzbd makes no image of its own. Its website names the one from linuxserver.io
 | `error while creating mount source path` | Your own folder isn't there. Look for a typing mistake in its path. |
 | `port is already allocated`, or `address already in use` | Something else uses 6686. Choose a free number and change the first one in the line, such as `"6687:6686"`. Then type `docker compose up -d` again. |
 | `movo can't save anything yet` | `mkdir movo` was left out, and on Linux the folder belongs to root now. The page shows the command that puts it right. |
+| `could not select device driver "nvidia"` | The lines for an NVIDIA card are in your compose file, and Docker can't reach one. Go through [the steps](#films-that-a-screen-cant-show-as-they-are) again, or take the lines out. movo runs without them. |
+| `error gathering device information while adding custom device "/dev/dri"` | The lines for an Intel or AMD card are in your compose file, and there is none. Take them out. movo runs without them. |
 | movo doesn't find a program that runs on the same Linux computer | The program only listens to itself. Set its address to 0.0.0.0 in its own settings. A firewall may also be in between. |
 
 ## Your own time zone
@@ -188,6 +190,112 @@ Docker's clock runs on UTC. If movo should mean your hours when it says "tonight
     environment:
       TZ: Europe/London
 ```
+
+## Films that a screen can't show as they are
+
+movo plays films by itself too. Most go to the screen as they are. When a screen can't show one, or when the connection is too slow, movo makes a picture that fits while somebody watches. The program for it, ffmpeg, is in the image already.
+
+The computer's processor can do that, and nothing has to be set up. On a fast computer, one film in full HD keeps less than one core busy, and one in 4K with HDR about two. The second is too much for a small computer. A graphics card does it with far less work. **It is optional, and movo runs the same without one.** How many films may be converted at once is in movo's settings.
+
+**Nobody has tried movo in Docker with a real graphics card yet.** What is below follows what Docker and NVIDIA write. movo tries the card before it uses it. When that fails, the processor does the work.
+
+| Your computer | Can movo use its card? |
+| --- | --- |
+| Windows with NVIDIA | Yes, see below |
+| Windows with Intel or AMD | No. Docker Desktop only lends NVIDIA's cards |
+| Linux with NVIDIA, Intel or AMD | Yes, see below |
+| Mac | No. Docker can't reach it |
+
+### NVIDIA on Windows
+
+**1. Get the newest driver** from [NVIDIA](https://www.nvidia.com/drivers), as for a game, and restart the computer. Nothing has to be installed inside WSL.
+
+**2. Update WSL**, the part of Windows that Docker runs in. Open the Command Prompt and type:
+
+```sh
+wsl --update
+```
+
+**3. Look at Docker Desktop.** In its settings, under General, **Use the WSL 2 based engine** has to be on.
+
+**4. See that Docker reaches the card.** This shows a table with its name:
+
+```sh
+docker run --rm --gpus all ubuntu nvidia-smi
+```
+
+**5. Add these lines to your compose file**, under `restart: unless-stopped` of movo, exactly this far to the right. In the file for Windows they are there already: take away the `#` in front of each.
+
+```yaml
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+```
+
+**6. Start movo again:**
+
+```sh
+docker compose up -d
+```
+
+**7. See that it works.** Play a film and choose a smaller picture, so that movo has something to convert. Then type `docker logs movo` and look for the line that begins with `Films are converted by`. With `nvenc` the card does it. With `the processor` it doesn't.
+
+### NVIDIA on Linux
+
+**1. See that the driver is there.** Type `nvidia-smi`. It shows a table with the card's name.
+
+**2. Install the NVIDIA Container Toolkit**, as [NVIDIA's page](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) says for your system.
+
+**3. Tell Docker about it:**
+
+```sh
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+```
+
+**4. Go on with steps 4 to 7** for Windows above. They are the same.
+
+### Intel or AMD on Linux
+
+This is for a computer whose processor is from Intel or AMD too, not for ARM.
+
+**1. See that the card is there.** The answer has a line that ends with `renderD128`:
+
+```sh
+ls -l /dev/dri
+```
+
+**2. Ask for its group.** The answer is a number, such as 993:
+
+```sh
+stat -c %g /dev/dri/renderD128
+```
+
+**3. Add these lines to your compose file**, under `restart: unless-stopped` of movo, with your own number in place of 993:
+
+```yaml
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "993"
+```
+
+**4. Start movo again** with `docker compose up -d`, and look into its log as in step 7 above. `qsv` and `vaapi` both mean that the card does it.
+
+### More to choose
+
+None of these is needed. They go under `environment`, as in [Your own time zone](#your-own-time-zone).
+
+| Line | What it does |
+| --- | --- |
+| `Play__Folder: /parts` | Where movo keeps the parts of a film while somebody watches it. Without it, that is in movo's own folder. The folder needs a line under `volumes` too. movo makes `movo-parts` in it, and empties only that one. |
+| `Play__Room: "5000000000"` | How large that may get, in bytes. Without it 10 GB, and never more than a quarter of what is free. |
+| `Play__StripRoom: "2000000000"` | How large the small pictures may get that people see while they look for a place in a film, in bytes. Without it 5 GB, enough for 350 films in 4K or 700 in 1080p. With `"0"` movo makes none. |
+| `Play__Ffmpeg: /tools/ffmpeg` and `Play__Ffprobe: /tools/ffprobe` | Another ffmpeg in place of the one in the image. |
 
 ## Where it looks for films
 
@@ -242,6 +350,8 @@ location / {
 	proxy_set_header Connection "upgrade";
 }
 ```
+
+While somebody watches a film, its address has a key in it, and whoever has that key can watch it too, until the film ends. movo never writes it down. A proxy may keep a list of every address people open. nginx does, unless you add the line `access_log off;` to the block above. Caddy doesn't, unless you tell it to.
 
 ## Work on it
 

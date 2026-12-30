@@ -18,9 +18,12 @@ public sealed record RequestView(
 /// <summary>A quality one request can ask for. Text is one line about it, such as "1080p or 4K, about 6 to 20 GB a movie".</summary>
 public sealed record QualityChoice(string Id, string Name, string Text);
 
-/// <summary>Default is the id the settings choose. Languages are the ones the household uses, as English names.</summary>
+/// <summary>Default is what counts when nobody chose one for this title: the quality of its folder, or the one the settings choose. Languages are the ones the household uses, as English names.</summary>
 public sealed record QualityChoices(IReadOnlyList<QualityChoice> All, string Default, IReadOnlyList<string> Languages)
 {
+    /// <summary>The folder Default comes from. Null when it comes from the settings.</summary>
+    public string? Folder { get; init; }
+
     public static readonly QualityChoices Usual = new(
         [new("small", "Small files", "1080p, about 2 to 5 GB a movie"), new("tv", "Good on a TV", "1080p or 4K, about 6 to 20 GB a movie"), new("best", "Best there is", "4K with HDR, up to 80 GB a movie")], "tv", ["English", "Hungarian"]);
 }
@@ -119,13 +122,20 @@ public sealed record RequestPart(string Id, IReadOnlyList<int> Seasons, IReadOnl
 /// The page of one request. Somebody who doesn't run movo gets no names of releases or indexers, no folders and no free space.
 /// Speed is bytes a second, from earlier downloads, and null until there was one. Goes is the folder, Free the room in it.
 /// Comes is the first day something of it is out, when nothing is yet. FileProblem says why the file somebody chose couldn't be used.
+/// Old is the film from before movo that another copy would replace. Stays: there is one, and movo leaves it alone. Both says why two copies are here although somebody wanted one.
 /// </summary>
 public sealed record RequestPage(
     RequestView Request, bool Mine, bool MayChange, bool MayCancel, bool MayUndo, bool Followed, bool Swap, string Boss, string? Note, AsksLeft? AskerLeft, RequestMore? More,
     RequestWish Wish, RequestWish? Was, IReadOnlyList<AskSeason> Seasons, QualityChoices Choices, IReadOnlyList<FolderChoice> Folders,
     RequestLook Look, Forecast? Gets, Forecast? AsAsked, IReadOnlyList<QualityEffect> Qualities, IReadOnlyList<LanguageEffect> Languages, IReadOnlyList<RequestFix> Fixes,
     IReadOnlyList<OfferView> Offers, IReadOnlyList<RequestPart> Parts, IReadOnlyList<RequestTalk> Talk, IReadOnlyList<QuestionChoice> Questions,
-    long? Speed, string? Goes, long? Free, DateOnly? Comes, string? FileProblem, bool QualityGone);
+    long? Speed, string? Goes, long? Free, DateOnly? Comes, string? FileProblem, bool QualityGone, OldFile? Old = null, bool Stays = false, string? Both = null);
+
+/// <summary>One file on the disk, exactly as the page shows it. The page sends it back as it is, so movo can tell whether it is still the same.</summary>
+public sealed record OldFile(string Path, long Size, DateTimeOffset ChangedAt);
+
+/// <summary>Two copies are here. Delete is the older one, as the page showed it. Null keeps both.</summary>
+public sealed record OldChoice(OldFile? Delete);
 
 /// <summary>Whether the download app answers now, and how many downloads that waited for it went on.</summary>
 public sealed record AppTest(bool Answers, int WentOn);
@@ -144,8 +154,8 @@ public sealed record AskPerson(QuestionKind Kind);
 
 public sealed record AnswerRequest(bool Yes);
 
-/// <summary>Anyway is needed for a release movo refused.</summary>
-public sealed record TakeRelease(string OfferId, bool Anyway);
+/// <summary>Anyway is needed for a release movo refused. Old is the film from before movo that goes once this one is in its place. Without it that one stays.</summary>
+public sealed record TakeRelease(string OfferId, bool Anyway, OldFile? Old = null);
 
 /// <summary>Anyway: somebody has seen what looks odd about it.</summary>
 public sealed record TakeLink(string Link, bool Anyway = false);
@@ -174,8 +184,8 @@ public sealed record ReportWrong(string TitleId, WrongKind Kind);
 /// <summary>What the title-wrong place on a title page shows. Offers are other copies and only there for people who run movo.</summary>
 public sealed record WrongPage(string TitleId, bool Here, bool Mine, string Boss, IReadOnlyList<WrongView> Reports, bool Busy, int? HaveResolution, long HaveSize);
 
-/// <summary>Stays: some of it was there before movo, so movo leaves it where it is, also when the new one is here.</summary>
-public sealed record BetterCopies(string? HaveName, int? HaveResolution, long HaveSize, IReadOnlyList<string> HaveLanguages, IReadOnlyList<OfferView> Offers, bool Looking, int Found, long? Speed, string? Language, bool Stays = false);
+/// <summary>Old is a film from before movo that another copy would replace. Stays: some of it was there before movo, and movo leaves it where it is, also when the new one is here.</summary>
+public sealed record BetterCopies(string? HaveName, int? HaveResolution, long HaveSize, IReadOnlyList<string> HaveLanguages, IReadOnlyList<OfferView> Offers, bool Looking, int Found, long? Speed, string? Language, bool Stays = false, OldFile? Old = null);
 
-/// <summary>OfferId null: nothing fits now, so movo keeps looking. Season is for a series.</summary>
-public sealed record SwapCopy(string? OfferId, int? Season, WrongKind? Kind);
+/// <summary>OfferId null: nothing fits now, so movo keeps looking. Season is for a series. Old goes once the new one is in its place.</summary>
+public sealed record SwapCopy(string? OfferId, int? Season, WrongKind? Kind, OldFile? Old = null);

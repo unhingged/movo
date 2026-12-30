@@ -4,7 +4,7 @@ import { problem } from '../api/client';
 import { RouteContext } from './Shell';
 import { Button } from './controls';
 import { useLight } from './light';
-import { Empty } from './pieces';
+import { Empty } from './Empty';
 
 /** What useQuery gives back. */
 export interface Loaded<T> {

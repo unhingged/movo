@@ -110,7 +110,7 @@ function Known({ sites, names, list, look, setLook, pick, other }: BrowseProps &
           {l.map(({ s, at: here }) => <Site key={s.id} s={s} has={there.has(s.id)} language={!language && (!!q || ours(s) || !home.includes(s.language ?? ''))} at={here} pick={pick} />)}
         </Group>
       ))}
-      {groups.length === 0 && <Empty icon="search" title="No site fits" action={<Button onClick={() => setLook(LOOK)}>Clear the filters</Button>}>Take a filter away, or add the site by its address, a feed or a site file.</Empty>}
+      {groups.length === 0 && <Empty look="strip" icon="search" title="No site fits" action={<Button onClick={() => setLook(LOOK)}>Clear the filters</Button>}>Take a filter away, or add the site by its address, a feed or a site file.</Empty>}
     </div>
   );
 }

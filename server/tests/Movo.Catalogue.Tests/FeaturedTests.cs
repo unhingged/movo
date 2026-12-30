@@ -57,7 +57,7 @@ public class FeaturedTests
     [Fact]
     public void Only_the_best_lettering_of_each_language_is_kept()
     {
-        var kept = new Full(1) { Images = new([new("/drawn.svg", "en", 500, 9, 9), new("/poor.png", "en", 500, 2, 9), new("/good.png", "en", 500, 6, 1), new("/only.svg", "hu", 500, 1, 1), new(null, "de", 500, 9, 9)]) }.Trim().Images!.Logos!;
+        var kept = new Full(1) { Images = new([new("/drawn.svg", "en", 500, 9, 9), new("/poor.png", "en", 500, 2, 9), new("/good.png", "en", 500, 6, 1), new("/only.svg", "hu", 500, 1, 1), new(null, "de", 500, 9, 9)]) }.Trim("US").Images!.Logos!;
         Assert.Equal(["/good.png", "/only.svg"], kept.Select(l => l.FilePath).Order());
     }
 

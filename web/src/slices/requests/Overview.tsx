@@ -4,6 +4,7 @@ import type { Need } from '../../slice';
 import { useNeeds } from '../../slices';
 import { useApps, usePlayer } from '../downloads/api';
 import { useIndexers } from '../indexers/api';
+import { useService } from '../subtitles/api';
 import { useMoving, useOverview, useRoom } from './api';
 import { Asking, Calm, Line, Moving, Small } from './lines';
 
@@ -39,17 +40,17 @@ const LOW = 100e9;
 
 /** Two lines about the machine itself: how much room there is, and whether everything it stands on answers. */
 function Server() {
-  const folders = useRoom().data, apps = useApps().data, sites = useIndexers().data?.filter((x) => x.on), player = usePlayer().data;
+  const folders = useRoom().data, apps = useApps().data, sites = useIndexers().data?.filter((x) => x.on), player = usePlayer().data, subs = useService();
   if (!folders || !apps || !sites || !player) return null;
   const known = folders.filter((f) => f.free != null), free = Math.min(...known.map((f) => f.free!)), total = Math.max(...known.map((f) => f.total ?? 0));
   const none = !apps.length && !sites.length && !player.connected;
-  const silent = [...apps.filter((a) => !a.answers).map((a) => a.name), ...sites.filter((x) => x.trouble && x.trouble.kind !== 'limit').map((x) => x.name), ...(player.connected && !player.answers ? ['Jellyfin'] : [])];
+  const silent = [...apps.filter((a) => !a.answers).map((a) => a.name), ...sites.filter((x) => x.trouble && x.trouble.kind !== 'limit').map((x) => x.name), ...(player.connected && !player.answers ? ['Jellyfin'] : []), ...(subs?.silent ? [subs.name] : [])];
   return (
     <Group head="The server">
       {!folders.length ? <Row icon="disk" title="No folders yet" sub="movo needs to know where your movies and series are" to="/settings/folders" />
         : known.length > 0 && <Row icon="disk" tone={free < LOW ? 'need' : undefined} title={`${gb(free)} free`} sub={`of ${gb(total)}, for movies and series`} to="/settings/folders" />}
       <Row icon="health" tone={none ? undefined : silent.length ? 'need' : 'ready'} to="/health" title={none ? 'Nothing connected yet' : silent.length ? `${list(silent)} ${silent.length > 1 ? "don't" : "doesn't"} answer` : 'Everything answers'}
-        sub={`${list([many(sites.length, 'indexer'), ...apps.map((a) => a.name), ...(player.connected ? ['Jellyfin'] : [])])}${silent.length ? ' are set up' : ''}`} />
+        sub={`${list([many(sites.length, 'indexer'), ...apps.map((a) => a.name), ...(player.connected ? ['Jellyfin'] : []), ...(subs ? [subs.name] : [])])}${silent.length ? ' are set up' : ''}`} />
     </Group>
   );
 }

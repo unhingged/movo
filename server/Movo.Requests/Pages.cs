@@ -156,10 +156,12 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
         }, cancel);
         var folk = await book.Folk(cancel);
         var t = await looker.Title(r.TitleId, cancel);
-        var choices = await looker.Choices(r.Kind, cancel);
+        var choices = await looker.Choices(t, r.Wish.FolderId, cancel);
         // The household can delete a quality of its own. The engine does the same when it gets there
         var lost = r.Wish.QualityId is { } quality && choices.All.All(q => q.Id != quality);
         if (lost) r.Wish = r.Wish with { QualityId = null };
+        // What was asked for first may name another folder, and with it another quality
+        var before = runs && r.Was is not null ? await looker.Counts(t, r.Was, cancel) : null;
         var first = r.Askers.OrderBy(a => a.At).FirstOrDefault()?.PersonId;
         var mine = r.Askers.Any(a => a.PersonId == who.Id);
         var open = runs ? r.Changeable() : r.State is RequestState.Asked;
@@ -178,7 +180,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
 
         Forecast Get(RequestWish wish, IReadOnlyList<EpisodeRef>? pieces = null)
         {
-            var f = looker.Forecast(t, pieces ?? all, wish, look, refused, pace);
+            var f = looker.Forecast(t, pieces ?? all, wish.QualityId is null ? wish with { QualityId = choices.Default } : wish, look, refused, pace);
             return runs ? f : Bare(f);
         }
 
@@ -191,7 +193,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
             gets = Get(r.Wish);
             qualities = [.. choices.All.Select(q => new QualityEffect(q.Id, Get(r.Wish with { QualityId = q.Id })))];
             languages = [new(null, Get(r.Wish with { Languages = [] })), .. choices.Languages.Select(l => new LanguageEffect(l, Get(r.Wish with { Languages = [l] })))];
-            if (runs && r.Was is not null) asked = Get(r.Was, (await looker.Resolve(t, r.Was, r.Swap, cancel)).Pieces);
+            if (before is not null) asked = Get(before, (await looker.Resolve(t, before, r.Swap, cancel)).Pieces);
             if (gets.Offer is null && gets.Found > 0)
             {
                 // Which single choice, given up, gets something? Only then two at once
@@ -214,7 +216,17 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
             if (r.State is RequestState.Ready && (await library.Of(r.TitleId, cancel))?.Files.Select(f => f.Path).FirstOrDefault() is { } path) goes = path[..Math.Max(0, path.LastIndexOfAny(['/', '\\']))];
         }
 
-        var ranked = looker.Rank(t, all, r.Wish, look);
+        // A film from before movo: what another copy would replace, or that it stays beside it
+        OldFile? old = null;
+        var (stays, both) = (false, (string?)null);
+        if (runs && r.Kind is TitleKind.Movie && (r.State is RequestState.Ready || r.Swap) && (await library.Of(r.TitleId, cancel))?.Files is { Count: > 0 } held)
+        {
+            old = await downloads.FromBefore(r.TitleId, cancel) is { } film ? new(film.Path, film.Size, film.ChangedAt) : null;
+            stays = old is null && (await downloads.Ours([.. held.Select(f => f.Path)], cancel)).Count < held.Count;
+            both = r.State is RequestState.Ready && held.Count > 1 ? r.Both : null;
+        }
+
+        var ranked = looker.Rank(t, all, r.Wish.QualityId is null ? r.Wish with { QualityId = choices.Default } : r.Wish, look);
         var listed = Planner.Listed(all, ranked, Planner.Choose(all, [.. ranked.Where(w => !refused.Contains(Planner.Key(w.Offer)))]));
         AsksLeft? left = null;
         if (first is not null && await people.Get(first, cancel) is { } asker && (runs || first == who.Id)) left = await book.Read(db => Desk.Left(db, asker, book.Now, cancel), cancel);
@@ -224,7 +236,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
             new(looking, look?.At, listed.Count, look?.Asked ?? 0, look?.Answered ?? 0, r.State is RequestState.Nothing ? r.LookAt : null, look is null && eyes.NoIndexer(r.TitleId)),
             gets, asked, qualities, languages, fixes, runs && seen ? [.. listed.Select(w => refused.Contains(Planner.Key(w.Offer)) ? w.Offer with { Fits = false, WhyNot = [.. w.Offer.WhyNot, "movo tried this one already"] } : w.Offer).OrderByDescending(o => o.Fits).Take(100)] : [],
             Parts(r, folk, runs), [.. talk.Select(q => new RequestTalk(q.Id, folk.Ref(q.FromId), folk.Ref(q.ToId), q.Text, q.Yes, q.Answer, q.At))],
-            runs && first is not null && first != who.Id && !r.State.Finished() && talk.All(q => q.Answer is not null) ? Desk.Questions(r, choices) : [], pace, goes, free, comes, runs && !r.State.Finished() ? r.FileProblem : null, lost && !r.State.Finished());
+            runs && first is not null && first != who.Id && !r.State.Finished() && talk.All(q => q.Answer is not null) ? Desk.Questions(r, choices) : [], pace, goes, free, comes, runs && !r.State.Finished() ? r.FileProblem : null, lost && !r.State.Finished(), old, stays, both);
     }
 
     static IReadOnlyList<RequestPart> Parts(Request r, Folk folk, bool runs) => [.. r.Parts().Select(f =>
@@ -266,7 +278,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
         var looking = false;
         if (!viewer && r is null && rest.Pieces.Count > 0 && rest.Later is null)
         {
-            if (Looker.Seen(seen, rest.Pieces)) f = looker.Forecast(t, rest.Pieces, rest.Wish, seen, refused, pace);
+            if (Looker.Seen(seen, rest.Pieces)) f = looker.Forecast(t, rest.Pieces, await looker.Counts(t, rest.Wish, cancel), seen, refused, pace);
             if (look && (f is null || seen!.At < book.Now - Eyes.Old))
             {
                 looking = eyes.Want(titleId, rest.Pieces, rest.Wish);
@@ -279,7 +291,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
             // What is coming: the release that was picked, or what movo would pick now
             var has = r.Parts().Where(p => p.Offer.Size > 0).ToList();
             if (has.Count > 0) f = new(has.MaxBy(p => p.Brings.Count)!.Offer, has.Count, has.Sum(p => p.Offer.Size), r.Minutes(), has.Count, r.Pieces.Count, r.Pieces.Except(has.SelectMany(p => p.Brings)).Count());
-            else if (Looker.Seen(seen, r.Pieces)) f = looker.Forecast(t, r.Pieces, r.Wish, seen, refused, pace);
+            else if (Looker.Seen(seen, r.Pieces)) f = looker.Forecast(t, r.Pieces, await looker.Counts(t, r.Wish, cancel), seen, refused, pace);
             else if (look && r.State is RequestState.Asked && (await looker.Out(t, r.Pieces, cancel)).Item1.Count > 0)
             {
                 looking = eyes.Want(titleId, r.Pieces, r.Wish);
@@ -292,7 +304,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
         return new(titleId, t.Kind, t.Name, t.Year, !viewer, !who.RunsMovo && !me.SkipsApproval, folk.Boss, here, t.Kind is TitleKind.Movie && t.Released > book.Today ? t.Released : null,
             r is null ? null : new(Desk.Sees(who, r) ? r.Id : null, r.State, r.Progress(), r.Minutes(), Trouble(r, folk, who.RunsMovo), Hold(r), r.IsPaused(), By(r, folk), r.Wish.Seasons, r.Wish.Episodes, r.Swap),
             mine, mine && (r!.Askers.Count > 1 || Desk.MayWithdraw(r)), no, no ? last!.DeclinedBecause : null, left, t.Kind is TitleKind.Series ? await Seasons(t, r, cancel) : [],
-            f is null ? null : who.RunsMovo ? f : Bare(f), looking, who.RunsMovo ? await looker.Choices(t.Kind, cancel) : null);
+            f is null ? null : who.RunsMovo ? f : Bare(f), looking, who.RunsMovo ? await looker.Choices(t, null, cancel) : null);
     }
 
     public async Task<WrongPage> Wrong(Caller who, string titleId, CancellationToken cancel)
@@ -315,7 +327,7 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
 }
 
 /// <summary>For the other parts. A singleton, because some of them are.</summary>
-public sealed class OpenRequests(IServiceScopeFactory scopes) : IRequests
+public sealed class OpenRequests(IServiceScopeFactory scopes, Book book) : IRequests
 {
     public async Task<IReadOnlyDictionary<string, RequestView>> Open(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default)
     {
@@ -334,6 +346,19 @@ public sealed class OpenRequests(IServiceScopeFactory scopes) : IRequests
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<Pages>().Left(personIds, cancel);
     }
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> Askers(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default) => await book.Read(async db =>
+    {
+        var asked = await db.Set<Request>().Where(r => titleIds.Contains(r.TitleId) && r.GoneAt == null && r.State != RequestState.Declined).Join(db.Set<Asker>(), r => r.Id, a => a.RequestId, (r, a) => new { r.TitleId, a.PersonId }).ToListAsync(cancel);
+        var follow = await db.Set<Follow>().Where(f => titleIds.Contains(f.TitleId)).ToListAsync(cancel);
+        return asked.Select(a => (a.TitleId, a.PersonId)).Concat(follow.SelectMany(f => f.Tell.Select(p => (f.TitleId, PersonId: p)))).GroupBy(a => a.TitleId).ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(a => a.PersonId).Distinct()]);
+    }, cancel);
+
+    public Task Log(string titleId, string runs, string plain, CancellationToken cancel = default) => book.Write(async db =>
+    {
+        // Only its number is needed. Loaded without its downloads and followed, it would count as unfinished and be told once more
+        if (await db.Set<Request>().AsNoTracking().Where(r => r.TitleId == titleId && r.GoneAt == null && r.State != RequestState.Declined).OrderByDescending(r => r.AskedAt).FirstOrDefaultAsync(cancel) is { } r) db.Log(r, book.Now, runs, plain);
+    }, cancel);
 }
 
 public sealed class RequestHealth(Engine engine, Book book) : IHealth

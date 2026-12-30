@@ -40,6 +40,8 @@ public sealed class Request
     public string? DeclinedBecause { get; set; }
     /// <summary>Why the file somebody chose couldn't be used, in the words of Downloads.</summary>
     public string? FileProblem { get; set; }
+    /// <summary>Two copies are here although somebody wanted only the new one, and this is why. Null: nobody has to answer anything.</summary>
+    public string? Both { get; set; }
     public string? Note { get; set; }
     public DateTimeOffset? DoneAt { get; set; }
     /// <summary>Cancelled. The row stays a day, so it can be undone and late events find it.</summary>
@@ -83,6 +85,8 @@ public sealed class Fetch
     public string? Grab { get; set; }
     /// <summary>A file that is on the disk already, in place of a release.</summary>
     public string? File { get; init; }
+    /// <summary>The film from before movo that somebody wants replaced with this very release. One that movo chose by itself never has it. Null again once that is settled.</summary>
+    public OldFilm? Old { get; set; }
     public string? DownloadId { get; set; }
     public double Percent { get; set; }
     public long BytesPerSecond { get; set; }
@@ -135,7 +139,15 @@ public sealed class Telling
     public required Note Note { get; init; }
     public DateTimeOffset At { get; init; }
     public DateTimeOffset After { get; set; }
+    /// <summary>Set when it is about an addition. Then the note is only written when it goes out.</summary>
+    public Grown? Grown { get; init; }
 }
+
+/// <summary>
+/// Somebody added to a request that waits since then. Seasons and Episodes were asked for before, Told says whether anybody heard of those, By are the people who added, and From is when
+/// the first of them did.
+/// </summary>
+public sealed record Grown(DateTimeOffset Since, IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes, bool Told, IReadOnlyList<string> By, DateTimeOffset From);
 
 /// <summary>What the indexers had for a title. Scopes are the questions that were asked, so none is asked twice.</summary>
 public sealed class Look
@@ -196,7 +208,10 @@ public sealed class Pace
 public sealed record Kept(
     bool Existed, string? OpenFor, IReadOnlyList<KeptAsker> Askers, string? AskedBy, RequestState State, RequestWish Wish, RequestWish? Was, IReadOnlyList<EpisodeRef> Pieces, MoreWish? More, bool Swap,
     DateTimeOffset? HoldUntil, bool Paused, Stuck? Stuck, bool Looking, DateTimeOffset? LookAt, int Looks, string? DeclinedBecause, DateTimeOffset? DoneAt, DateTimeOffset? GoneAt,
-    IReadOnlyList<string> Staying, IReadOnlyList<string> Fetches, int LastStep);
+    IReadOnlyList<string> Staying, IReadOnlyList<string> Fetches, int LastStep)
+{
+    public string? Both { get; init; }
+}
 
 public sealed record KeptAsker(string PersonId, DateTimeOffset At);
 

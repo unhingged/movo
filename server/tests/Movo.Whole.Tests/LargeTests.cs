@@ -36,6 +36,11 @@ public sealed class LargeTests
                 db.Add(new FileSet { Id = $"ask-{i}", FolderId = folder.Id, Read = $"Title number {i}", Guesses = i % 4 == 0 ? [] : [$"{(i % 5 == 0 ? "s" : "m")}-{500_000 + i}"] });
             }
 
+            // Nora has seen two and a half thousand of the films
+            var nora = await db.People.Select(p => p.Id).SingleAsync();
+            for (var i = 0; i < Titles; i += 3)
+                if (i % 5 != 0) db.Add(new Play.PlaceRow { PersonId = nora, TitleId = $"m-{500_000 + i}", Season = Play.PlaceRow.Film, Episode = Play.PlaceRow.Film, Times = 1, WatchedAt = DateTimeOffset.UtcNow.AddHours(-i) });
+
             return await db.SaveChangesAsync();
         });
     }
@@ -46,9 +51,11 @@ public sealed class LargeTests
         await using var h = await Whole.Open();
         await h.SetUp();
         await Fill(h);
+        // With IMDb's file in its place, as in every home
+        await h.App.Services.GetRequiredService<Imdb>().Look(default);
         List<string> slow = [], times = [];
-        foreach (var path in new[] { "/api/library", "/api/library?sort=name", "/api/library?kind=series&gaps=true", "/api/library?genre=Drama", "/api/library?skip=9900", "/api/library/scan", "/api/library/folders", "/api/library/unsure", "/api/library/asks?take=6", "/api/library/asks?take=1&without=ask-1&without=ask-2&first=ask-4000", "/api/library/asks/clear", "/api/library/left", "/api/discover", "/api/discover/search?q=quiet", "/api/titles/m-101", "/api/overview",
-            "/api/health", "/api/downloads", "/api/checks", "/api/checks?take=40", "/api/tags", "/api/tags/fits?kind=movie&tag=family", "/api/files/places", "/api/requests", "/api/requests/counts", "/api/requests/title/m-101", "/api/quality", "/api/notes", "/api/people", "/api/server", "/api/me" })
+        foreach (var path in new[] { "/api/library", "/api/library?sort=name", "/api/library?kind=series&gaps=true", "/api/library?genre=Drama", "/api/library?skip=9900", "/api/library/scan", "/api/library/folders", "/api/library/unsure", "/api/library/asks?take=6", "/api/library/asks?take=1&without=ask-1&without=ask-2&first=ask-4000", "/api/library/asks/clear", "/api/library/left", "/api/discover", "/api/discover/search?q=quiet", "/api/discover/search?q=ti", "/api/library?q=ti", "/api/titles/m-101", "/api/titles/s-201", "/api/titles/m-115/collection", "/api/catalogue/scores", "/api/overview",
+            "/api/play/unseen?take=20", "/api/play/carry-on", "/api/health", "/api/downloads", "/api/checks", "/api/checks?take=40", "/api/tags", "/api/tags/fits?kind=movie&tag=family", "/api/files/places", "/api/requests", "/api/requests/counts", "/api/requests/title/m-101", "/api/quality", "/api/notes", "/api/people", "/api/server", "/api/me" })
         {
             // The first time may take longer, and never so long that somebody gives up
             var nora = h.Nora;

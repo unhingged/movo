@@ -30,19 +30,23 @@ static class CatalogueApi
         var discover = api.MapGroup("/discover");
         discover.MapGet("", (Pages pages, Caller who, HttpContext c, CancellationToken cancel) => pages.Discover(who, Speaks(c), cancel));
         discover.MapGet("/filters", (Pages pages, CancellationToken cancel) => pages.Filters(cancel));
-        discover.MapGet("/find", (string? kind, string? genre, int? year, double? rating, string? language, string? service, string? sort, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Find(Kind(kind), genre, year, rating, language, service, sort == "rating", page ?? 1, who, cancel));
+        discover.MapGet("/find", (string? kind, string? genre, int? year, int? until, double? rating, string? language, string? service, string? sort, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Find(Kind(kind), genre, year, until, rating, language, service, sort == "rating", page ?? 1, who, cancel));
         discover.MapGet("/search", (string? q, string? kind, string? only, bool? exact, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Search(q ?? "",
             only == "people" ? FindIn.People : Kind(kind) switch { TitleKind.Movie => FindIn.Movies, TitleKind.Series => FindIn.Series, _ => FindIn.All }, only == "library", exact is true, page ?? 1, who, cancel));
         discover.MapGet("/known", (Pages pages, Caller who, CancellationToken cancel) => pages.Known(who, cancel));
         discover.MapGet("/people/{id:int}", (int id, Pages pages, Caller who, CancellationToken cancel) => pages.Maker(id, who, cancel));
 
         var titles = api.MapGroup("/titles/{id}");
-        titles.MapGet("", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Title(id, who, cancel));
+        titles.MapGet("", (string id, Pages pages, Caller who, HttpContext c, CancellationToken cancel) => pages.Title(id, who, Speaks(c), cancel));
         titles.MapGet("/seasons/{season:int}", (string id, int season, Pages pages, CancellationToken cancel) => pages.Episodes(id, season, cancel));
         titles.MapGet("/like", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Like(id, who, cancel));
+        titles.MapGet("/collection", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Collection(id, who, cancel));
         titles.MapGet("/play", (string id, Pages pages, CancellationToken cancel) => pages.Play(id, cancel));
+        titles.MapGet("/place", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Place(id, who, cancel));
 
         api.MapGet("/art/door", (DoorWall wall, CancellationToken cancel) => wall.Look(cancel)).AllowAnonymous();
+        // The empty pages show the same covers. This gives only what is kept, so an empty page never makes movo ask TMDB or fetch a picture
+        api.MapGet("/art/door/{id}", async (string id, DoorWall wall, HttpContext c) => Show(await wall.Of(id, c.RequestAborted), c));
         // A stranger only gets the pictures beside the sign-in, and the same answer for every other address
         api.MapGet("/art/{id}/poster", async (string id, Art art, DoorWall wall, HttpContext c) => Caller.Of(c.User) is null
             ? Show(await wall.Of(id, c.RequestAborted) ?? throw new Problem("signed-out", "Sign in first.", status: 401), c)

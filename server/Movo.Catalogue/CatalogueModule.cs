@@ -15,6 +15,7 @@ public sealed class CatalogueModule : IModule
         services.AddSingleton<ICatalogue>(s => s.GetRequiredService<Titles>()).AddSingleton<ILibrary>(s => s.GetRequiredService<Library>());
         services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>();
         services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>();
+        Scores.Services(services);
     }
 
     public void Tables(ModelBuilder model)
@@ -44,6 +45,7 @@ public sealed class CatalogueModule : IModule
     public void Endpoints(IEndpointRouteBuilder api)
     {
         CatalogueApi.Map(api);
+        Scores.Map(api);
         LibraryApi.Map(api);
     }
 }
@@ -54,11 +56,12 @@ sealed class Followers(Live live) : IHandle<RequestMoved>
     public Task Handle(RequestMoved happened, CancellationToken cancel) => live.Changed("titles");
 }
 
-sealed class Restored(Tmdb tmdb, Finder finder, Scan scan, DoorWall wall, Asks asks) : IHandle<DataRestored>
+sealed class Restored(Tmdb tmdb, Omdb omdb, Finder finder, Scan scan, DoorWall wall, Asks asks) : IHandle<DataRestored>
 {
     public Task Handle(DataRestored happened, CancellationToken cancel)
     {
         tmdb.Restart();
+        omdb.Restart();
         finder.Restart();
         wall.Soon();
         asks.Forget();

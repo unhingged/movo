@@ -40,7 +40,7 @@ export function TrySheet({ only, onClose, onAdd }: { only?: IndexerView; onClose
   return (
     <Sheet title={only ? `Try ${only.name}` : 'Try a search'} size="l" onClose={onClose} cancel="Done">
       {!can.length ? (
-        <Empty icon="indexers" title="No indexer to ask" action={!only?.site.notReady && <Button main onClick={onAdd}>Add an indexer</Button>}>{only?.site.notReady ?? (all.length ? 'All of them are off or not working.' : 'Add one first.')}</Empty>
+        <Empty look="strip" icon="indexers" title="No indexer to ask" action={!only?.site.notReady && <Button main onClick={onAdd}>Add an indexer</Button>}>{only?.site.notReady ?? (all.length ? 'All of them are off or not working.' : 'Add one first.')}</Empty>
       ) : open ? (
         <>
           {search}

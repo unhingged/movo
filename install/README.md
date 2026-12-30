@@ -16,6 +16,8 @@
 
 **The data folder** looks after itself at every start (`server/Movo.Base/Core/Care.cs`). A newer movo than last time first copies everything to `before/`. An older one puts that copy back, and moves what the newer one had to `after/`. After the copy the database grows to what the newer one needs (`Growth.cs` next to it), all of it or nothing. Each step may be the last one before the power fails, and the next start goes on from there. When movo may not write there, it starts all the same: every address under `/api` answers with the reason and how to put it right, and it goes on by itself once that is done.
 
+**The image** is Ubuntu 24.04 with .NET and with Ubuntu's own ffmpeg. It was Alpine until 0.2.0. What NVIDIA lends a container needs Ubuntu's C library, so Alpine can't use such a card. Intel's drivers are only in the image for amd64, because Ubuntu has no others. The data of an older movo stays as it is.
+
 How movo ends: `0` finished, `75` a new version is ready, `76` the port is taken. `GET /live/ready` answers 200 when the database answers and its tables fit this version. Docker's health check and the keeper ask it.
 
 ## The installed folder
@@ -41,23 +43,36 @@ What it can't do: change the keeper that is running. A release that needs a newe
 
 In Docker the image is changed from outside, so steps 2 to 6 are the data folder's own: the copy in `before/` stays for a week, and one changed line goes back.
 
-## A release
+## The key, once
 
-Once, by whoever is responsible for releases. The private half never comes into this folder:
+movo only believes a new version that is signed with movo's key. Whoever is responsible for releases makes it, on their own computer:
 
-```sh
-install/release/new-key.sh ~/somewhere/safe/movo.key
-```
+1. `install/release/new-key.sh ~/somewhere/safe/movo.key`. The folder has to be outside this project, and not in one that is synced or shared. The script refuses to write over a key.
+2. Put a second copy of `movo.key` into a password manager. Whoever has it can sign a version that every movo believes. If it's lost, no movo that runs today hears of a new version again.
+3. Commit `install/release/movo.pub`. It isn't secret, and it goes into every movo that is built from then on.
 
-It writes `install/release/movo.pub`, which goes into every movo from then on. **Until that file is there, no movo offers the button or asks anybody for a newer version**, and `make.sh` makes no release. Tests bring a key of their own with `Updates:Key`, and set `Outside:Releases` to this computer.
+A movo that was built without `movo.pub` asks nobody. Its Server page says that it can't check, and leads to the versions on GitHub. Tests bring a key of their own with `Updates:Key`, and set `Outside:Releases` to this computer.
 
-For each release, first give `Directory.Build.props` its number and write down what this version saves. From then on every change is tried with it, so that nobody loses anything at a later update:
+## A release for Docker
+
+1. Give `Directory.Build.props` the new number, say 0.2.0, and write down what this version saves with the command below. Commit both.
+2. Tag that commit `v0.2.0` and push the tag. GitHub builds the image and publishes it.
+3. **Wait until the workflow "Image" is finished.** Otherwise people hear of an image that isn't there yet.
+4. Write `news.txt`: what is new, in one to six lines of up to 120 letters. People read exactly these.
+5. `MOVO_KEY=~/somewhere/safe/movo.key install/release/make.sh 0.2.0 out/0.2.0 news.txt docker`. It takes a second, builds nothing, and writes `release.json` and `release.json.sig`.
+6. On GitHub, make a release for the tag `v0.2.0`, attach both files, and only then publish it. Not as a draft or a pre-release: movo reads the latest release.
+
+Every movo with the key says so within a day, or at once when somebody presses "Check again".
+
+The command for step 1. From then on every change is tried with what this version saves, so that nobody loses anything at a later update:
 
 ```sh
 MOVO_STORED=write dotnet test server/tests/Movo.Whole.Tests --filter This_version_is_written_down     # two new files in server/tests/Movo.Whole.Tests/Stored
 ```
 
-Then:
+## A release with programs for Windows and Mac
+
+These are on hold. Without the word `docker` at the end, `make.sh` builds the programs too:
 
 ```sh
 MOVO_KEY=~/somewhere/safe/movo.key install/release/make.sh 0.2.0 out/0.2.0 news.txt
@@ -74,6 +89,7 @@ Signed programs need two accounts that cost money: without a certificate Windows
 
 ```sh
 dotnet test server/tests/Movo.Updates.Tests             # the data folder, the keeper, releases, the menu's key, movo's own start
+node install/test/release.check.mjs                      # both scripts for the key and the release, with a key that is thrown away
 node install/test/update.mjs <scratch folder>           # real updates with made-up releases, and 24 power cuts. Ports 6707 and 7707, four minutes
 node install/test/docker.mjs <scratch folder>           # the image and the compose file in Docker: rights, restart, crash, updates, going back, both kinds of processor. Port 6707
 node install/test/proxy.mjs <scratch folder>            # the compose file with Caddy in front. Port 6707
@@ -87,6 +103,6 @@ node tools/cases.mjs install-docker install-windows install-mac port-taken
 
 The scratch folder may be any folder but your home, the whole disk or this project. A test makes a folder of its own in it, called `movo-test-…`, and deletes nothing else (`test/own.mjs`). `movo-test-built`, `movo-test-film` and `movo-test-pictures` stay for the next run.
 
-They all use the port 6707, so one after the other. `proxy.mjs`, `pages.mjs`, `copying.mjs` and `filed.mjs` need the image that `MOVO_KEEP=1 node install/test/docker.mjs` leaves behind. `pages.mjs` builds the web app twice into `server/Movo.Server/wwwroot`, so run it from a copy of the source. The pages need `MOVO_PLAYWRIGHT`, as `tools/cases.mjs` does. Without `docker` it also runs movo the way Windows and Mac do.
+They all use the port 6707 and a container called movo, so one after the other: a second one says so and stops before it touches anything. With another name in `MOVO_IMAGE`, a run builds and uses an image of its own. `proxy.mjs`, `pages.mjs`, `copying.mjs` and `filed.mjs` need the image that `MOVO_KEEP=1 node install/test/docker.mjs` leaves behind. `pages.mjs` builds the web app twice into `server/Movo.Server/wwwroot`, so run it from a copy of the source. The pages need `MOVO_PLAYWRIGHT`, as `tools/cases.mjs` does. Without `docker` it also runs movo the way Windows and Mac do.
 
 Every movo that a test starts gets the lock from `test/alone.mjs`: a proxy where nobody listens, and in Docker no name server either. So nothing outside this computer is ever asked. A new test uses it too.

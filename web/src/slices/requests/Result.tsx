@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from 'react';
-import type { RequestFix, RequestPage } from '../../api/types';
+import type { RequestFix, RequestPage, TakeRelease } from '../../api/types';
 import { ago, Button, Frames, gb, list, many, Note, say, Slot, useAsk, useToast } from '../../kit';
 import { useApps } from '../downloads/api';
-import { failed, useChange, usePlayLink, useTestApp } from './api';
+import { failed, useChange, useTestApp } from './api';
 import { differs as changedIt, fixes } from './Choices';
+import { WatchButton } from '../play/Parts';
+import { OldPath, replaceOld } from './old';
 import { Cancel, comesText, type View } from './view';
 import { about, cap, clock, effect, label, left, mins, minutes, named, picture, pieces, refused, room, tonight } from './words';
 
@@ -18,7 +20,7 @@ function Disk({ size, free }: { size: number; free: number }) {
     <div className={`rb-disk ${over ? 'over' : ''}`}>
       <p><span>On the disk</span><b className="num">{over ? `${gb(size - free)} too much` : `${room(free - size)} left`}</b></p>
       <i className="rb-bar" style={{ '--s': part.toFixed(4) } as React.CSSProperties} role="img" aria-label={`It takes ${gb(size)} of the ${gb(free)} that is free`} />
-      <small>{over ? `Only ${gb(free)} is free. Choose something smaller, or make room.` : 'The dark part is what this takes.'}</small>
+      <small>{over ? `Only ${gb(free)} is free. Choose something smaller, or make room.` : 'The filled part is what this takes.'}</small>
     </div>
   );
 }
@@ -57,9 +59,10 @@ export function Result(v: View) {
   const size = pick ? pick.size : g?.size ?? x.size, m = pick ? minutes(pick.size, p.speed) : g?.minutes ?? null, w = p.wish, night = w.start === 'tonight';
   const start = night ? (r.holdUntil ? Date.parse(r.holdUntil) : tonight()) : Date.now(), over = admin && p.free != null && size > p.free, base = (changedIt(p) ? p.asAsked?.size : null) ?? g?.size ?? size, differs = changedIt(p) && !!p.asAsked, d = size - base;
   const eps = g?.episodes ?? 0, held = r.state === 'approved' && !!r.holdUntil, bring = pick && r.kind === 'series' ? pick.facts.seasons.filter((s) => w.seasons.includes(s)) : [], part = pick && w.seasons.length > 1 && bring.length > 0 && bring.length < w.seasons.length;
-  const take = async () => {
-    if (!x.fits && !await sure({ title: 'Take it anyway?', text: `movo wouldn't take this one by itself: ${refused(x) || 'it fits worse than the others'}.`, ok: 'Take it' })) return;
-    run('take', `${asked ? 'Approved' : 'Done'}. movo gets the ${gb(size)} one${night ? ' tonight' : ''}.`, { offerId: x.id, anyway: !x.fits });
+  const old = p.old, take = async () => {
+    const no = x.fits ? '' : `movo wouldn't take this one by itself: ${refused(x) || 'it fits worse than the others'}.`;
+    if ((old || no) && !await sure(old ? replaceOld(old, no && `${no} `) : { title: 'Take it anyway?', text: no, ok: 'Take it' })) return;
+    run('take', `${asked ? 'Approved' : 'Done'}. movo gets the ${gb(size)} one${night ? ' tonight' : ''}.`, { offerId: x.id, anyway: !x.fits, old } satisfies TakeRelease);
   };
   const text = !open ? (r.state === 'ready' ? 'Replace it with this' : 'Switch to this one') : asked ? (over ? 'Approve, wait for room' : pick ? `Approve this${night ? ' for tonight' : ' release'}` : night ? 'Approve for tonight' : 'Approve and start now') : night ? 'Get this one tonight' : 'Get this one now';
   const main = !admin ? null : open && held && !pick ? <Button main busy={busy} onClick={() => run('start')}>Start now</Button> : <Button main busy={busy} onClick={() => (asked && !pick ? approve() : void take())}>{text}</Button>;
@@ -71,6 +74,7 @@ export function Result(v: View) {
         <Bill lines={[admin && ['size', r.kind === 'series' && !pick ? many(eps, 'episode') : 'Size', size > 0 ? gb(size) : 'Not known'], m != null && ['time', 'Download', mins(m)], m != null && admin ? ['by', 'Ready by', cap(clock(start + m * 60_000))] : !admin && ['by', 'Starts', `when ${p.boss} says yes`]]} />
       </div>
       {!pick && !!g?.short && <p className="rb-than">{many(g.short, 'episode')} of these {g.short === 1 ? "isn't" : "aren't"} out there yet. movo keeps looking for {g.short === 1 ? 'it' : 'them'}.</p>}
+      {admin && (pick || open) && (p.old ? <p className="rb-than">You had this film before movo. Once the new one is in its place, movo deletes <OldPath of={p.old} />. This can't be undone.</p> : p.stays && <p className="rb-than">You had this film before movo. It stays where it is, beside the new one.</p>)}
       {admin && asked && <p className="rb-than">{pick || differs ? (Math.abs(d) < 1e8 ? `The same size ${differs ? 'as asked for' : "as movo's choice"}` : `${gb(Math.abs(d))} ${d < 0 ? 'less' : 'more'} ${differs ? 'than asked for' : "than movo's choice"}`) : 'Just as it was asked for'}</p>}
       {admin ? p.free != null && <><Disk size={size} free={p.free} />{over && <div className="rb-fix"><Room /></div>}</> : <p className="rb-than">Changes count at once. {p.boss} sees them.</p>}
     </Box>
@@ -80,13 +84,13 @@ export function Result(v: View) {
 // ---------- On its way, in trouble, declined or ready: the same panel, with where it is and what can still be done ----------
 
 export function Progress(v: View) {
-  const { p, admin, run, act } = v, toast = useToast(), r = p.request, st = say(r), x = r.release, busy = act.isPending, doing = (a: string) => busy && act.variables.act === a, play = usePlayLink(r.titleId, r.state === 'ready').data, frames = <Frames of={r} big />;
+  const { p, admin, run, act } = v, toast = useToast(), r = p.request, st = say(r), x = r.release, busy = act.isPending, doing = (a: string) => busy && act.variables.act === a, frames = <Frames of={r} big />;
   // A link doesn't always say how large it is
   const size = p.parts.reduce((n, q) => n + q.size, 0) || (r.state === 'ready' && x?.size) || 0;
   const press = (name: string, text: string, main?: boolean) => <Button key={name} main={main} busy={doing(name)} disabled={busy} onClick={() => run(name)}>{text}</Button>;
   if (r.state === 'declined') return <Box head={st.text} acts={admin && <Button main busy={busy} onClick={() => act.mutate({ act: 'approve', done: () => toast('Approved') })}>Approve after all</Button>}><p className="rb-src">{r.declinedBecause ?? 'No reason was given.'}</p></Box>;
   if (r.state === 'ready') return (
-    <Box head="Ready to watch" acts={play?.link ? <Button main icon="play" href={play.link}>Open in Jellyfin</Button> : <Button to={`/title/${r.titleId}`}>Open its page</Button>}>
+    <Box head="Ready to watch" acts={<><WatchButton of={{ id: r.titleId, name: r.titleName, kind: r.kind }} /><Button to={`/title/${r.titleId}`}>Open its page</Button></>}>
       {frames}
       {x && <><p className="rb-rel">{picture(x.facts)}</p><p className="rb-src">{about(x)}</p><Bill lines={[size > 0 && ['size', 'Size', gb(size)], ['by', 'Added', ago(r.steps.at(-1)?.at ?? r.askedAt).toLowerCase()]]} /></>}
     </Box>

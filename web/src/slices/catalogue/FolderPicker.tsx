@@ -11,7 +11,7 @@ interface FolderPickerProps {
   start?: string;
   /** Every time another folder is open: that folder is the choice. Null for the list of disks, and for a disk: that is only the way to its folders. problem says in words why movo can't use it. */
   onChange: (folder: FolderList | null) => void;
-  /** What stands under a folder that already has a purpose, such as "Finished downloads go here". */
+  /** What stands under a folder that already has a purpose, such as "Complete downloads go here". */
   says?: (path: string) => string | undefined;
   /** Leaves out whether movo can read and write there and how much is free, and using a whole disk. What stops movo is still said. */
   bare?: boolean;

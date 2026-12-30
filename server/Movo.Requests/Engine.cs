@@ -9,7 +9,7 @@ namespace Movo.Requests;
 public sealed class Engine : Loop
 {
     const int Most = 40, AtOnce = 4;
-    static readonly TimeSpan Rest = TimeSpan.FromMinutes(1), Tidy = TimeSpan.FromHours(1);
+    static readonly TimeSpan Rest = TimeSpan.FromMinutes(1), Tidy = TimeSpan.FromHours(1), Soon = TimeSpan.FromSeconds(3), Patience = TimeSpan.FromMinutes(2);
     readonly IServiceScopeFactory scopes;
     readonly ILogger<Engine> log;
     readonly Book book;
@@ -31,7 +31,7 @@ public sealed class Engine : Loop
 
     public override async Task Once(IServiceProvider services, CancellationToken cancel)
     {
-        await Send(services.GetRequiredService<INotify>(), cancel);
+        await Send(services.GetRequiredService<INotify>(), services.GetService<ISubtitles>(), cancel);
         var now = book.Now;
         foreach (var (id, until) in resting) if (until <= now) resting.TryRemove(id, out _);
         var tired = resting.Keys.ToList();
@@ -76,12 +76,33 @@ public sealed class Engine : Loop
     static bool IsNews(Telling t, DateTimeOffset now) => now - t.At < TimeSpan.FromDays(t.Note.Kind is NoteKind.Asked or NoteKind.Question or NoteKind.Check ? 6 : 1);
 
     /// <summary>A line leaves the list only after it was told, so a crash loses none. One that is told again carries the same key, and Notify leaves it out.</summary>
-    async Task Send(INotify notify, CancellationToken cancel)
+    async Task Send(INotify notify, ISubtitles? subtitles, CancellationToken cancel)
     {
         var now = book.Now;
         foreach (var t in await book.Read(db => db.Set<Telling>().Where(t => t.After <= now).OrderBy(t => t.Id).Take(100).ToListAsync(cancel), cancel))
         {
-            try { if (IsNews(t, now)) await notify.Tell(t.Note, cancel); }
+            try
+            {
+                var note = t.Note;
+                if (t.Grown is { } grown)
+                {
+                    var folk = await book.Folk(cancel);
+                    var r = await book.Read(db => db.Find(t.RequestId!, cancel), cancel);
+                    if (r?.UndoUntil > now) continue;
+                    note = r is null ? null : Growing.Say(r, t.Note.Key!, grown, folk);
+                }
+
+                if (note is not null && IsNews(t, now))
+                {
+                    if (await WithSubtitles(note, subtitles, now - t.At > Patience, cancel) is not { } notes)
+                    {
+                        await book.Write(db => db.Set<Telling>().Where(x => x.Id == t.Id).ExecuteUpdateAsync(x => x.SetProperty(y => y.After, now + Soon), cancel), cancel);
+                        continue;
+                    }
+
+                    foreach (var n in notes) await notify.Tell(n, cancel);
+                }
+            }
             catch (Exception e) when (!cancel.IsCancellationRequested)
             {
                 log.LogWarning("A message couldn't be sent: {Kind}", e.GetType().Name);
@@ -91,6 +112,19 @@ public sealed class Engine : Loop
 
             await book.Write(db => db.Set<Telling>().Where(x => x.Id == t.Id).ExecuteDeleteAsync(cancel), cancel);
         }
+    }
+
+    /// <summary>"… is ready to watch" also says what each of them can read. Null while movo is still looking for subtitles: a moment later it knows, and nobody gets two messages.</summary>
+    static async Task<IReadOnlyList<Note>?> WithSubtitles(Note note, ISubtitles? subtitles, bool late, CancellationToken cancel)
+    {
+        if (subtitles is null || note is not { Kind: NoteKind.Ready, TitleId: { } title } || !note.Text.EndsWith(" ready to watch", StringComparison.Ordinal)) return [note];
+        IReadOnlyDictionary<string, string>? behind;
+        try { behind = await subtitles.Behind(title, [.. note.To], late, cancel); }
+        // Whatever is wrong with the subtitles, the film is here
+        catch (Exception e) when (e is not OperationCanceledException) { return [note]; }
+        if (behind is null) return null;
+        var others = note.To.Where(p => !behind.ContainsKey(p)).ToList();
+        return [.. others.Count > 0 ? [note with { To = others }] : Array.Empty<Note>(), .. behind.Select(b => note with { To = [b.Key], Text = note.Text + b.Value, Short = note.Short + b.Value, Key = $"{note.Key}-{b.Key}" })];
     }
 
     Task Clean(DateTimeOffset now, CancellationToken cancel) => book.Write(async db =>

@@ -33,7 +33,7 @@ public sealed class Releases(IHttpClientFactory http, IConfiguration config)
 
     public static string System { get; } = $"{(OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux")}-{RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
 
-    /// <summary>This movo can tell a real release from another one.</summary>
+    /// <summary>This movo can tell a real release from another one. Without the key nothing that comes back could be believed, so a movo that somebody built, or that a test starts, asks nobody.</summary>
     public bool CanCheck => key is not null;
 
     sealed record Page(string? Tag_name, IReadOnlyList<Asset>? Assets);
@@ -45,8 +45,6 @@ public sealed class Releases(IHttpClientFactory http, IConfiguration config)
     /// <summary>Null when there is no release yet. Throws a <see cref="Problem"/> when it can't be read.</summary>
     public async Task<Newest?> Look(CancellationToken cancel)
     {
-        // Without the key nothing that comes back could be believed. So a movo that somebody built, or that a test starts, asks nobody
-        if (key is null) throw new Problem("releases", "This movo was built by hand, so it doesn't look for new versions.");
         var from = new Uri(config["Outside:Releases"] ?? At);
         try
         {

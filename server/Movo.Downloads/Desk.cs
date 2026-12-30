@@ -27,7 +27,7 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
             Id = Ids.New(), RequestId = order.RequestId, Name = grab.Name, Title = order.Title, Seasons = order.Seasons, Episodes = order.Episodes, FolderId = order.FolderId,
             Protocol = grab.Protocol, File = grab.File, Magnet = grab.Magnet, ShareRatio = grab.Sharing?.Ratio, ShareMinutes = grab.Sharing?.Time is { } time ? (long)time.TotalMinutes : null,
             App = app.Kind, AppId = appId, Stage = Stage.Sending, At = clock.GetUtcNow(), MovedAt = clock.GetUtcNow(), Size = size, Detail = "Starting",
-            Tags = await filing.TagsOf(order.Title, facts, cancel),
+            Tags = await filing.TagsOf(order.Title, facts, cancel), Old = order.Old is { } film ? new(film) : null,
         };
 
         // The temporary folder is full: around it when the owner said so, and otherwise it waits until there is room or somebody decides
@@ -70,7 +70,7 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         using var one = await turns.Take($"start {order.RequestId}", cancel: cancel);
         if (await Find(order.RequestId, path, cancel) is { } there) return there;
         var saved = await where.Apps(cancel);
-        if (!Where.InFinished(saved, path)) throw new Problem("file", "movo only takes files that lie in the finished folder themselves, not links to other places. Choose one from the list.", "path");
+        if (!Where.InFinished(saved, path)) throw new Problem("file", "movo only takes files that lie in the folder for complete downloads, not links to other places. Choose one from the list.", "path");
         if (!File.Exists(path) && !Directory.Exists(path)) throw new Problem("file", $"{path} isn't there any more. Choose another file.", "path");
         if ((await library.Folders(cancel)).Any(f => Disk.Inside(path, f.Path) || Disk.Inside(f.Path, path))) throw new Problem("file", "This is in your library already.", "path");
         foreach (var app in saved.All.Where(a => Disk.Inside(path, a.Ours)))
@@ -93,6 +93,9 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
 
     public async Task<string?> Find(string requestId, string name, CancellationToken cancel = default) =>
         (await Jobs.AsNoTracking().Where(j => j.RequestId == requestId && j.Name == name && j.Stage != Stage.Failed && j.Stage != Stage.Removed && !j.Replaced).OrderByDescending(j => j.At).ToListAsync(cancel)).FirstOrDefault(j => j.Instead is null || j.Instead.Id == j.Title.Id)?.Id;
+
+    public async Task<OldFilm?> FromBefore(string titleId, CancellationToken cancel = default) => (await filing.Theirs(titleId, cancel)).Film;
+    public Task LetGo(string downloadId, OldFilm film, CancellationToken cancel = default) => runner.LetGo(downloadId, film, cancel);
 
     public Task Pause(string downloadId, CancellationToken cancel = default) => WithApp(downloadId, async (job, app) => { await app.Pause(job.AppId!, cancel); await Until(job, app, true, cancel); (job.Paused, job.Held, job.Speed, job.SecondsLeft) = (true, null, 0, null); }, cancel);
     public Task Resume(string downloadId, CancellationToken cancel = default) => WithApp(downloadId, async (job, app) => { await app.Resume(job.AppId!, cancel); await Until(job, app, false, cancel); (job.Paused, job.Held, job.MovedAt) = (false, await AllPaused(cancel) ? false : null, clock.GetUtcNow()); }, cancel);
@@ -175,6 +178,9 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
     }
 
     public Task<Room> RoomFor(TitleKind kind, long size, CancellationToken cancel = default) => where.RoomFor(kind, size, cancel);
+
+    public async Task<LibraryFolder?> FolderOf(TitleInfo title, string? chosen, CancellationToken cancel = default) =>
+        Where.Before(await where.Folders(cancel), title.Kind, await filing.TagsOf(title, new(null, null, null, null, null, false, false, null, [], [], [], null, false), cancel), chosen);
 
     /// <summary>The newest thousand, so a folder that grew for years still opens at once.</summary>
     const int Most = 1000;
@@ -437,7 +443,7 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         try
         {
             var (job, whole) = await Subject(id, false, cancel);
-            return await Turn(job, whole, change, cancel);
+            return await Turn(job, whole, change, cancel, looks: change is { TitleId: null, Tags: null, FolderId: null });
         }
         catch (Problem p) when (p.Code == "late")
         {
@@ -491,7 +497,8 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         return job is { Replaced: false } && (job.Stage is Stage.Landed || !save && job is { Stage: Stage.Placed, Back.Shown: true }) ? job : throw new Problem("late", "movo is still working on this one.");
     }
 
-    async Task<Turned> Turn(Job job, Holding? whole, FixChange change, CancellationToken cancel)
+    /// <summary>looks: a page only shows how the title stands. Nothing would move, so it doesn't matter whether movo may write to the folder.</summary>
+    async Task<Turned> Turn(Job job, Holding? whole, FixChange change, CancellationToken cancel, bool looks = false)
     {
         var (was, tags) = (job.Real, job.Tags);
         job.Before = was.Id;
@@ -536,7 +543,7 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         // Without a change it stays where it is, whatever the rules say today
         else if (!retag && job.Real.Id == was.Id)
         {
-            if (whole is null) job.FolderId = Within(from, await where.Folders(cancel));
+            if (whole is null && !looks) job.FolderId = Within(from, await where.Folders(cancel));
             else return new(job, whole, was, tags, from, size, []);
         }
 

@@ -53,7 +53,7 @@ public class InviteTests
         var made = await Make(nora, Form(home.Clock));
         var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => Task.Run(() => home.From().Send("POST", "/api/invites/join", Joining(made.Secret, $"Guest {i}")))));
         Assert.Single(answers, a => a.IsSuccessStatusCode);
-        Assert.Equal(InviteState.Used, (await Open(home.From(), made.Secret)).State);
+        Assert.Equal((InviteState.Used, null), await Open(home.From(), made.Secret) is var used ? (used.State, used.By) : default);
         Assert.Empty(await nora.Send("GET", "/api/invites").Read<List<InviteView>>());
 
         var several = await Make(nora, Form(home.Clock, times: 2));
@@ -67,7 +67,7 @@ public class InviteTests
         await using var home = await Home.Open();
         var made = await Make(await home.Owner(), Form(home.Clock, days: 1));
         home.Clock.Now += TimeSpan.FromHours(25);
-        Assert.Equal((InviteState.Ended, "Nóra"), await Open(home.From(), made.Secret) is var o ? (o.State, o.By) : default);
+        Assert.Equal((InviteState.Ended, null), await Open(home.From(), made.Secret) is var o ? (o.State, o.By) : default);
         Assert.Equal("invite", (await Refused(home.From().Send("POST", "/api/invites/join", Joining(made.Secret, "Late")))).Item1);
     }
 

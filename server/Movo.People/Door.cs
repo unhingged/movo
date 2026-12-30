@@ -17,6 +17,14 @@ public sealed class Door(Db db, Sessions sessions, Passwords passwords, Tries tr
         return person.View();
     }
 
+    /// <summary>An app keeps what lets it in by itself. Nobody is signed out for it: on a TV several people stay signed in, side by side.</summary>
+    public async Task<SignedInView> LetIn(Person person, AppDevice device, CancellationToken cancel)
+    {
+        person.SeenAt = clock.GetUtcNow();
+        var token = await sessions.Start(person.Id, Devices.Full(device.Kind, device.Name), cancel);
+        return new(person.View(), token);
+    }
+
     /// <summary>The same words after the same time, whether the name is wrong, the password is, or there is no such person.</summary>
     public async Task<Person> SignIn(HttpContext c, string name, string password, CancellationToken cancel)
     {
@@ -63,14 +71,17 @@ static class SigningIn
 
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGet("", async (IPlayer player, INotify notify, Links links, Db db, CancellationToken cancel) =>
+        api.MapGet("", async (IPlayer player, INotify notify, Links links, CancellationToken cancel) =>
         {
             var email = await notify.Writes(cancel) && (await links.Find(null, cancel)).Reach is not Reach.Unknown;
-            var run = await db.People.AsNoTracking().Where(p => p.Role == Role.Owner || p.Role == Role.Admin).OrderBy(p => p.JoinedAt).ToListAsync(cancel);
-            return new DoorView(await player.Connected(cancel), email, run.FirstOrDefault(p => p.Role is Role.Owner)?.Name, email ? [] : [.. run.OrderBy(p => p.Role).Select(p => new PersonRef(p.Id, p.Name))], email ? null : On);
+            return new DoorView(await player.Connected(cancel), email, email ? null : On);
         }).AllowAnonymous();
 
-        api.MapPost("", async (SignInForm form, HttpContext c, Door door, CancellationToken cancel) => await door.LetIn(c, await door.SignIn(c, form.Name, form.Password, cancel), cancel)).AllowAnonymous();
+        api.MapPost("", async (SignInForm form, HttpContext c, Door door, CancellationToken cancel) =>
+        {
+            var person = await door.SignIn(c, form.Name, form.Password, cancel);
+            return form.Device is { } device ? Results.Ok(await door.LetIn(person, device, cancel)) : Results.Ok(await door.LetIn(c, person, cancel));
+        }).AllowAnonymous();
 
         api.MapDelete("", async (Caller me, HttpContext c, Sessions sessions, Live live, CancellationToken cancel) =>
         {
@@ -83,12 +94,12 @@ static class SigningIn
 
 static class Device
 {
-    /// <summary>"Safari on a Mac", "iPhone": enough for people to recognise their own.</summary>
+    /// <summary>"Safari on a Mac", "movo on iPhone": enough for people to recognise their own. movo's own apps call themselves "movo/0.1.0 (Apple TV)".</summary>
     public static string Name(string agent)
     {
         bool Has(string s) => agent.Contains(s, StringComparison.OrdinalIgnoreCase);
-        var on = Has("iPhone") ? "iPhone" : Has("iPad") ? "iPad" : Has("Android") ? Has("Mobile") ? "Android phone" : "Android tablet" : Has("Macintosh") ? "a Mac" : Has("Windows") ? "Windows" : Has("CrOS") ? "a Chromebook" : Has("Linux") ? "Linux" : null;
-        var with = Has("Edg/") || Has("EdgA/") ? "Edge" : Has("OPR/") ? "Opera" : Has("SamsungBrowser") ? "Samsung Internet" : Has("Firefox/") || Has("FxiOS") ? "Firefox" : Has("Chrome/") || Has("CriOS") ? "Chrome" : Has("Safari/") ? "Safari" : null;
+        var on = Has("Apple TV") ? "Apple TV" : Has("Android TV") ? "Android TV" : Has("iPhone") ? "iPhone" : Has("iPad") ? "iPad" : Has("Android") ? Has("Mobile") ? "Android phone" : "Android tablet" : Has("Macintosh") ? "a Mac" : Has("Windows") ? "Windows" : Has("CrOS") ? "a Chromebook" : Has("Linux") ? "Linux" : null;
+        var with = agent.StartsWith("movo/", StringComparison.Ordinal) ? "movo" : Has("Edg/") || Has("EdgA/") ? "Edge" : Has("OPR/") ? "Opera" : Has("SamsungBrowser") ? "Samsung Internet" : Has("Firefox/") || Has("FxiOS") ? "Firefox" : Has("Chrome/") || Has("CriOS") ? "Chrome" : Has("Safari/") ? "Safari" : null;
         return (with, on) switch { (null, null) => "Another device", (null, _) => on, (_, null) => with, _ => $"{with} on {on}" };
     }
 }

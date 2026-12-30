@@ -18,7 +18,7 @@ public class NotesTests
         await home.Do(n => n.Tell(new(NoteKind.Approved, ["aron", "gone"], "Past Lives is approved", "m-666277", "r2")));
 
         var note = Assert.Single((await Of(lili)).Notes);
-        Assert.Equal((NewsKind.Ready, "Parasite is ready to watch", "m-496243", "/requests/r1", false), (note.Kind, note.Text, note.TitleId, note.Link, note.Read));
+        Assert.Equal((NewsKind.Ready, "Parasite is ready to watch", "m-496243", "/title/m-496243", false), (note.Kind, note.Text, note.TitleId, note.Link, note.Read));
         Assert.Empty((await Of(nora)).Notes);
 
         // Aron knows its id, and it still stays unread for Lili

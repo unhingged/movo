@@ -36,7 +36,7 @@ public sealed class StrangerTests
         {
             var (status, text) = await Ask(h.From(Elsewhere), method, Addresses.Fill(path), method == "GET" ? null : new { name = "Mallory", password = Whole.Password, serverName = "Mine", secret = "x", titleId = "m-101" });
             if (text.Contains(h.Data) || text.Contains(Path.GetTempPath().TrimEnd('/')) || text.Contains(Environment.UserName)) wrong.Add($"{method} {path} says where things are: {text}");
-            if (status is >= 200 and < 300 && $"{method} {path}" is not ("GET /api/me" or "GET /api/server/hello" or "GET /api/setup" or "GET /api/session" or "POST /api/invites/open" or "GET /api/art/door" or "POST /api/password/open")) wrong.Add($"{method} {path} let them: {text}");
+            if (status is >= 200 and < 300 && $"{method} {path}" is not ("GET /api/me" or "GET /api/server/hello" or "GET /api/setup" or "GET /api/session" or "POST /api/invites/open" or "GET /api/art/door" or "POST /api/password/open" or "POST /api/pair" or "GET /api/pair/{ticket}")) wrong.Add($"{method} {path} let them: {text}");
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
@@ -178,23 +178,60 @@ public sealed class StrangerTests
         Assert.NotEqual(200, (await Ask(h.From(Elsewhere), "POST", "/api/setup/code", new { code })).Status);
     }
 
-    /// <summary>What a stranger hears from the open addresses of a server that is in use: its name and version, and nothing about who lives there.</summary>
+    /// <summary>
+    /// What a stranger hears from a server that is in use: which movo it is, and nothing about who lives there or who runs it. Every address is asked, in every state the pages
+    /// before the sign-in know: while setup isn't through, with email and without, and with links that worked once.
+    /// </summary>
     [Fact]
     public async Task A_stranger_learns_nothing_about_the_household()
     {
-        await using var h = await Whole.Open();
-        await h.SetUp();
-        await h.Join("Aron", email: "aron@example.com");
-        await h.Nora.Send("POST", "/api/requests", new { titleId = "m-101" }).Json();
         List<string> wrong = [];
-        foreach (var (method, path) in Addresses.Of(h))
+        await using (var early = await Whole.Open())
         {
-            var (status, text) = await Ask(h.From(Elsewhere), method, Addresses.Fill(path), method == "GET" ? null : new { name = "Aron", password = "not theirs", serverName = "Mine", secret = "x", titleId = "m-101" });
-            foreach (var secret in new[] { "Nora", "nora", "example.com", h.Data, h.Movies, "Harbor", "localhost", "127.0.0.1", "qbittorrent" })
-                // Without email the sign-in page says who can help with a forgotten password
-                if (text.Contains(secret) && !($"{method} {path}" == "GET /api/session" && secret == "Nora")) wrong.Add($"{method} {path} says {secret}: {text}");
+            await early.Owner();
+            await Listen(early, "before setup is through");
         }
 
+        await using var h = await Whole.Open();
+        await h.SetUp();
+        await h.Nora.Send("PUT", "/api/setup/name", new { name = "Nora's place" }).Json();
+        await h.Join("Aron", email: "aron@example.com");
+        await h.Join("Zita", Role.Admin, email: "zita@example.com");
+        await h.Nora.Send("POST", "/api/requests", new { titleId = "m-101" }).Json();
+
+        async Task<string> Invite(int days = 7) => (await h.Nora.Send("POST", "/api/invites", new { role = "member", skipsApproval = false, times = 1, endsAt = h.Clock.GetUtcNow().AddDays(days) }).Json()).Text("secret")!;
+        var (used, over) = (await Invite(), await Invite(1));
+        await h.From(Elsewhere).Send("POST", "/api/invites/join", new { secret = used, jellyfin = false, name = "Lili", password = "another green sofa" }).Json();
+        h.Clock.Ahead += TimeSpan.FromHours(25);
+        await h.SignInAgain();
+        var off = await h.Nora.Send("POST", "/api/invites", new { role = "member", skipsApproval = false, times = 1, endsAt = h.Clock.GetUtcNow().AddDays(7) }).Json();
+        await h.Nora.Send("DELETE", $"/api/invites/{off.GetProperty("invite").Text("id")}").Json();
+        await Listen(h, "without email", used, over, off.Text("secret")!);
+
+        await h.Nora.Send("PUT", "/api/server/home", new { address = "http://192.168.1.20:6686", anyway = true }).Json();
+        await h.Nora.Send("PUT", "/api/email/draft", new { domain = "letters.example", key = "re_made_up_0123456789", from = "movo" }).Json();
+        await h.Nora.Send("POST", "/api/email/on").Json();
+        Assert.Contains("\"email\":true", (await Ask(h.From(Elsewhere), "GET", "/api/session")).Text);
+        await Listen(h, "with email", used, over);
+
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+
+        // An invite that works says who invites, because whoever holds it has it from that person. It names nobody else
+        var good = (await Ask(h.From(Elsewhere), "POST", "/api/invites/open", new { secret = await Invite() })).Text;
+        Assert.Contains("Nora", good);
+        Assert.DoesNotContain("Zita", good);
+
+        async Task Listen(Whole h, string when, params string[] links)
+        {
+            foreach (var (method, path) in Addresses.Of(h).Concat([("GET", "/"), ("GET", "/signin"), ("GET", "/live/ready"), ("POST", "/live/negotiate")]))
+                foreach (var secret in links.Append("x"))
+                {
+                    var (status, text) = await Ask(h.From(Elsewhere), method, Addresses.Fill(path), method == "GET" ? null : new { name = "Aron", password = "not theirs", serverName = "Mine", secret, titleId = "m-101" });
+                    foreach (var word in new[] { "Nora", "nora", "Zita", "zita", "Lili", "Aron", "aron", "example.com", h.Data, h.Movies, "Harbor", "localhost", "127.0.0.1", "qbittorrent" })
+                        if (text.Contains(word)) wrong.Add($"{when}: {method} {path} says {word}: {text}");
+                    // No body to send, so another link changes nothing
+                    if (method == "GET") break;
+                }
+        }
     }
 }

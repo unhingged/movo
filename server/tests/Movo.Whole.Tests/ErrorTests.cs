@@ -88,7 +88,7 @@ public sealed class ErrorTests
         await using var h = await Whole.Open();
         await h.SetUp(usenet: true, player: true);
         await h.Nora.Send("POST", "/api/requests", new { titleId = "m-101" }).Json();
-        (h.Tmdb.Down, h.Torrents.Away, h.Jellyfin.Away) = (true, true, true);
+        (h.Tmdb.Down, h.Torrents.Away, h.Jellyfin.Away, h.Words.Down) = (true, true, true, true);
         await h.Restart();
         List<string> wrong = [];
         foreach (var (_, path) in Addresses.Of(h).Where(a => a.Method == "GET"))
@@ -111,11 +111,11 @@ public sealed class ErrorTests
     public async Task No_page_ever_gets_a_key_or_a_password_back()
     {
         await using var h = await Whole.Open();
-        await h.SetUp(usenet: true, player: true);
+        await h.SetUp(usenet: true, player: true, subtitles: true);
         await h.Join("Aron");
         await h.Nora.Send("POST", "/api/requests", new { titleId = "m-101" }).Json();
         for (var i = 0; i < 4; i++) { await h.Round(); h.Clock.Ahead += TimeSpan.FromSeconds(5); }
-        string[] secrets = ["test-key-0123456789", FakeSabnzbd.Key, "apikey=", "key=invented", Whole.Password, "another green sofa", .. h.Jellyfin.Keys.Keys];
+        string[] secrets = ["test-key-0123456789", FakeSabnzbd.Key, "apikey=", "key=invented", Whole.Password, "another green sofa", "seven green umbrellas", Whole.SubtitleKey, .. h.Jellyfin.Keys.Keys];
         List<string> wrong = [];
         foreach (var (_, path) in Addresses.Of(h).Where(a => a.Method == "GET"))
         {

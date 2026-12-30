@@ -106,6 +106,7 @@ public sealed class Book(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         db.Log(r, now, "In the library", "Ready to watch");
         var askers = r.Askers.Select(a => a.PersonId).ToList();
         db.Tell(r, now, NoteKind.Ready, askers, $"{r.TitleName} is ready to watch", more: Desk.Part(r));
+        if (r.Both is { } both) db.AskBoth(r, now, await db.People.Where(p => p.Role == Role.Owner || p.Role == Role.Admin).Select(p => p.Id).ToListAsync(cancel), both);
         if (r.Swap)
         {
             var wrong = await db.Set<Wrong>().Where(w => w.TitleId == r.TitleId && w.DoneAt == null).ToListAsync(cancel);
@@ -150,6 +151,9 @@ static class Shelf
         line ??= kind switch { NoteKind.Approved => "Approved. movo is looking for it", NoteKind.Ready => "Ready to watch", NoteKind.Stuck or NoteKind.Check => more, _ => text };
         if (people.Count > 0) db.Add(new Telling { RequestId = r?.Id, At = now, After = r?.UndoUntil > now ? r.UndoUntil.Value : now, Note = new(kind, people, text, r?.TitleId ?? titleId, r?.Id, Key: Ids.New(), More: more, Short: line, About: kind is NoteKind.Asked ? r?.About() : null) });
     }
+
+    /// <summary>Two copies are here although somebody wanted one, so movo asks. The page of the request has the answer.</summary>
+    public static void AskBoth(this Db db, Request r, DateTimeOffset now, IEnumerable<string> to, string why) => db.Tell(r, now, NoteKind.Check, to, $"Two copies of {r.TitleName} are here. Should the old one go?", more: why);
 
     public static async Task Refuse(this Db db, string titleId, string key, DateTimeOffset now, CancellationToken cancel = default)
     {

@@ -25,6 +25,26 @@ public class SignInTests
         Assert.Equal(2, account.Devices.Count);
     }
 
+    /// <summary>What movo's own apps send, and what their web pages would: a browser's name says nothing about an app.</summary>
+    [Theory]
+    [InlineData("movo/0.1.0 (iPhone)", "movo on iPhone")]
+    [InlineData("movo/0.1.0 (iPad)", "movo on iPad")]
+    [InlineData("movo/0.1.0 (Android; Mobile)", "movo on Android phone")]
+    [InlineData("movo/0.1.0 (Android)", "movo on Android tablet")]
+    [InlineData("movo/0.1.0 (Apple TV)", "movo on Apple TV")]
+    [InlineData("movo/0.1.0 (Android TV)", "movo on Android TV")]
+    [InlineData("Mozilla/5.0 (Linux; Android 14; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36", "Chrome on Android TV")]
+    [InlineData("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36", "Chrome on Android phone")]
+    public async Task A_device_is_called_what_people_call_it(string agent, string name)
+    {
+        await using var home = await Home.Open();
+        await home.Owner();
+        var device = home.From();
+        device.DefaultRequestHeaders.UserAgent.ParseAdd(agent);
+        await Home.SignedIn(device, SignIn(device, "Nora", Home.Good));
+        Assert.Equal(name, (await device.Send("GET", "/api/account").Read<AccountView>()).Devices.Single(d => d.Here).Name);
+    }
+
     [Fact]
     public async Task Wrong_is_the_same_whoever_it_is()
     {
@@ -150,18 +170,12 @@ public class SignInTests
     public async Task The_door_says_what_works()
     {
         await using var home = await Home.Open();
-        Assert.Null((await Door(home)).Owner);
-        var nora = await home.Owner();
-        await home.Join(nora, "Lili");
-        await home.Join(nora, "Áron", Role.Admin);
-        var door = await Door(home);
-        // With email nobody has to help, so a stranger doesn't hear who could
-        Assert.Equal((true, true, "Nóra", 0, null), (door.Jellyfin, door.Email, door.Owner, door.Helpers.Count, door.On));
+        await home.Owner();
+        Assert.Equal(new DoorView(true, true, null), await Door(home));
 
         (home.Player.IsConnected, home.Notify.HasEmail) = (false, false);
-        door = await Door(home);
+        var door = await Door(home);
         Assert.Equal((false, false), (door.Jellyfin, door.Email));
-        Assert.Equal(["Nóra", "Áron"], door.Helpers.Select(p => p.Name));
         Assert.NotNull(door.On);
     }
 

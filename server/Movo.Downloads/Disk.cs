@@ -121,6 +121,17 @@ public static partial class Disk
         return true;
     }
 
+    /// <summary>Waits until a file and its name are really on the disk. Only then may another one be deleted because of it: a disk may write the two in any order.</summary>
+    public static void Settle(string path)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using (var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) RandomAccess.FlushToDisk(file);
+        // Some disks in a network can't do this for a folder. 5 is a broken disk, 28 a full one
+        if (open(Path.GetDirectoryName(path)!, 0) is var folder and >= 0)
+            try { if (fsync(folder) != 0 && Marshal.GetLastPInvokeError() is 5 or 28) throw new IOException($"The disk can't keep {path}."); }
+            finally { close(folder); }
+    }
+
     /// <summary>The same for the folder of a copied disc: the names and sizes of the disc's own files, and a sample of the largest. A picture or a note next to them changes nothing.</summary>
     public static string? FolderStamp(string path)
     {
@@ -304,6 +315,15 @@ public static partial class Disk
 
     [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int link(string from, string to);
+
+    [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    private static partial int open(string path, int flags);
+
+    [LibraryImport("libc", SetLastError = true)]
+    private static partial int fsync(int file);
+
+    [LibraryImport("libc")]
+    private static partial int close(int file);
 
     [LibraryImport("kernel32", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

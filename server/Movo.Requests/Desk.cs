@@ -49,7 +49,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
     public static string? Part(Request r) => Words.What(r.Wish.Seasons, r.Wish.Episodes) is { Length: > 0 } what ? Words.Cap(what) : null;
 
     /// <summary>"Movie, 2023", "Series, 2022, seasons 1 and 2"</summary>
-    static string Kind(Request r, string? part) => string.Join(", ", new[] { r.Kind is TitleKind.Movie ? "Movie" : "Series", r.Year?.ToString(), part is null ? null : char.ToLowerInvariant(part[0]) + part[1..] }.OfType<string>());
+    internal static string Kind(Request r, string? part) => string.Join(", ", new[] { r.Kind is TitleKind.Movie ? "Movie" : "Series", r.Year?.ToString(), part is null ? null : char.ToLowerInvariant(part[0]) + part[1..] }.OfType<string>());
 
     // ---------- Asking ----------
 
@@ -60,7 +60,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         var t = await looker.Title(ask.TitleId, cancel);
         Known(t, ask.Seasons, ask.Episodes);
         var all = ask.Seasons is not { Count: > 0 } && ask.Episodes is not { Count: > 0 };
-        var choices = await looker.Choices(t.Kind, cancel);
+        var choices = await looker.Choices(t, null, cancel);
         if (who.RunsMovo) Quality(choices, ask.QualityId);
         var want = await looker.Resolve(t, Looker.Usual with { Seasons = all ? Looker.AllSeasons(t) : [.. (ask.Seasons ?? []).Distinct()], Episodes = [.. (ask.Episodes ?? []).Distinct()], QualityId = who.RunsMovo ? ask.QualityId : null }, false, cancel);
         if (t.Kind is TitleKind.Movie ? want.Pieces.Count == 0 : want.Wish is { Seasons.Count: 0, Episodes.Count: 0 }) throw new Problem("here", $"{(t.Kind is TitleKind.Movie || all ? t.Name : Words.Cap(Words.What(ask.Seasons ?? [], ask.Episodes ?? [])))} is in the library already.");
@@ -72,7 +72,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
             var now = book.Now;
             if (await db.Open(t.Id, cancel) is { } r) return await Join(db, r, who, want, yes, folk, now, cancel);
             if (await Left(db, me, now, cancel) is { Count: 0, Limit: { } limit } left)
-                throw new Problem("limit", $"No asks left this {(limit.Per is LimitPer.Week ? "week" : "month")}. {(left.FreesAt is { } at ? $"The next one frees up {Words.Day(Local(at), book.Today)}." : "Whoever runs movo can change that.")}");
+                throw new Problem("limit", $"No requests left this {(limit.Per is LimitPer.Week ? "week" : "month")}. {(left.FreesAt is { } at ? $"The next one frees up {Words.Day(Local(at), book.Today)}." : "Whoever runs movo can change that.")}");
 
             r = new() { Id = Ids.New(), TitleId = t.Id, Kind = t.Kind, TitleName = t.Name, Year = t.Year, AskedAt = now, AskedBy = who.Id, Wish = want.Wish, Pieces = want.Pieces, State = RequestState.Asked, OpenFor = t.Id, Rest = Rest(want) };
             r.Askers.Add(new() { RequestId = r.Id, PersonId = who.Id, At = now });
@@ -105,19 +105,20 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
 
         if (more)
         {
-            var what = Words.What(seasons, episodes);
+            var (what, before) = (Words.What(seasons, episodes), r.Waits());
             if (yes || r.State is RequestState.Asked)
             {
                 Merge(r, seasons, episodes, want);
                 db.Log(r, now, $"{who.Name} added {what}", $"{who.Name} added {what}");
                 if (r.State is not RequestState.Asked) Again(r);
+                else if (!yes) await db.Grew(r, before, who.Id, now, cancel);
             }
             else
             {
                 r.More = new([.. (r.More?.By ?? []).Append(who.Id).Distinct()], [.. (r.More?.Seasons ?? []).Union(seasons).Order()], [.. (r.More?.Episodes ?? []).Union(episodes)], r.More?.At ?? now);
                 db.Log(r, now, $"{who.Name} asked for {what} too", $"{who.Name} asked for {what} too");
-                // The line under it names all that waits, because that is what a yes gives
-                db.Tell(r, now, NoteKind.Asked, folk.Admins, $"{who.Name} asks for {what} of {r.TitleName}", line: Kind(r, Words.What(r.More.Seasons, r.More.Episodes)));
+                if (before is not { Seasons.Count: 0, Episodes.Count: 0 }) await db.Grew(r, before, who.Id, now, cancel);
+                else db.Tell(r, now, NoteKind.Asked, folk.Admins, $"{who.Name} asks for {what} of {r.TitleName}", line: Kind(r, Words.What(r.More.Seasons, r.More.Episodes)));
             }
         }
 
@@ -351,7 +352,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         }
 
         Known(t, c.Seasons, c.Episodes);
-        var choices = await looker.Choices(t.Kind, cancel);
+        var choices = await looker.Choices(t, c.FolderId ?? old.Wish.FolderId, cancel);
         Quality(choices, c.QualityId);
         if (c.Languages?.FirstOrDefault(l => !choices.Languages.Contains(l) && !old.Wish.Languages.Contains(l)) is not null) throw new Problem("languages", "This household doesn't use that language. Add it under Quality first.", "languages");
         if (!string.IsNullOrEmpty(c.FolderId) && (await library.Folders(cancel)).All(f => f.Id != c.FolderId || f.Kind != t.Kind)) throw new Problem("folder", "This folder isn't there any more. Choose another one.", "folderId");
@@ -387,10 +388,16 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
             var now = book.Now;
             if (r.State is not RequestState.Asked && say is not null) foreach (var line in Changes(r.Wish, want.Wish, say)) db.Log(r, now, $"{who.Name} changed {line}", null);
             var starts = r.Wish.Start != want.Wish.Start || r.Wish.StartAt != want.Wish.StartAt;
+            var before = r.Waits();
             (r.Wish, r.Pieces, r.Rest) = (want.Wish, want.Pieces, Rest(want));
             r.Turn++;
             then?.Invoke(r);
-            if (r.State is RequestState.Asked) return;
+            if (r.State is RequestState.Asked)
+            {
+                await db.Grew(r, before, who.Id, now, cancel);
+                return;
+            }
+
             if (starts) r.HoldUntil = r.Wish.Start switch { StartWhen.Tonight => Tonight(now), StartWhen.At => r.Wish.StartAt, _ => null };
             // A request that found nothing waits for the main button, so people can try choices in peace
             if (r.State is not RequestState.Nothing) Again(r);
@@ -431,7 +438,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
     public async Task AskBack(Caller who, string id, QuestionKind kind, CancellationToken cancel)
     {
         Run(who);
-        var c = await looker.Choices((await book.Read(db => Mine(db, who, id, cancel), cancel)).Kind, cancel);
+        var c = await looker.Choices(await book.Read(db => Mine(db, who, id, cancel), cancel), cancel);
         await book.Write(async db =>
         {
             var r = await Mine(db, who, id, cancel);
@@ -451,7 +458,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
     public async Task Answer(Caller who, string id, bool yes, CancellationToken cancel)
     {
         var old = await book.Read(db => Mine(db, who, id, cancel), cancel);
-        var c = await looker.Choices(old.Kind, cancel);
+        var c = await looker.Choices(old, cancel);
         await book.Write(async db =>
         {
             var r = await Mine(db, who, id, cancel);
@@ -517,6 +524,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         {
             await db.Refuse(r.TitleId, f.Key, now, cancel);
             f.LeaveAt = now;
+            Work.Lapse(db, r, f, now);
         }
 
         Again(r);
@@ -587,15 +595,53 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
     // ---------- Another way to get it ----------
 
     /// <summary>Takes one release by hand, whatever movo thinks of it. It replaces what is on its way for the same episodes, and what is here once it has arrived.</summary>
-    public async Task Take(Caller who, string id, string offerId, bool anyway, CancellationToken cancel)
+    public async Task Take(Caller who, string id, string offerId, bool anyway, CancellationToken cancel, OldFile? old = null)
     {
         Run(who);
         var r = await book.Read(db => Mine(db, who, id, cancel), cancel);
         var look = await book.Read(db => Looker.Of(db, r.TitleId, cancel), cancel);
         var t = await looker.Title(r.TitleId, cancel);
-        var offer = looker.Rank(t, r.Pieces.Count > 0 ? r.Pieces : (await looker.Resolve(t, r.Wish, true, cancel)).Pieces, r.Wish, look).FirstOrDefault(w => w.Offer.Id == offerId)?.Offer ?? throw new Problem("offer", "This release isn't in the list any more. Look again, then choose.");
+        var offer = looker.Rank(t, r.Pieces.Count > 0 ? r.Pieces : (await looker.Resolve(t, r.Wish, true, cancel)).Pieces, await looker.Counts(t, r.Wish, cancel), look).FirstOrDefault(w => w.Offer.Id == offerId)?.Offer ?? throw new Problem("offer", "This release isn't in the list any more. Look again, then choose.");
         if (!offer.Fits && !anyway) throw new Problem("refused", $"movo wouldn't take this one by itself: {string.Join(". ", offer.WhyNot)}.");
-        await Bring(who, r, t, offer, null, $"Picked by hand: {offer.Name}", cancel);
+        await Bring(who, r, t, offer, null, $"Picked by hand: {offer.Name}", cancel, await Seen(who, t, old, cancel));
+    }
+
+    /// <summary>The film from before movo, when it still is exactly what the page showed. Otherwise nothing happens at all: the yes was for another file.</summary>
+    async Task<OldFilm?> Seen(Caller who, TitleInfo t, OldFile? seen, CancellationToken cancel)
+    {
+        if (seen is null) return null;
+        if (t.Kind is not TitleKind.Movie) throw new Problem("old", "movo only replaces movies that were here before it. Episodes stay beside the new ones.");
+        if (await downloads.FromBefore(t.Id, cancel) is not { } now || new OldFile(now.Path, now.Size, now.ChangedAt) != seen) throw new Problem("changed", "The film you have changed since you looked, so nothing happened. Look at it again, then choose.");
+        return now with { By = who.Name };
+    }
+
+    static void Yes(Db db, Request r, OldFilm? old, DateTimeOffset now)
+    {
+        if (old is not null) db.Log(r, now, $"{old.By} said that {Words.File(old.Path)}, {Words.Gb(old.Size)}, goes when the new one is here", null);
+    }
+
+    /// <summary>Two copies are here and movo asked. Null keeps both. Otherwise the older one goes, when it still is the one on the page.</summary>
+    public async Task Old(Caller who, string id, OldFile? gone, CancellationToken cancel)
+    {
+        Run(who);
+        var r = await book.Read(db => Mine(db, who, id, cancel), cancel);
+        if (r.Both is null) throw new Problem("late", "Somebody answered this already.");
+        if (gone is not null)
+        {
+            var film = await Seen(who, await looker.Title(r.TitleId, cancel), gone, cancel);
+            if (r.Fetches.LastOrDefault(f => f is { State: FetchState.Landed, LeaveAt: null, DownloadId: not null }) is not { DownloadId: { } download }) throw new Problem("late", "The new copy isn't here any more, so movo keeps the other one.");
+            // What came of it arrives as an event, the same way as after a download
+            await downloads.LetGo(download, film!, cancel);
+            return;
+        }
+
+        await book.Write(async db =>
+        {
+            var now = await Mine(db, who, id, cancel);
+            if (now.Both is null) return;
+            now.Both = null;
+            db.Log(now, book.Now, $"{who.Name} kept both copies", null);
+        }, cancel);
     }
 
     /// <summary>Gives the offer back, and does nothing, when something about it looks odd and nobody has seen that yet.</summary>
@@ -606,7 +652,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         var r = await book.Read(db => Mine(db, who, id, cancel), cancel);
         var t = await looker.Title(r.TitleId, cancel);
         OfferView offer;
-        try { offer = await releases.FromLink(link.Trim(), Planner.Ask(t, r.Pieces, r.Wish), cancel); }
+        try { offer = await releases.FromLink(link.Trim(), Planner.Ask(t, r.Pieces, await looker.Counts(t, r.Wish, cancel)), cancel); }
         catch (Problem p) when (p.Field is null) { throw new Problem(p.Code, p.Message, "link"); }
         // One that brings nothing of this isn't a question: Bring says so
         if (r.Pieces.Count > 0) offer = Planner.Weigh(t, r.Pieces, r.Wish, offer).Offer;
@@ -647,7 +693,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         await Bring(who, r, t, offer, path, $"{who.Name} chose a file that is here already: {offer.Name}", cancel);
     }
 
-    async Task Bring(Caller who, Request seen, TitleInfo t, OfferView offer, string? file, string text, CancellationToken cancel)
+    async Task Bring(Caller who, Request seen, TitleInfo t, OfferView offer, string? file, string text, CancellationToken cancel, OldFilm? old = null)
     {
         // A finished request can only be asked for again as another copy of all of it
         var want = await looker.Resolve(t, seen.Wish, seen.Swap || seen.State is RequestState.Ready, cancel);
@@ -667,7 +713,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
             if (first) db.Log(r, now, $"{who.Name} approved it", $"{who.Name} approved it");
             if (r.State is RequestState.Ready) r.Swap = true;
             r.State = RequestState.Approved;
-            (r.DeclinedBecause, r.FileProblem) = (null, null);
+            (r.DeclinedBecause, r.FileProblem, r.Both) = (null, null, null);
             r.Pieces = pieces;
             Again(r);
             r.Paused = false;
@@ -678,8 +724,9 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
                 f.LeaveAt = now;
             }
 
-            r.Fetches.Add(new() { Id = Ids.New(), RequestId = r.Id, Offer = offer, Brings = brings, ByHand = true, File = file, State = file is null ? FetchState.Picked : FetchState.Held, At = now });
+            r.Fetches.Add(new() { Id = Ids.New(), RequestId = r.Id, Offer = offer, Brings = brings, ByHand = true, File = file, Old = old, State = file is null ? FetchState.Picked : FetchState.Held, At = now });
             db.Log(r, now, text, "Found a good copy");
+            Yes(db, r, old, now);
         }, cancel);
     }
 
@@ -722,7 +769,9 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         Run(who);
         var (t, wish, pieces, language) = await Copy(titleId, s.Season, s.Kind, cancel);
         var look = await book.Read(db => Looker.Of(db, t.Id, cancel), cancel);
-        var pick = s.OfferId is null ? null : looker.Rank(t, pieces, wish, look).FirstOrDefault(w => w.Offer.Id == s.OfferId) ?? throw new Problem("offer", "This release isn't in the list any more. Look again, then choose.");
+        var pick = s.OfferId is null ? null : looker.Rank(t, pieces, await looker.Counts(t, wish, cancel), look).FirstOrDefault(w => w.Offer.Id == s.OfferId) ?? throw new Problem("offer", "This release isn't in the list any more. Look again, then choose.");
+        // The yes is for this very release. Without one there is nothing to say yes to
+        var film = pick is null ? null : await Seen(who, t, s.Old, cancel);
         return await book.Write(async db =>
         {
             var now = book.Now;
@@ -734,10 +783,13 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
             db.Log(r, now, $"{who.Name} asked for another copy{(language is null ? "" : $" with {language} sound")}", $"{who.Name} asked for another copy");
             if (s.Kind is not null)
                 foreach (var old in (await db.Requests().Where(x => x.TitleId == t.Id && x.State == RequestState.Ready && x.Id != r.Id).ToListAsync(cancel)).SelectMany(x => x.Fetches).Where(f => f.State is FetchState.Landed && f.File is null && f.Brings.Any(pieces.Contains))) await db.Refuse(t.Id, old.Key, now, cancel);
+            // A question about an older copy of it has its answer now
+            foreach (var other in await db.Set<Request>().Where(x => x.TitleId == t.Id && x.Both != null).ToListAsync(cancel)) other.Both = null;
             if (pick is not null)
             {
-                r.Fetches.Add(new() { Id = Ids.New(), RequestId = r.Id, Offer = pick.Offer, Brings = pick.Brings, ByHand = true, State = FetchState.Picked, At = now });
+                r.Fetches.Add(new() { Id = Ids.New(), RequestId = r.Id, Offer = pick.Offer, Brings = pick.Brings, ByHand = true, Old = film, State = FetchState.Picked, At = now });
                 db.Log(r, now, $"Picked by hand: {pick.Offer.Name}", "Found a good copy");
+                Yes(db, r, film, now);
             }
 
             return new AskAnswer(r.Id, AskOutcome.Started);
@@ -753,7 +805,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         if (files.Count == 0) throw new Problem("not-here", $"{t.Name} isn't in the library.");
         var n = season ?? files.SelectMany(f => f.Episodes).Select(e => e.Season).DefaultIfEmpty(1).Min();
         var heard = files.SelectMany(f => f.Facts.Languages).ToHashSet();
-        var language = kind is WrongKind.Language ? (await looker.Choices(t.Kind, cancel)).Languages.LastOrDefault(l => !heard.Contains(l)) : null;
+        var language = kind is WrongKind.Language ? (await looker.Choices(t, null, cancel)).Languages.LastOrDefault(l => !heard.Contains(l)) : null;
         var here = files.SelectMany(f => f.Episodes).Where(e => e.Season == n).Distinct().OrderBy(e => e.Number).ToList();
         var whole = t.Seasons.FirstOrDefault(s => s.Number == n)?.Episodes <= here.Count;
         var wish = Looker.Usual with { Seasons = t.Kind is TitleKind.Series && whole ? [n] : [], Episodes = t.Kind is TitleKind.Series && !whole ? here : [], Languages = language is null ? [] : [language] };
@@ -769,10 +821,12 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
         var looking = (!Looker.Seen(look, pieces) || look!.At < book.Now - Eyes.Old) && eyes.Want(t.Id, pieces, wish);
         if (looking) book.Wake();
         var have = files.Max(f => Sharp(f.Facts));
+        wish = await looker.Counts(t, wish, cancel);
         var offers = looker.Rank(t, pieces, wish, look, refused).Where(w => w.Offer.Fits && w.Brings.Count == pieces.Count && (kind is not null || Sharp(w.Offer.Facts) >= have)).Take(4).Select(w => w.Offer).ToList();
         if (kind is { } k && language is not null && !looking) await Watch(t.Id, offers.Count > 0 ? null : new(season, k, book.Now + Between, book.Now + TimeSpan.FromDays(30)), cancel);
+        var old = t.Kind is TitleKind.Movie && await downloads.FromBefore(t.Id, cancel) is { } film ? new OldFile(film.Path, film.Size, film.ChangedAt) : null;
         return new(files.Count == 1 ? FileName(files[0].Path) : null, files.Max(f => f.Facts.Resolution), files.Sum(f => f.Size), [.. files.SelectMany(f => f.Facts.Languages).Distinct()], offers, looking, looker.Rank(t, pieces, wish, look).Count, pace, language,
-            (await downloads.Ours([.. files.Select(f => f.Path)], cancel)).Count < files.Count);
+            old is null && (await downloads.Ours([.. files.Select(f => f.Path)], cancel)).Count < files.Count, old);
     }
 
     static readonly TimeSpan Between = TimeSpan.FromHours(4);
@@ -803,7 +857,7 @@ public sealed class Desk(Book book, Looker looker, Eyes eyes, IReleases releases
             await looker.Forget(t.Id, cancel);
             await looker.Peek(t.Id, pieces, wish, eyes, cancel);
             var (look, refused) = await book.Read(async db => (await Looker.Of(db, t.Id, cancel), await Looker.Had(db, t.Id, cancel)), cancel);
-            if (looker.Rank(t, pieces, wish, look, refused).Any(x => x.Offer.Fits && x.Brings.Count == pieces.Count)) await Watch(titleId, null, cancel);
+            if (looker.Rank(t, pieces, await looker.Counts(t, wish, cancel), look, refused).Any(x => x.Offer.Fits && x.Brings.Count == pieces.Count)) await Watch(titleId, null, cancel);
         }
         // It left the library, so there is nothing to replace
         catch (Problem e) when (e.Code == "not-here") { await Watch(titleId, null, cancel); }

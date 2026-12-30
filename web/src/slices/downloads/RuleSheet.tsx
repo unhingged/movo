@@ -48,7 +48,7 @@ export function RuleSheet({ rule, view: v, onSaved, onClose }: { rule: RuleView 
 
   if (picking) return (
     <Sheet title="Choose a folder" onClose={onClose} main={{ label: 'Use this folder', disabled: !found || !found.canWrite, onClick: () => { setOwn(found!.path); save.reset(); setPicking(false); } }}>
-      <FolderPicker bare start={here?.there ? above(path) : base ? above(base) : undefined} onChange={setFound} says={(p) => { const f = v.folders.find((x) => x.path === p); return f ? f.says ?? `All other ${f.kind === 'movie' ? 'movies' : 'series'}` : p === done ? 'Finished downloads wait here' : undefined; }}>
+      <FolderPicker bare start={here?.there ? above(path) : base ? above(base) : undefined} onChange={setFound} says={(p) => { const f = v.folders.find((x) => x.path === p); return f ? f.says ?? `All other ${f.kind === 'movie' ? 'movies' : 'series'}` : p === done ? 'Complete downloads wait here' : undefined; }}>
         {found && !found.folders.length && found.canWrite && there && <p className="soft fi-gap">{spot(there)}</p>}
       </FolderPicker>
     </Sheet>

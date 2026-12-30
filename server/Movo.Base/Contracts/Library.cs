@@ -27,9 +27,17 @@ public sealed record NewFolder(string In, string Name);
 public enum FolderState { Waiting, Reading, Fine, Gone, Emptied, NoRead, NoWrite }
 
 /// <summary>Tag is the tag of the only downloads that go here. Vanished is for Emptied.</summary>
-public sealed record LibraryFolderView(string Id, string Path, TitleKind Kind, string? Tag, int Titles, long? Free, long? Total, FolderState State, string? Says, int Vanished, DateTimeOffset? ReadAt);
+public sealed record LibraryFolderView(string Id, string Path, TitleKind Kind, string? Tag, int Titles, long? Free, long? Total, FolderState State, string? Says, int Vanished, DateTimeOffset? ReadAt)
+{
+    /// <summary>The quality new titles in this folder get. Null means the one the household chose for all of them.</summary>
+    public string? QualityId { get; init; }
 
-public sealed record LibraryFolderForm(string Path, TitleKind Kind, string? Tag);
+    /// <summary>False when the folder's tag depends on the file, such as 4K. There the quality comes first and the folder after it.</summary>
+    public bool MayHaveQuality { get; init; }
+}
+
+/// <summary>QualityId: null leaves it as it is, and nothing between the quotes means the one the household chose.</summary>
+public sealed record LibraryFolderForm(string Path, TitleKind Kind, string? Tag, string? QualityId = null);
 
 public sealed record PosterView(string Id, string Name, bool HasPoster);
 
@@ -47,6 +55,8 @@ public sealed record LibraryTitle(TitleCard Title, int? Resolution, long Size, D
 {
     /// <summary>The seasons of which something is here, without the specials.</summary>
     public IReadOnlyList<int> Seasons { get; init; } = [];
+    /// <summary>The subtitles it lacks. Null when it lacks none, and when movo doesn't look for subtitles.</summary>
+    public SubtitleLack? Lacks { get; init; }
 }
 
 /// <summary>Total and Size count everything that fits, not only this page of it.</summary>
@@ -56,6 +66,8 @@ public sealed record LibraryView(IReadOnlyList<LibraryTitle> Titles, int Total, 
     public string? Newest { get; init; }
     /// <summary>What movo looked for, when nothing has the words as they were typed.</summary>
     public string? Instead { get; init; }
+    /// <summary>How many titles of the whole library lack subtitles, for the filter subtitles=true. 0 also when movo doesn't look for any, and then there is no filter.</summary>
+    public int Lacking { get; init; }
 }
 
 /// <summary>A file that couldn't be deleted, and why in plain words.</summary>

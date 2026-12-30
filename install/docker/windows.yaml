@@ -22,6 +22,14 @@ services:
     # Finds programs that run on this computer outside Docker, such as a qBittorrent you have already
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # An NVIDIA card makes films smaller with less work. Optional: README.md, "NVIDIA on Windows". Without such a card Docker doesn't start movo with these lines
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
 
   # Downloads torrents. http://localhost:8080, in movo http://qbittorrent:8080
   # The name is admin. "docker logs qbittorrent" shows its legal notice and a password that is good until the next start.

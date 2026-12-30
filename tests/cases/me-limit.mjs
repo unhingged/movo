@@ -2,7 +2,7 @@
 export default async (t) => {
   await t.see('Dune');
   await t.press('Ask for it');
-  await t.see('No asks left this week');
+  await t.see('No requests left this week');
   await t.see('You can ask for 2 titles a week. The next one frees up on Wednesday. You can still join a request somebody else made.');
   await t.look('none left');
   await t.press('Done');
@@ -16,7 +16,7 @@ export default async (t) => {
   await t.look('mine');
   if (t.real) {
     const l = await t.api('GET', '/requests');
-    t.is(l.left.count, 0, 'asks left');
+    t.is(l.left.count, 0, 'requests left');
     // The server says no too, and not only the page
     const dune = (await t.api('GET', '/titles/search?q=Dune')).titles?.find((x) => x.name === 'Dune')?.id ?? 'm-438631', no = await t.page.request.post(`${t.at}/api/requests`, { headers: { 'X-Movo': '1' }, data: { titleId: dune } });
     t.is(no.status() >= 400, true, 'a request over the limit is refused');

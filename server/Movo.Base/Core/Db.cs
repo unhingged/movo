@@ -51,7 +51,7 @@ public sealed class Db(DbContextOptions<Db> options, IEnumerable<IModule> module
     internal string Parts { get; } = string.Join(' ', modules.Select(m => m.GetType().FullName));
 
     internal static void At(DataFolder data, DbContextOptionsBuilder to, bool alone = false) =>
-        to.UseSqlite($"Data Source={data.In("movo.db")};Default Timeout=15{(alone ? ";Pooling=False" : "")}").ReplaceService<IModelCacheKeyFactory, PartsKey>();
+        to.UseSqlite($"Data Source={data.In("movo.db")};Default Timeout=15{(alone ? ";Pooling=False" : "")}").ReplaceService<IModelCacheKeyFactory, PartsKey>().AddInterceptors(Stays.Always);
 
     public DbSet<Person> People => Set<Person>();
     public DbSet<Session> Sessions => Set<Session>();

@@ -10,8 +10,8 @@ namespace Movo.Notify;
 /// <summary>A finished email. Where a poster goes the design has a mark, because the pictures are only looked up when it is sent.</summary>
 public sealed record Mail(string Subject, string Html, string Text, IReadOnlyList<Film>? Films = null, bool Row = false);
 
-/// <summary>A title in a letter. Jellyfin is the address that plays it there.</summary>
-public sealed record Film(string Id, string Name, bool Series = false, int? Year = null, string About = "", string? Jellyfin = null);
+/// <summary>A title in a letter.</summary>
+public sealed record Film(string Id, string Name, bool Series = false, int? Year = null, string About = "");
 
 public sealed record Picture(string Id, string Name, byte[] Bytes)
 {
@@ -35,7 +35,7 @@ public sealed class Films(IServiceScopeFactory scopes)
         }
 
         if (scope.ServiceProvider.GetService<ICatalogue>() is not { } all || await Ask(c => all.Title(id, c)) is not { } t) return null;
-        return new(id, t.Name, t.Kind is TitleKind.Series, t.Year, t.Overview, scope.ServiceProvider.GetService<IPlayer>() is { } player ? await Ask(c => player.LinkTo(id, c)) : null);
+        return new(id, t.Name, t.Kind is TitleKind.Series, t.Year, t.Overview);
     }
 
     /// <summary>Titles of this library, for the row in an invite. A few more than the row holds, because some have no poster.</summary>
@@ -96,18 +96,17 @@ public sealed class Letters(string owner, string? address)
         _ => "Open movo to see more",
     };
 
-    /// <summary>Link is a path in movo, or a whole address somewhere else. More is what the part that tells it adds.</summary>
+    /// <summary>Link is a path in movo, or a whole address somewhere else. What is ready has the page of its title, because that plays it. More is what the part that tells it adds.</summary>
     public Mail News(NewsKind kind, string text, string link, Film? film = null, string? more = null, DateTimeOffset? at = null)
     {
         const string Ready = " is ready to watch";
         more = more is null ? null : Clean(more, 600);
-        var play = kind is NewsKind.Ready ? film?.Jellyfin : null;
-        var whole = play ?? (kind is NewsKind.SignIn ? Home("/forgot") : Home(link));
-        var fine = whole is null ? "Open movo as you always do." : Far(whole, play is null ? "movo" : "Jellyfin");
+        var whole = kind is NewsKind.SignIn ? Home("/forgot") : Home(link);
+        var fine = whole is null ? "Open movo as you always do." : Far(whole);
         Page Of(string head, IReadOnlyList<string> body, string button, string why, bool needs = false) => new(text, head, body, button, whole, fine, why, needs, Films: film is null ? null : [film]);
         return Draw(kind switch
         {
-            NewsKind.Ready => Of(text.EndsWith(Ready, StringComparison.Ordinal) ? text[..^" to watch".Length] : text, [$"{Dot(more)}It's in the library, so you can watch it right away."], play is null ? "Open in movo" : "Watch in Jellyfin", ForYou),
+            NewsKind.Ready => Of(text.EndsWith(Ready, StringComparison.Ordinal) ? text[..^" to watch".Length] : text, [$"{Dot(more)}It's in the library, so you can watch it right away."], link.StartsWith("/title/", StringComparison.Ordinal) ? "Watch in movo" : "Open in movo", ForYou),
             NewsKind.Approved => Of(text, [$"{Dot(more)}movo is looking for a good copy. You hear again when it's ready."], "See how far it is", ForYou),
             NewsKind.Declined => Of(text, [more ?? $"No reason was given. {owner} can tell you more."], "See the request", ForYou),
             NewsKind.Asked => Of(text, [film is null ? more ?? "Open the request to see it." : $"{Dot(more)}{(film.Series ? "A series" : "A movie")}{(film.Year is { } y ? $" from {y}" : "")}. {Clean(film.About, 400)}".Trim()], "Approve or decline", ForWho),
@@ -162,7 +161,7 @@ public sealed class Letters(string owner, string? address)
         var at = 0;
         // Each letter its own title, and series where the words are about seasons
         Film Next(string name, bool series = false, int? year = null, string about = "") => known.Where(k => k.Series == series).Skip(at++ % 5).FirstOrDefault() ?? new("", name, series, year, about);
-        LetterSample News(string name, NewsKind kind, Func<Film, string> text, Film film, string? more = null) => Show(kind.ToString(), name, letters.News(kind, text(film), "/requests/example", film, more));
+        LetterSample News(string name, NewsKind kind, Func<Film, string> text, Film film, string? more = null) => Show(kind.ToString(), name, letters.News(kind, text(film), kind is NewsKind.Ready ? "/title/example" : "/requests/example", film, more));
         LetterSample Write(string name, LetterKind kind, string link, TimeSpan? works = null, string? code = null) => Show(kind.ToString(), name, letters.Letter(new(kind, "dora@example.com", "Dóra", home + link, owner, now + works, Code: code), clock, some));
         static LetterSample Show(string id, string name, Mail mail) => new(id, name, mail.Subject, Look(mail), mail.Text);
         return
@@ -222,11 +221,11 @@ public sealed class Letters(string owner, string? address)
     }
 
     /// <summary>From where the button works.</summary>
-    string? Far(string link, string what = "movo")
+    string? Far(string link)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var u)) return null;
-        if (u.Host.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase)) return $"It opens {what} at {owner}'s, on devices that are in the same Tailscale network.";
-        return AtHome(u.Host) ? $"It opens {what} at {owner}'s, so it works only at home, on the same Wi-Fi." : null;
+        if (u.Host.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase)) return $"It opens movo at {owner}'s, on devices that are in the same Tailscale network.";
+        return AtHome(u.Host) ? $"It opens movo at {owner}'s, so it works only at home, on the same Wi-Fi." : null;
     }
 
     public static bool AtHome(string host)

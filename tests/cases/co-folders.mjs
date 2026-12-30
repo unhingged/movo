@@ -15,7 +15,7 @@ export default async (t) => {
   await t.choose('movo calls it', '/media/downloads');
   await t.press('Check this folder');
   await t.see('Downloads will arrive', 15000);
-  await t.see('Same disk as the library, so files are linked');
+  await t.see('Same disk as the library, so a film is stored once');
   await t.look('same');
   await t.press('Connect');
   await t.see('qBittorrent is connected');

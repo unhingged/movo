@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { OfferView, QualitySettings, TitleKind } from '../../api/types';
-import { Field, gb, Group, Icon, Load, Poster, Seg, Toggle, useToast } from '../../kit';
+import { Button, Field, gb, Group, Icon, Load, Poster, Row, Seg, Toggle, useToast } from '../../kit';
 import { sharp, useExample, useQuality, useQualityChange, useQualityNow } from './api';
+import { LanguagesSheet, Others, OwnSheet } from './OwnQuality';
 import './indexers.css';
 
 const arrows = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -13,29 +14,39 @@ const arrows = (e: React.KeyboardEvent<HTMLElement>) => {
   next?.click();
 };
 
-/** What movo takes: the choice for movies and series, languages, and what that means. Settings and setup both show it. */
-export const QualityBlock = () => <Load of={useQuality()}>{(q) => <Block of={q} />}</Load>;
+/** What movo takes: the choice for movies and series, languages, and what that means. Settings and setup both show it, and setup leaves out what few people need. */
+export const QualityBlock = ({ setup }: { setup?: boolean }) => <Load of={useQuality()}>{(q) => <Block of={q} setup={setup} />}</Load>;
 
-function Block({ of: saved }: { of: QualitySettings }) {
+function Block({ of: saved, setup }: { of: QualitySettings; setup?: boolean }) {
   const q = useQualityNow(saved);
   const [kind, setKind] = useState<TitleKind>('movie'), change = useQualityChange(), toast = useToast(), save = (c: Parameters<typeof change.mutate>[0]) => change.mutate(c, { onError: (e) => toast(e.message) });
   const key = kind === 'movie' ? 'movies' : 'series', now = q[key], usual = ['English', 'Hungarian', 'German'], shown = [...usual, ...q.languages.filter((l) => !usual.includes(l))];
+  const [own, setOwn] = useState<string | null>(null), [langs, setLangs] = useState(false), from = q.all.find((x) => x.id === own) ?? q.all.find((x) => x.id === now) ?? q.all[0]!;
+  const speak = (l: string) => <div key={l} className="row" data-k={`l-${l}`}><span className="body"><b>{l}</b></span><Toggle on={q.languages.includes(l)} disabled={q.languages.length === 1 && q.languages[0] === l} onChange={(on) => save(on ? { accept: l } : { drop: l })} label={l} /></div>;
   return (
     <>
       <div className="ad-seg"><Seg label="Movies or series" items={[['movie', 'Movies'], ['series', 'Series']]} value={kind} onChange={setKind} /></div>
       <div className="group">
         <div className="rows" role="radiogroup" aria-label={`Quality for ${key}`}>
-          {q.all.map((x) => (
-            <button key={x.id} type="button" className="row ad-radio" role="radio" aria-checked={now === x.id} tabIndex={now === x.id ? 0 : -1} onKeyDown={arrows} onClick={() => save({ [key]: x.id })}>
-              <span className="body"><b>{x.name}</b><small>{x.movieText}</small></span><Icon name="check" />
-            </button>
-          ))}
+          {q.all.map((x) => {
+            const pick = (
+              <button key={x.id} type="button" className="row ad-radio" role="radio" aria-checked={now === x.id} tabIndex={now === x.id ? 0 : -1} onKeyDown={arrows} onClick={() => save({ [key]: x.id })}>
+                <span className="body"><b>{x.name}</b><small>{x.movieText}</small></span><Icon name="check" />
+              </button>
+            );
+            return x.ready ? pick : <div key={x.id} className="ad-own" data-k={`own-${x.id}`}>{pick}<Button label={`Change ${x.name}`} onClick={() => setOwn(x.id)}>Change</Button></div>;
+          })}
         </div>
         <p className="foot">Changes what movo takes from now on. Titles in the library stay as they are.</p>
       </div>
+      {!setup && <Others of={q} onOwn={() => setOwn('')} />}
       <Group head="Languages you accept" foot="At least one stays on.">
-        {shown.map((l) => <div key={l} className="row"><span className="body"><b>{l}</b></span><Toggle on={q.languages.includes(l)} disabled={q.languages.length === 1 && q.languages[0] === l} onChange={(on) => save(on ? { accept: l } : { drop: l })} label={l} /></div>)}
+        {shown.map(speak)}
+        {!setup && <Row title="More languages" onClick={() => setLangs(true)} />}
+        {!setup && <div className="row"><span className="body"><b>Also the language it was made in</b><small>A Korean film may come in Korean, a French one in French</small></span><Toggle on={q.original} onChange={(original) => save({ original })} label="Also the language it was made in" /></div>}
       </Group>
+      {own !== null && <OwnSheet key={own} kind={kind} from={from} change={!!own} all={q} onClose={() => setOwn(null)} />}
+      {langs && <LanguagesSheet of={q} usual={usual} speak={speak} onClose={() => setLangs(false)} />}
       {/* The server judges by what is saved, so a new example waits for that */}
       <Example key={kind} id={now} kind={kind} by={`${saved.languages.join()}|${saved.original}|${JSON.stringify(q.all.find((x) => x.id === now))}`} />
     </>

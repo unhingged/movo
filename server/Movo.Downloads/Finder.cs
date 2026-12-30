@@ -95,7 +95,7 @@ public sealed class Finder(AppDoor door, Apps apps, Where where, ILibrary librar
     async Task<string?> Library(CancellationToken cancel) => (await library.Folders(cancel)).OrderBy(f => f.Tag is not null).ThenBy(f => f.Kind).FirstOrDefault()?.Path;
     async Task<bool> Linked(string ours, CancellationToken cancel) => await Library(cancel) is not { } to || Disk.CanLink(ours, to);
 
-    async Task<bool> Link(Steps steps, string ours, CancellationToken cancel) => await Library(cancel) is not { } to || await steps.Step($"Link it to {to}", async () => await Linked(ours, cancel) ? (true, "Works, same disk") : (false, (string?)"Not possible across disks, so movo copies instead"));
+    async Task<bool> Link(Steps steps, string ours, CancellationToken cancel) => await Library(cancel) is not { } to || await steps.Step($"Put it in {to} too", async () => await Linked(ours, cancel) ? (true, "Works, same disk") : (false, (string?)"That is another disk, so movo makes a copy"));
 
     /// <summary>SABnzbd makes the folder of a category with its first download. Until then only the one above it is there.</summary>
     static string? Above(AppKind kind, string theirs) => kind is AppKind.Sabnzbd && theirs.LastIndexOfAny(['/', '\\']) is > 0 and var at && theirs[(at + 1)..] == Sabnzbd.Category ? theirs[..at] : null;
@@ -218,7 +218,7 @@ public sealed class Finder(AppDoor door, Apps apps, Where where, ILibrary librar
         var made = false;
         var trial = await steps.Run(async () =>
         {
-            if (temp && q is not null && !(await apps.Facts(q, cancel)).HasUnfinished) throw new Problem("version", "This qBittorrent is too old for a temporary folder of movo's own. It needs version 4.4 or later.");
+            if (temp && q is not null && !(await apps.Facts(q, cancel)).HasUnfinished) throw new Problem("version", "This qBittorrent is too old for a separate folder. It needs version 4.4 or later.");
             // The one in use is gone with its disk. A new folder in its place would fill the wrong disk
             if ((await where.Look(folder, form.What, cancel)).Fault is { } f && (f.Code is "inside" or "same" || f.Code == "gone" && folder == was)) throw new Problem(f.Code, $"{f.Title}. {f.Text}", "path");
             made = (temp || q is null) && Make(folder);
@@ -232,9 +232,9 @@ public sealed class Finder(AppDoor door, Apps apps, Where where, ILibrary librar
                     : throw new Problem("blind", form.Theirs is { Length: > 0 } ? $"qBittorrent doesn't find the test file in {form.Theirs}. Check the name, or use another folder." : $"qBittorrent can't see this folder. {Blind(folder)}", "theirs"));
             var next = temp ? done : await Library(cancel);
             if (next is not null)
-                await steps.Step($"{(temp ? "Move" : "Link")} it to {next}", async () => temp
+                await steps.Step(temp ? $"Move it to {next}" : $"Put it in {next} too", async () => temp
                     ? (0, (Directory.Exists(next) ? Disk.CanLink(folder, next) : Disk.OneDisk(next, folder)) ? "Same disk, so it takes no time" : "Another disk, so a large film takes a minute or two")
-                    : (0, await Linked(folder, cancel) ? "Works, same disk" : "Not possible across disks, so movo copies instead"));
+                    : (0, await Linked(folder, cancel) ? "Works, same disk" : "That is another disk, so movo makes a copy"));
 
             if (temp) (places.Temp, places.Unfinished, places.TheirUnfinished) = (true, folder, theirs);
             else if (q is null) places.Finished = folder;

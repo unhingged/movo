@@ -137,7 +137,7 @@ public static partial class FillNotify
         var letters = await w.Use<Db, Letters>(db => Movo.Notify.Letters.For(db, default));
         var film = o.Text("title") is { } t ? await all.GetRequiredService<Films>().Of(Worlds.Title(t).MovoId, default) : null;
         var more = o.Text("say") ?? o.Text("device") ?? (o.Text("why") is { } why ? $"Nóra wrote: \"{why}\"" : o.Numbers("seasons") is { Length: > 0 } seasons ? $"Seasons {seasons[0]} and {seasons[^1]}" : null);
-        var mail = letters.News(Enum.Parse<NewsKind>(kind, true), subject, o.Text("req") is { } r ? $"/requests/{r}" : "/notes", film, more, w.Clock.GetUtcNow());
+        var mail = letters.News(Enum.Parse<NewsKind>(kind, true), subject, kind == "ready" && film is not null ? $"/title/{film.Id}" : o.Text("req") is { } r ? $"/requests/{r}" : "/notes", film, more, w.Clock.GetUtcNow());
         return all.GetRequiredService<Outbox>().Letter(PostKind.News, to.Text("id"), to.Text("email")!, mail, TimeSpan.FromDays(3));
     }
 

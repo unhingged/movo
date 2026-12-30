@@ -45,10 +45,10 @@ export const Apps = () => (
 );
 
 /** Browsers let a page read what was copied only over https or on the same computer. Elsewhere there is nothing to press. */
-export function Paste({ onText }: { onText: (text: string) => void }) {
+export function Paste({ onText, label }: { onText: (text: string) => void; label?: string }) {
   const toast = useToast();
   if (!navigator.clipboard?.readText) return null;
-  return <Button icon="paste" onClick={() => void navigator.clipboard.readText().then((text) => onText(text.trim()), () => toast('This browser didn\'t allow it. Paste it with the keyboard'))}>Paste</Button>;
+  return <Button icon="paste" label={label} onClick={() => void navigator.clipboard.readText().then((text) => onText(text.trim()), () => toast('This browser didn\'t allow it. Paste it with the keyboard'))}>Paste</Button>;
 }
 
 export function useCopy() {

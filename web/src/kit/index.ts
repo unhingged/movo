@@ -1,14 +1,16 @@
 export { arrows } from './arrows';
 export { Button, Field, Group, Row, Seg, Toggle } from './controls';
+export { Empty } from './Empty';
 export { Go } from './Go';
 export { CopyLine, Guide, type GuideStep } from './Guide';
 export type { IconName } from './icons';
 export { useLight } from './light';
 export { Load, Page, useTitle, Waiting } from './Page';
-export { Code, Empty, Face, Frames, Icon, Note, Poster, Status, Tag } from './pieces';
+export { Code, Face, Frames, Icon, Note, Poster, Status, Tag } from './pieces';
 export { say, type Said, type Step, type Tone } from './say';
 export { Sheet } from './Sheet';
 export { hasSlot, Slot } from './Slot';
 export { StepBody } from './StepBody';
 export { useAsk, useToast } from './talk';
 export { ago, copyText, gb, list, many } from './text';
+export { useWall } from './wall';

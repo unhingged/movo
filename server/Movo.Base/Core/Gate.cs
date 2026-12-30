@@ -38,6 +38,8 @@ public sealed class Gate(DataFolder data, bool trial) : IHostedService, IDisposa
 
     public Care? Care { get; private set; }
     public Problem? Trouble { get; private set; }
+    /// <summary>What lies behind it when it is about the database. For whoever has no log.</summary>
+    public string? Why => cause?.Message;
 
     bool Closed => trial || Trouble is not null;
 
@@ -56,13 +58,14 @@ public sealed class Gate(DataFolder data, bool trial) : IHostedService, IDisposa
     /// <summary>First the folder, then the database in it. Whoever comes after this finds everything as this version needs it.</summary>
     void Open()
     {
+        using var turn = Care.Turn(data.Path);
         var care = Care.Open(data.Path, MovoHost.Version);
         try
         {
             var options = new DbContextOptionsBuilder<Db>();
             Db.At(data, options, alone: true);
             using var file = new Db(options.Options, modules);
-            // "movo new-password owner" can come at the same moment, and this one thing SQLite doesn't wait for by itself
+            // A movo that runs already may be writing, and this one thing SQLite doesn't wait for by itself
             for (var tries = 1; ; tries++)
                 try { file.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL"); break; }
                 catch (SqliteException e) when (e.SqliteErrorCode is 5 or 6 && tries < 100) { Thread.Sleep(100); }

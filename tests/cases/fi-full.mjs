@@ -1,6 +1,6 @@
 import { files, fresh } from './_files.mjs';
 
-// The temporary folder is full: go around it this time, or always
+// The disk a film downloads to is full: go around it this time, or always
 export default async (t) => {
   await t.see('No room to download Past Lives');
   await t.see('and /ssd/unfinished has 3.2 GB left.');
@@ -8,17 +8,18 @@ export default async (t) => {
   await t.press('See options');
   await t.see('Always do this when it\'s full');
   await t.see('movo can download it straight to /media/downloads');
-  await t.see('In there now');
+  await t.see('In /ssd/unfinished now');
   await t.look('options');
   await t.press('Always do this when it\'s full');
-  await t.press('Skip it this time');
+  await t.press('Download it there');
   await t.gone('No room to download Past Lives');
   await t.look('going');
   await t.go('settings-places');
-  await t.see('Skip it when it\'s full');
+  await t.press('More settings');
+  await t.see('Don\'t wait when it\'s full');
   await t.look('places');
   if (t.real) {
-    t.is((await t.api('GET', '/files/places')).skipFull, true, 'skip it when it is full');
+    t.is((await t.api('GET', '/files/places')).skipFull, true, 'don\'t wait when it is full');
     const d = (await t.api('GET', '/downloads')).now.find((x) => x.title.name === 'Past Lives');
     t.is([d?.stuck ?? null, d?.way[0]], [null, '/media/downloads'], 'the way of Past Lives');
   }

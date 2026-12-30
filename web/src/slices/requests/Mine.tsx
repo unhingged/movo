@@ -18,7 +18,7 @@ export default function Mine() {
             {l.declined.count > 0 && <Group head="Declined">{l.declined.lines.map((r) => <Mine1 key={r.id} of={r} sub={r.declinedBecause ? `${l.boss}: ${r.declinedBecause}` : 'No reason was given'} trail={<Tag tone="fail" icon="close">Declined</Tag>} />)}</Group>}
             {asksLeft(l.left) && <p className="rq-text">{asksLeft(l.left)}</p>}
           </>
-        ) : <Empty icon="requests" title="Nothing asked for yet" action={<Button main to="/discover">Find something</Button>}>Find a movie or a series and ask for it. It shows up here, with how far it is.</Empty>}
+        ) : <Empty look="room" icon="requests" title="Nothing asked for yet" action={<Button main to="/discover">Find something</Button>}>Find a movie or a series and ask for it. It shows up here, with how far it is.</Empty>}
       </Load>
     </Page>
   );

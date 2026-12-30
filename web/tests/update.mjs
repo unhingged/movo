@@ -46,7 +46,7 @@ try {
     await p.keyboard.press('Escape'); await p.waitForURL('**/library'); await p.waitForSelector('.side'); ok('and once it is closed the page goes on', p.loads === 2, p.loads); await p.context().close();
   });
   await part('something typed', async () => {
-    const p = await open('/discover'), field = p.locator('main input').first(); await field.click(); await field.fill('dune'); await p.waitForTimeout(500); update();
+    const p = await open('/search'), field = p.locator('main input').first(); await field.click(); await field.fill('dune'); await p.waitForTimeout(500); update();
     await p.locator('.side .me button').click(); await p.waitForSelector('.toast'); await p.waitForTimeout(900); ok('what is typed stays', await field.inputValue() === 'dune' && p.loads === 1, p.loads); await field.fill(''); await p.waitForTimeout(1200); await p.waitForSelector('.side'); ok('and once it is gone the page is loaded again', p.loads === 2, p.loads); await p.context().close();
   });
   await part('movo is off', async () => {
