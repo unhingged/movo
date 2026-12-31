@@ -24,9 +24,12 @@ export const must = async (...a) => { const r = await api(...a); if (r.status < 
 /** Nobody else's container is ever touched. */
 export const free = () => { if (docker('ps', '-aq', '--filter', 'name=^movo$').out) { console.log('There is a container called movo on this computer already. Nothing was done.'); process.exit(1); } };
 
+/** Builds the made-up services into a folder of this test. What the compiler says is only shown when it fails. */
+export const services = (art) => { const r = spawnSync('dotnet', ['build', `${root}server/Movo.Fakes`, '-v', 'q', '--artifacts-path', art], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`the made-up services can't be built:\n${r.error ?? ''}${r.stdout}${r.stderr}`); };
+
 /** The made-up outside world on 7707. "folder" is where the made-up SABnzbd keeps its files. */
 export const outside = async (art, folder) => {
-  execFileSync('dotnet', ['build', `${root}server/Movo.Fakes`, '-v', 'q', '--artifacts-path', art], { stdio: 'ignore' });
+  services(art);
   // Docker Desktop leads host.docker.internal to localhost. On Linux it is the address of Docker's own network
   const also = process.platform === 'linux' ? ['--also', docker('network', 'inspect', 'bridge', '-f', '{{(index .IPAM.Config 0).Gateway}}').out.trim()] : [];
   const fake = spawn('dotnet', [`${art}/bin/Movo.Fakes/debug/Movo.Fakes.dll`, '--port', '7707', ...also], { stdio: 'ignore', env: { ...process.env, MOVO_FAKE_FOLDER: folder } });
@@ -50,5 +53,5 @@ export const renumber = (folder) => {
 export const number = (file) => inside(`stat -c '%d:%i' "${file}"`);
 
 /** The real cause: tight memory. The container needs a limit. Many files are read in it until Linux has forgotten this one. Folder is the same place, seen from the container. */
-export const crowd = (folder, n = 35_000) => { mkdirSync(folder, { recursive: true }); for (let i = 0; i < n; i++) writeFileSync(`${folder}/${i}`, ''); execFileSync('dd', ['if=/dev/zero', `of=${folder}/large`, 'bs=1m', 'count=600'], { stdio: 'ignore' }); };
+export const crowd = (folder, n = 35_000) => { mkdirSync(folder, { recursive: true }); for (let i = 0; i < n; i++) writeFileSync(`${folder}/${i}`, ''); execFileSync('dd', ['if=/dev/zero', `of=${folder}/large`, 'bs=1048576', 'count=600'], { stdio: 'ignore' }); };
 export const press = (file, folder) => { const was = number(file); for (let i = 0; i < 40; i++) { inside(`ls -lR ${folder} >/dev/null; cat ${folder}/large ${folder}/large >/dev/null`); if (number(file) !== was) return true; } return false; };

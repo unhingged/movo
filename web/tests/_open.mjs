@@ -5,6 +5,9 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
+// How long a step waits until something is there. The computers of GitHub are slow, and some tests open twenty pages at once
+const PATIENCE = process.env.CI ? 20_000 : 5000;
+
 export const web = fileURLToPath(new URL('..', import.meta.url)), root = fileURLToPath(new URL('../..', import.meta.url));
 const from = process.env.MOVO_PLAYWRIGHT || `${web}node_modules/playwright-core`, pw = createRequire(`${from}/package.json`)(from);
 const store = `${homedir()}/Library/Caches/ms-playwright`, shells = existsSync(store) ? readdirSync(store).filter((d) => d.startsWith('chromium_headless_shell-')).sort() : [];
@@ -22,7 +25,7 @@ export const PEOPLE = { owner: ['nora', 'Nóra'], admin: ['nora', 'Nóra'], memb
 export async function app({ role = 'owner', done = true, width = 1440, height = 900, dark = false, less = false, asks = {} } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: less ? 'reduce' : 'no-preference' }), page = await ctx.newPage(), errors = [];
   const [id, name] = PEOPLE[role] ?? [], me = { person: role && { id, name, email: null, role, skipsApproval: true, limit: null, via: 'movo', seenAt: null }, setupDone: done, serverName: 'Home', version: '0.1.0' };
-  page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(20_000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 200)); });
+  page.setDefaultTimeout(PATIENCE); page.setDefaultNavigationTimeout(20_000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 200)); });
   await page.route((u) => /^\/(api|live)(\/|$)/.test(u.pathname), (r) => {
     const u = new URL(r.request().url()), ask = asks[u.pathname.replace(/^\/api/, '')];
     if (ask) return ask(r, me);
@@ -37,7 +40,7 @@ export async function app({ role = 'owner', done = true, width = 1440, height = 
 
 /** The prototype, with only its web screen in the window. */
 export async function proto(query, { width = 1440, height = 900, dark = false, less = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: less ? 'reduce' : 'no-preference' }), page = await ctx.newPage(); page.setDefaultTimeout(5000);
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: less ? 'reduce' : 'no-preference' }), page = await ctx.newPage(); page.setDefaultTimeout(PATIENCE);
   await page.goto(`file://${root}prototype/try.html?theme=${dark ? 'dark' : 'light'}&${query}`);
   await page.addStyleTag({ content: '.board-header, .cases, .strip, .wire, .slot > header, .slot:not(.webby) { display: none !important; } .slot.webby .web { position: fixed !important; inset: 0; z-index: 99; width: auto !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; }' });
   await page.waitForTimeout(400);

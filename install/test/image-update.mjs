@@ -3,9 +3,8 @@
 //   node install/test/image-update.mjs <scratch folder> <new image> [old image]      The old one is ghcr.io/unhingged/movo:latest when nothing else is said
 // Which versions the two are, they say themselves. Needs dotnet and 2 GB of room for both images. Uses the port 6707. Makes and removes only its own containers and volumes (movo-install-next-...).
 // The old movo is filled through its own addresses. When one of them has changed since, this test has to know both ways until the new one is out.
-import { execFileSync } from 'node:child_process';
 import { alone } from './alone.mjs';
-import { base, count, docker, ok, root, until, wait } from './container.mjs';
+import { base, count, docker, ok, services, until, wait } from './container.mjs';
 import { onlyOne, shared } from './own.mjs';
 await onlyOne();
 
@@ -28,7 +27,7 @@ const ready = () => until('movo is ready', () => fetch(`${base}/live/ready`, { s
 
 /** The made-up world outside is in a container of its own. movo shares its network, so it finds it at localhost and nobody else at all. It stays while one movo makes room for the next. */
 const outside = () => {
-  execFileSync('dotnet', ['build', `${root}server/Movo.Fakes`, '-v', 'q', '--artifacts-path', art], { stdio: ['ignore', 'ignore', 'inherit'] });
+  services(art);
   must('run', '-d', '--name', `${N}-outside`, '--dns', '127.0.0.1', '-p', '127.0.0.1:6707:6686', '-v', `${art}/bin/Movo.Fakes/debug:/fakes:ro`, '-w', '/tmp', '--entrypoint', 'dotnet', fresh, '/fakes/Movo.Fakes.dll', '--port', '7707');
 };
 const movo = async (image) => {

@@ -31,14 +31,16 @@ export const becomes = async (t, read, wanted, what) => {
 export const held = async (t, act) => {
   if (!t.real) return act();
   let free;
-  const wait = new Promise((done) => { free = done; }), at = '**/api/**', hold = async (route) => {
+  const open = [], wait = new Promise((done) => { free = done; }), at = '**/api/**', hold = (route) => {
     if (route.request().method() === 'GET') return route.fallback();
-    const response = await route.fetch();
-    await wait;
-    await route.fulfill({ response });
+    const one = route.fetch().then(async (response) => { await wait; await route.fulfill({ response }); });
+    open.push(one); return one;
   };
   await t.page.route(at, hold);
-  try { await act(); } finally { free(); await t.page.unroute(at, hold); }
+  try { await act(); } finally {
+    // On a slow computer an answer can still be on its way. Nobody may stop listening before it is there
+    free(); await Promise.allSettled(open); await t.page.unroute(at, hold);
+  }
 };
 /** Asks the site for real, through the server. */
 export const finds = async (t, name, titleId = 'm-329865') => {

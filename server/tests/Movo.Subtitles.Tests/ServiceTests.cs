@@ -350,7 +350,15 @@ public class ServiceTests
             c.Response.ContentType = "application/json";
             if (said != "large") { await c.Response.WriteAsync(said); return true; }
             // It doesn't say how long it is, and movo hangs up long before the end
-            try { for (var i = 0; i < 20_000; i++) { await c.Response.Body.WriteAsync(new byte[10_000], c.RequestAborted); Interlocked.Increment(ref sent); } }
+            try
+            {
+                for (var i = 0; i < 20_000; i++)
+                {
+                    await c.Response.Body.WriteAsync(new byte[10_000], c.RequestAborted);
+                    // Once nobody listens, writing takes no time at all. Without a rest all of it is "sent" before this side hears that movo has hung up
+                    if (Interlocked.Increment(ref sent) % 100 == 0) await Task.Delay(5, c.RequestAborted);
+                }
+            }
             catch (Exception e) when (e is IOException or OperationCanceledException) { }
             return true;
         };
