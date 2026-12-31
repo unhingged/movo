@@ -6,7 +6,7 @@ import { ICONS, type IconName } from '../kit/icons';
 import './kit-page.css';
 
 /* Every shared piece in its states, with made-up content. Only in the dev server. */
-export const nora: PersonView = { id: 'nora', name: 'Nóra', email: 'nora@example.com', role: 'owner', skipsApproval: true, limit: null, via: 'movo', seenAt: null };
+export const nora: PersonView = { id: 'nora', name: 'Nóra', email: 'nora@example.com', role: 'owner', skipsApproval: true, limit: null, via: 'movo', seenAt: null, picture: null };
 const step = (state: RequestState, more: Partial<Step> = {}): Step => ({ state, percent: 0, stuck: null, holdUntil: null, paused: false, ...more });
 const stuck = (code: StuckCode) => step('downloading', { percent: 34, stuck: { code, text: '', unfinished: false, missing: false } });
 const tonight = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(1, 0, 0, 0); return d.toISOString(); };
@@ -46,6 +46,7 @@ export default function Kit() {
         <Row icon="indexers" tone="fail" title="Northlight" sub="The key was refused" trail={<><Tag tone="fail" icon="close">Down</Tag><Button>Repair</Button></>} />
         <Row icon="bell" tone="need" title="Two titles need a look" to="/kit/requests" />
         <Row img={<Face of={nora} />} title="Nóra" sub={`Owner. ${ago(new Date(Date.now() - 240_000).toISOString())}`} />
+        <Row img={<Face of={{ id: 'aron', name: 'Áron', picture: 'popcorn' }} />} title="Áron" sub="Member, with a picture" />
         <Row img={<Poster id="dune" title="Dune" size="s" quiet />} title="Dune" sub={`${gb(7.8e9)}, ${many(3, 'season')}, ${list(['4K', 'HDR', 'Hungarian'])}`} to="/kit/title/dune" />
         <Row icon="moon" title="Only at night" sub="From 1:00 to 7:00" trail={<Toggle on={on} onChange={setOn} label="Only at night" />} />
         <Row icon="lock" title="Can't be changed" trail={<Toggle on={false} onChange={() => {}} label="Can't be changed" disabled />} />

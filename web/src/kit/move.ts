@@ -20,6 +20,8 @@ const LISTS = '.me-shelf, .shelf, .me-ways', BAD = '.note.fail, .note.need, .err
 // Only a button that says it works on something ends in a tick. One that waits a moment for the server doesn't
 const WORKING = /^(?!Nothing)[A-Z][a-z]+ing\b/;
 const root = document.documentElement;
+/** What was scrolled since the last look. Nothing in it glides, because where it was noted isn't where it was seen last. */
+const rolled = new Set<Node>();
 let el: HTMLElement, s: Snap | undefined, press: Press | undefined, typed = -9999, words = '', dragged = 0;
 
 // ---------- Tools ----------
@@ -68,6 +70,7 @@ const spot = () => (history.state as { idx?: number } | null)?.idx ?? 0;
 
 // ---------- Before a change ----------
 function take() {
+  rolled.clear();
   const p = page(), main = p.querySelector('main'), posters = new Map<string, { r: Box; k: string }>(), heroes = new Map<string, Box & { soft: boolean }>(), rects = new Map<HTMLElement, Box>();
   for (const n of all('.poster[data-p]', p)) { const r = put(n), id = n.dataset.p!; if (!inView(r, 0)) continue; if (!posters.has(id)) posters.set(id, { r, k: kOf(n) }); if (n.matches(LAND) && !heroes.has(id)) heroes.set(id, { ...r, soft: !!n.closest('[data-ghost], .ti-post[data-land="full"]') }); }
   for (const n of all(TRACK)) if (tracked(n)) { const r = put(n); if (inView(r, 200)) rects.set(n, r); }
@@ -227,6 +230,7 @@ function slide(was: Snap, lift: { by?: [number, number] }, quiet: boolean) {
   if (press?.poster) { const id = press.poster.id, land = all('.me-hero .poster', page()).find((n) => n.dataset.p === id), k = land?.closest<HTMLElement>('[data-k]'); if (land && !(k && was.rects.has(k)) && !less()) { flight(land, press.poster.r); press = undefined; } }
   for (const n of now) {
     const r = at.get(n)!, up = near(n, shift), old = was.rects.get(n) ?? gone.get(n.dataset.k!); if (near(n, fresh) || (opened && n.closest('.over'))) continue;
+    if (old && [...rolled].some((x) => x.contains(n))) { shift.set(n, [0, 0]); continue; }
     if (old) {
       const [ux, uy] = up ? shift.get(up)! : [0, 0], x = old.x - r.x, y = old.y - r.y, dx = x - ux, dy = y - uy, going = on.get(n);
       // On its way in it is a few pixels off, and that isn't a move
@@ -373,7 +377,7 @@ export function startMoving(app: HTMLElement) {
   let later: ReturnType<typeof setTimeout>; const soon = () => { clearTimeout(later); later = setTimeout(look, 80); };
   addEventListener('resize', soon);
   addEventListener('load', soon, true);
-  addEventListener('scroll', () => { layers.top?.querySelectorAll('.mo-roll span').forEach((n) => n.getAnimations().forEach((a) => a.finish())); soon(); }, { capture: true, passive: true });
+  addEventListener('scroll', (e) => { rolled.add(e.target as Node); layers.top?.querySelectorAll('.mo-roll span').forEach((n) => n.getAnimations().forEach((a) => a.finish())); soon(); }, { capture: true, passive: true });
   notifyManager.setBatchNotifyFunction((tell) => { look(); tell(); });
   new MutationObserver(after).observe(app, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-current', 'aria-checked', 'data-lit', 'data-n', 'data-path'] });
   pull(); lean();

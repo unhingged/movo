@@ -12,7 +12,7 @@ code { font: 0.88em ui-monospace, "SF Mono", Menlo, Consolas, monospace; backgro
 h1, h2, h3, p, ul, ol { margin: 0; }
 
 .board-header { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 18px; min-height: 58px; padding: 8px clamp(16px, 4vw, 44px); background: var(--bg); border-bottom: 1px solid var(--line); }
-.board-header .mark { font-weight: 800; font-size: 20px; letter-spacing: -0.03em; text-decoration: none; }
+.board-header .mark { text-decoration: none; } .board-header .mark svg { display: block; width: 80px; height: 25px; }
 .board-header nav { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .board-header nav a { flex: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--soft); text-decoration: none; }
 .board-header nav a:hover { color: var(--ink); }
@@ -99,5 +99,5 @@ ol.steps { padding-left: 22px; } ol.steps li { padding: 5px 0; color: var(--soft
 @media (max-width: 860px) {
   .fam summary { grid-template-columns: minmax(0, 1fr) 16px; gap: 4px 12px; } .fam h3 { grid-column: 1; } .fam .what, .fam .tally { grid-column: 1; text-align: left; } .heads { display: none; } .fam .tally { display: flex; flex-wrap: wrap; gap: 2px 14px; } .fam .tally span { font-size: 14px; } .fam .tally i { position: static; width: auto; height: auto; clip-path: none; font-style: normal; } .tally .none { display: none; } .fam summary::after { grid-column: 2; grid-row: 1; }
   .cap { grid-template-columns: minmax(0, 1fr); } .seg { justify-self: start; } .bar { position: static; } .bar .grow { display: none; }
-  .board-header { flex-wrap: wrap; gap: 4px 12px; } .board-header .mark { flex: 1; } .board-header nav { order: 3; flex: 1 0 100%; } html { scroll-padding-top: 110px; }
+  .board-header { flex-wrap: wrap; gap: 4px 12px; } .board-header .mark { flex: 1 0 80px; } .board-header nav { order: 3; flex: 1 0 100%; } html { scroll-padding-top: 110px; }
 }

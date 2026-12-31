@@ -11,7 +11,7 @@ public class ApiTests
     static async Task<IReadOnlyList<HealthLine>> Health(Home home) => [.. (await Task.WhenAll(home.App.Services.GetServices<IHealth>().Where(h => h.GetType().Assembly == typeof(CatalogueModule).Assembly).Select(h => h.Look()))).SelectMany(l => l)];
 
     static RequestView Request(string title, string by, RequestState state = RequestState.Downloading) => new(
-        "req1", title, Tmdb.Read(title).Kind, "", null, [new(by, by)], DateTimeOffset.UtcNow, state, 40, 12, null, null, false, [], [], null, [],
+        "req1", title, Tmdb.Read(title).Kind, "", null, [new(by, by, null)], DateTimeOffset.UtcNow, state, 40, 12, null, null, false, [], [], null, [],
         new("o1", "Some.Release", "i", "Indexer", Protocol.Torrent, 9_000_000_000, 5, null, Sets.Nothing with { Resolution = 2160, Hdr = true, Subtitles = ["English", "Hungarian"] }, true, 5, [], []), "because", [new(DateTimeOffset.UtcNow, "step")]);
 
     static void Ask(Home home, RequestView r) => ((StandInRequests)home.App.Services.GetRequiredService<IRequests>()).All[r.TitleId] = r;

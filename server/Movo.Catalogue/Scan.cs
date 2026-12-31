@@ -249,7 +249,7 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
         await Say(cancel, first: folder.ReadAt is null);
         await using var db = await dbs.CreateDbContextAsync(cancel);
         db.ChangeTracker.AutoDetectChangesEnabled = false;
-        var known = (await db.Set<HeldRow>().AsNoTracking().Where(r => r.FolderId == folder.Id).Select(r => new { r.Id, r.Path, r.SetId, r.Size, r.ChangedAt, r.State, r.TitleId, r.Subtitles }).ToListAsync(cancel)).ToDictionary(r => r.Path, StringComparer.Ordinal);
+        var known = (await db.Set<HeldRow>().AsNoTracking().Where(r => r.FolderId == folder.Id).Select(r => new { r.Id, r.Path, r.SetId, r.Size, r.ChangedAt, r.State, r.TitleId, r.Subtitles, r.Lies }).ToListAsync(cancel)).ToDictionary(r => r.Path, StringComparer.Ordinal);
         var room = disk.Room(folder.Path);
         var state = disk.State(folder.Path);
         if (state is FolderState.Gone or FolderState.NoRead) { await Save(folder, f => f.State = state, cancel); return; }
@@ -303,14 +303,18 @@ public sealed class Scan(IDbContextFactory<Db> dbs, IServiceScopeFactory scopes,
                 {
                     lost.Remove(old);
                     if (old.TitleId is not null) changed.Add(old.TitleId);
-                    await db.Set<HeldRow>().Where(x => x.Id == old.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Path, f.Path).SetProperty(x => x.SetId, set), cancel);
+                    await db.Set<HeldRow>().Where(x => x.Id == old.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Path, f.Path).SetProperty(x => x.SetId, set).SetProperty(x => x.Lies, f.Lies), cancel);
                 }
-                else db.Add(new HeldRow { FolderId = folder.Id, Path = f.Path, SetId = set, Size = f.Size, ChangedAt = f.ChangedAt, AddedAt = folder.ReadAt is null ? f.ChangedAt : clock.GetUtcNow(), Facts = Facts(f.Path, facts), Subtitles = f.Subtitles });
+                else db.Add(new HeldRow { FolderId = folder.Id, Path = f.Path, SetId = set, Size = f.Size, ChangedAt = f.ChangedAt, AddedAt = folder.ReadAt is null ? f.ChangedAt : clock.GetUtcNow(), Facts = Facts(f.Path, facts), Subtitles = f.Subtitles, Lies = f.Lies });
             }
 
             await db.SaveChangesAsync(cancel);
             db.ChangeTracker.Clear();
         }
+
+        // A folder that is a link now, or leads somewhere else. Nothing about the films is different
+        foreach (var k in known.Values)
+            if (found.TryGetValue(k.Path, out var f) && f.Lies != k.Lies) await db.Set<HeldRow>().Where(x => x.Id == k.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Lies, f.Lies), cancel);
 
         foreach (var k in known.Values)
             if (found.TryGetValue(k.Path, out var f) && (f.Size != k.Size || f.ChangedAt != k.ChangedAt || !f.Subtitles.SequenceEqual(k.Subtitles)))

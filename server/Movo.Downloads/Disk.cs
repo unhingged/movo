@@ -196,6 +196,18 @@ public static partial class Disk
         return Stat(from, out var a) == 0 && Stat(to, out var b) == 0 && a.Dev == b.Dev;
     }
 
+    /// <summary>
+    /// Which disk a folder is on. Sure: the system knows it as a disk of its own, so another number is another disk. Folders that Docker shares from Windows or a Mac, disks in
+    /// the network, and those that share one room between them get numbers that say less. Null when nobody can tell.
+    /// </summary>
+    public static (string Number, bool Sure)? Which(string folder)
+    {
+        if (OtherDisk.Value is { } other && Inside(folder, other)) return ("other", true);
+        if (OperatingSystem.IsWindows()) return Path.GetPathRoot(Path.GetFullPath(folder)) is { Length: > 0 } root ? (root.ToUpperInvariant(), root.Length <= 3) : null;
+        // A disk without a driver of its own has the first number 0
+        return Stat(folder, out var s) == 0 ? ($"{s.Dev:x}", OperatingSystem.IsLinux() && (s.Dev >> 8 & 0xfff | s.Dev >> 32 & ~0xfff) != 0) : null;
+    }
+
     /// <summary>Copies, writes it through to the disk, reads the copy again and compares. A copy that differs is removed.</summary>
     public static async Task Copy(string from, string to, Action<long>? copied = null, CancellationToken cancel = default)
     {

@@ -48,6 +48,16 @@ public sealed record AccountView(PersonView Person, bool HasPassword, bool MayLe
 /// <summary>Without a name it stays as it is, for a page that only asks for the email.</summary>
 public sealed record AccountForm(string? Name, string? Email);
 
+/// <summary>Small letters, digits and hyphens, up to 40. Null takes the picture away, and the letter of the name is back. One that somebody else has is refused as "picture-taken".</summary>
+public sealed record PictureForm(string? Picture);
+
+/// <summary>What can't be chosen now: a picture belongs to one person. The one of whoever asks isn't in here.</summary>
+public sealed record TakenPictures(IReadOnlyList<TakenPicture> Taken);
+
+public sealed record TakenPicture(string Picture, PictureHolder Person);
+
+public sealed record PictureHolder(string Id, string Name);
+
 /// <summary>Where a phone finds this movo.</summary>
 public sealed record MovoAddress(string Address, Reach Reach);
 
@@ -89,15 +99,15 @@ public sealed record InviteLetterForm(string Email);
 
 public sealed record SecretForm(string Secret);
 
-/// <summary>What the person with the link sees.</summary>
-public sealed record InviteOffer(InviteState State, string? By, Role Role, Limit? Limit, bool SkipsApproval, string? Email);
+/// <summary>What the person with the link sees. By is the name of whoever made it, and ByPicture their picture, for the face next to it. Both are null once it opens nothing.</summary>
+public sealed record InviteOffer(InviteState State, string? By, Role Role, Limit? Limit, bool SkipsApproval, string? Email, string? ByPicture);
 
 public sealed record NameForm(string Secret, string Name, string? Email);
 
 public sealed record NameIsFree(bool Name, bool Email);
 
-/// <summary>With Jellyfin, Name and Password are the ones Jellyfin knows. Device is for apps, as in <see cref="SignInForm"/>.</summary>
-public sealed record JoinForm(string Secret, bool Jellyfin, string Name, string Password, string? Email, AppDevice? Device = null);
+/// <summary>With Jellyfin, Name and Password are the ones Jellyfin knows. Device is for apps, as in <see cref="SignInForm"/>. Picture is a wish, with an id as in <see cref="PictureForm"/>: without one, or when somebody has it by then, movo gives one that is free.</summary>
+public sealed record JoinForm(string Secret, bool Jellyfin, string Name, string Password, string? Email, AppDevice? Device = null, string? Picture = null);
 
 /// <summary>New is false for somebody whose Jellyfin account already had a place here. The invite isn't used up then.</summary>
 public sealed record JoinedView(PersonView Person, bool New)

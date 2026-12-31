@@ -202,7 +202,7 @@ public sealed class Fill(World w)
                 db.People.Add(new()
                 {
                     Id = id, Name = p.Text("name")!, Email = p.Text("email"), Role = Enum.Parse<Role>(p.Text("role")!, true), SkipsApproval = p.Text("role") == "owner", JellyfinId = jellyfin ? $"j-{id}" : null, PasswordHash = jellyfin ? null : "stage:1", JoinedAt = now.AddDays(-60).AddMinutes(i),
-                    Limit = p["limit"] is JsonObject l ? new((int)l.Number("n")!, Enum.Parse<LimitPer>(l.Text("per")!, true)) : null, SeenAt = p.Moment("seen"),
+                    Limit = p["limit"] is JsonObject l ? new((int)l.Number("n")!, Enum.Parse<LimitPer>(l.Text("per")!, true)) : null, SeenAt = p.Moment("seen"), Picture = p.Text("picture"),
                 });
             }
         });

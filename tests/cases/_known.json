@@ -1,4 +1,8 @@
 {
+ "without": {
+  "admin-room": "the stage has no library of 2,000 titles, so web/tests/room.mjs checks it with a made-up one",
+  "admin-room-fail": "the stage has no list that fails halfway, so web/tests/room.mjs checks it with made-up answers"
+ },
  "install-windows/where": [
   "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"
  ],

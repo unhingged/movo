@@ -197,8 +197,11 @@ sealed class Shelf : ILibrary
         return new(files.Where(f => !Shared.Contains(f.Path)).Sum(f => f.Size), []);
     }
 
-    public Task<IReadOnlyDictionary<string, long>> Frees(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default) =>
-        Task.FromResult<IReadOnlyDictionary<string, long>>(titleIds.ToDictionary(i => i, i => Holdings.GetValueOrDefault(i)?.Files.Where(f => !Shared.Contains(f.Path)).Sum(f => f.Size) ?? 0));
+    /// <summary>For tests: how long the disk takes to say what a title would give.</summary>
+    public TimeSpan Slow { get; set; }
+
+    public async Task<IReadOnlyDictionary<string, long>> Frees(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default) =>
+        await Task.Delay(Slow, cancel).ContinueWith<IReadOnlyDictionary<string, long>>(_ => titleIds.ToDictionary(i => i, i => Holdings.GetValueOrDefault(i)?.Files.Where(f => !Shared.Contains(f.Path)).Sum(f => f.Size) ?? 0), cancel);
 
     Task<IReadOnlyList<Holding>> ILibrary.All(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Holding>>([.. Holdings.Values]);
 

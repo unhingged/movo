@@ -56,3 +56,21 @@
 }
 @container (max-width: 480px) { .mv .no-hand { grid-template-columns: 1fr; } .mv .no-hand > svg { max-width: 190px; } }
 .mv .su-in > .me-credit { max-width: 560px; margin-inline: auto; padding-inline: 4px; }
+
+/* Your picture, after prototype/demo/picture.css: the large one with the pencil in the account, and the sheet where it is chosen */
+.mv .av-edit { position: relative; display: block; border-radius: 50%; } .mv .av-edit > i { position: absolute; right: -3px; bottom: -1px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--label); color: var(--ground); box-shadow: 0 0 0 3px var(--ground); } .mv .av-edit > i .i { width: 15px; height: 15px; stroke-width: 2.3; }
+.mv .av-edit .face { transition: scale .3s var(--mo-snap, ease); } .mv .av-edit:active .face { scale: .96; }
+.mv .av-me { display: grid; justify-items: center; text-align: center; padding: 4px 0 20px; } .mv .av-me .face { width: 88px; height: 88px; font-size: 38px; } .mv .av-me > b { margin-top: 12px; font-size: 22px; line-height: 28px; font-weight: 680; letter-spacing: -.02em; overflow-wrap: anywhere; } .mv .av-me > p { color: var(--label2); }
+.mv .av-now { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 2px 0 20px; } .mv .av-now .face { width: 132px; height: 132px; font-size: 58px; } .mv .av-now b { display: block; font: 700 23px/28px var(--display); font-stretch: 108%; letter-spacing: -.03em; } .mv .av-now p { font-size: 15px; line-height: 20px; color: var(--label2); }
+.mv .av-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 22px 18px; padding: 4px 4px 26px; }
+.mv .av-one { position: relative; display: block; width: 100%; border-radius: 999px; } .mv .av-one .face { width: 100%; height: auto; aspect-ratio: 1; transition: scale .3s var(--mo-snap, ease); } .mv .av-one:active .face { scale: .95; }
+.mv .av-one::after { content: ""; position: absolute; inset: -5px; bottom: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 2.5px var(--label); opacity: 0; scale: .94; transition: opacity .16s, scale .28s var(--mo-snap, ease); pointer-events: none; } .mv .av-one[aria-checked="true"]::after { opacity: 1; scale: 1; }
+.mv .av-tick { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--label); color: var(--ground); box-shadow: 0 0 0 2.5px var(--ground); scale: .4; opacity: 0; transition: opacity .14s, scale .28s var(--mo-snap, ease); } .mv .av-tick .i { width: 14px; height: 14px; stroke-width: 3; } .mv .av-one .av-tick { position: absolute; z-index: 2; right: -4px; top: -4px; } .mv [aria-checked="true"] > .av-tick { scale: 1; opacity: 1; }
+/* A long name ends in dots, so it doesn't lie on the pictures beside it. A press says all of it, and so does a screen reader */
+.mv .av-one.gone { cursor: default; } .mv .av-one.gone .face { opacity: .3; filter: saturate(.55); } .mv .av-one.gone:active .face { scale: 1; } .mv .av-one > small { position: absolute; left: 50%; top: 50%; translate: -50% -50%; max-width: calc(100% + 14px); padding: 1px 9px; border-radius: 99px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 20px; font-weight: 620; white-space: nowrap; background: var(--card); color: var(--label); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+.mv .av-letter .av-tick { box-shadow: none; } .mv .av-letter .face { width: 40px; height: 40px; font-size: 18px; }
+.mv .av-one:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
+@media (hover: hover) { .mv .av-one:not(.gone):hover .face { scale: 1.05; } }
+/* On a phone the pictures are as large as in the app */
+@container (max-width: 480px) { .mv .av-now .face { width: 148px; height: 148px; font-size: 64px; } .mv .av-grid { grid-template-columns: repeat(4, 1fr); gap: 20px 14px; } }
+:root[data-motion="less"] .mv :is(.av-tick, .av-one .face, .av-edit .face), :root[data-motion="less"] .mv .av-one::after { transition: none !important; }

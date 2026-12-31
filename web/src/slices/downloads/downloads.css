@@ -52,7 +52,7 @@
 @container (max-width: 520px) { .mv .co-map { grid-template-columns: minmax(0, 1fr); row-gap: 0; } .mv .co-map > i { border: 0; border-left: 2px solid var(--label3); height: 14px; width: 0; justify-self: center; } .mv .co-map > div { min-height: 0; } .mv .co-map p { margin-top: 14px; } }
 
 /* What is downloading, and one choice from a short list with a check mark on it */
-.mv .ad-lead { margin-bottom: 14px; max-width: 64ch; } .mv .ad-gap { height: 14px; } .mv .ad-sum { margin-bottom: 12px; }
+.mv .ad-lead { margin-bottom: 14px; max-width: 64ch; } .mv .ad-gap { height: 14px; } .mv .ad-sum { margin-bottom: 12px; } .mv .ps-of { margin: 0 0 10px; font-size: 15px; line-height: 20px; } .mv .ps-next { display: grid; justify-items: center; margin: -6px 0 10px; }
 .mv .ad-calm { display: flex; gap: 14px; padding: 6px 4px 30px; } .mv .ad-calm > .i { width: 26px; height: 26px; color: var(--ready); } .mv .ad-calm b { font-size: 17px; line-height: 24px; } .mv .ad-calm p { color: var(--label2); max-width: 56ch; }
 .mv .ad-radio > .i:last-child { width: 20px; height: 20px; color: var(--label); stroke-width: 2.6; opacity: 0; } .mv .ad-radio[aria-checked="true"] > .i:last-child { opacity: 1; } .mv .ad-radio[role="checkbox"] > .i:last-child { opacity: 1; color: transparent; border-radius: 50%; border: 1.5px solid var(--label3); padding: 2px; width: 24px; height: 24px; } .mv .ad-radio[role="checkbox"][aria-checked="true"] > .i:last-child { color: var(--onkey); background: var(--key); border-color: var(--key); }
 /* A group of choices inside a list: a row below it keeps its line */

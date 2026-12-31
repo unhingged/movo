@@ -3,7 +3,7 @@ import { Group, Row } from '../../kit';
 import type { Slice } from '../../slice';
 import { useBusySub } from './api';
 
-/** The slot "account-more". */
+/** The slot "account-tv". */
 const TvRow = () => <Group><Row icon="tv" title="Let a TV in" sub="With the code that the TV shows" to="/tv" /></Group>;
 
 export default {
@@ -13,5 +13,5 @@ export default {
     { path: '/settings/playing', element: () => import('./Playing'), roles: RUNS, parent: '/settings' },
   ],
   settings: [{ path: '/settings/playing', label: 'Playing', sub: useBusySub, icon: 'play', group: 'Watching and downloading', order: 1, roles: RUNS }],
-  slots: { 'account-more': TvRow },
+  slots: { 'account-tv': TvRow },
 } satisfies Slice;

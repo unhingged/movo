@@ -1,0 +1,8 @@
+/* The round face with a picture, after prototype/demo/picture.css and kit.css. The letter is in kit.css, and where a picture is chosen is in slices/people/people.css */
+.mv .face { position: relative; } .mv .face.pic, :root[data-theme="dark"] .mv .face.pic { overflow: hidden; background: none; isolation: isolate; } .mv .face svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+/* A thin line keeps a dark picture off a dark page, and a light one off a light page */
+.mv .face.pic::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(14, 15, 18, .2); pointer-events: none; } :root[data-theme="dark"] .mv .face.pic::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+
+/* Somebody chose another one: the old picture closes in a circle, and the new one is behind it. With less movement Face leaves this out and the new one is there at once */
+.mv .face-was { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; pointer-events: none; clip-path: circle(0% at 50% 50%); } .mv .face-was.letter { background: linear-gradient(160deg, hsl(var(--h) 34% 89%), hsl(var(--h) 28% 78%)); color: hsl(var(--h) 45% 20%); } :root[data-theme="dark"] .mv .face-was.letter { background: linear-gradient(160deg, hsl(var(--h) 22% 38%), hsl(var(--h) 26% 24%)); color: hsl(var(--h) 40% 92%); }
+:root[data-motion="on"] .mv .face-was { animation: face-close .26s cubic-bezier(.5, 0, .2, 1); } @keyframes face-close { from { clip-path: circle(72% at 50% 50%); } to { clip-path: circle(0% at 50% 50%); } }

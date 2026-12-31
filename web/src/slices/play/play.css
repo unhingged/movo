@@ -51,7 +51,7 @@
 
 /* ---------- Upright on a phone: the large buttons lie in the middle of the picture, the others in one line at the bottom ---------- */
 @container wp (max-width: 700px) {
-  .mv .wp-ui > header { padding: 10px 14px 0 8px; gap: 6px; } .mv .wp-title b { font-size: 18px; line-height: 23px; } .mv .wp-title small { font-size: 14px; line-height: 18px; }
+  .mv .wp-ui > header { padding: 10px 14px 0 8px; gap: 6px; } .mv .wp-title b { font-size: 18px; line-height: 23px; } .mv .wp-title small { font-size: 14px; line-height: 18px; /* a long name of an episode takes a second line */ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
   .mv .wp-foot { grid-template: "time" auto "right" auto / 1fr; padding: 0 16px 14px; gap: 0; } .mv .wp-left { display: none; } .mv .wp-right { justify-content: space-between; margin: 0 -8px; } .mv .wp-time { display: grid; grid-template: "bar bar" 36px "at less" auto / 1fr 1fr; gap: 0; } .mv .wp-bar { grid-area: bar; height: 44px; } .mv .wp-time .wp-t:first-child { grid-area: at; } .mv .wp-time .wp-t:last-child { grid-area: less; } .mv .wp-tip, .mv .wp-title small > span + .wp-ends { display: none; }
   .mv .wp-subs { bottom: calc(50cqb - 28.125cqi - 8px); --fs: 18px; } .mv .wp[data-ui="on"] .wp-subs { transform: translateY(calc(100% + 14px)); } .mv .wp:is([data-ui], [data-next], [data-panel="sound"], [data-panel="picture"]) .wp-subs { left: 4%; right: 4%; } .mv .wp:is([data-panel="sound"], [data-panel="picture"])[data-ui] .wp-subs { bottom: auto; top: 12%; transform: none; }
   .mv .wp-skip, .mv .wp .wp-skip.b { right: 16px; bottom: 148px; } .mv .wp-next { left: 16px; right: 16px; width: auto; max-width: none; bottom: 148px; } .mv .wp-shot { width: 116px; }

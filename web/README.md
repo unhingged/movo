@@ -84,7 +84,7 @@ const save = useMutation({ mutationFn: () => api('PUT', `/people/${id}`, { name 
 | `Note`, `Empty` | `tone title children actions` · `icon title children action` |
 | `Poster` | `id title size quiet land`, size `s` or `m`. `quiet` when the title stands next to it |
 | `Frames`, `Status`, `say()` | `of` a request, `big` with words |
-| `Tag`, `Icon`, `Face`, `Code` | `tone icon` · `name label` · `of` a person |
+| `Tag`, `Icon`, `Face`, `Code` | `tone icon` · `name label` · `of` a person: `id`, `name` and `picture`. It shows the picture they chose, or their letter, and changes by itself. The drawings are in `regulars.ts` |
 | `Go` | A link in movo. A poster in it flies to its place on the next page |
 | `Slot` | `name`, and whatever that slot needs |
 | `useLight(id, much)`, `useTitle(text)`, `Waiting` | For bare pages |

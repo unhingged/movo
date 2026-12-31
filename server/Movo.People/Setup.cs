@@ -101,6 +101,7 @@ static class Setup
             await db.InTurn(async () =>
             {
                 if (await db.People.AnyAsync(cancel)) throw NewServer.Taken();
+                owner.Picture = await db.FreePicture(null, cancel);
                 db.People.Add(owner);
                 await db.SaveChangesAsync(cancel);
                 var info = await settings.Get<ServerInfo>(cancel);

@@ -39,6 +39,8 @@ public sealed class RightsTests
         Signed PUT /account
         Signed DELETE /account
         Signed PUT /account/password
+        Signed PUT /account/picture
+        Signed GET /account/pictures
         Signed GET /account/address
         Signed DELETE /account/devices/{}
         Signed POST /account/devices/{}/undo
@@ -217,6 +219,8 @@ public sealed class RightsTests
         Runs   DELETE /clients/{}
         Runs   GET /files/places
         Runs   GET /files/place
+        Runs   GET /files/storage
+        Runs   GET /files/titles
         Runs   GET /files/room
         Runs   POST /files/room
         Runs   PATCH /files/places
@@ -375,6 +379,7 @@ public sealed class RightsTests
     /// <summary>
     /// Getting in is one thing, what the answer says another: no paths, no releases, no sites, and what somebody wrote only for those who run movo.
     /// Who asked for a title is there to read while they wait for it, so others can join. Afterwards it isn't.
+    /// Who has which profile picture is there for everybody: a taken one can't be chosen, and it says whose it is.
     /// </summary>
     [Theory]
     [InlineData(Role.Member)]
@@ -399,7 +404,7 @@ public sealed class RightsTests
                 using var answer = await somebody.Send(method, Addresses.Fill(path, thing));
                 var said = await answer.Content.ReadAsStringAsync();
                 if ((int)answer.StatusCode >= 500) wrong.Add($"{path} with {thing}: {(int)answer.StatusCode}");
-                foreach (var word in secret.Where(w => w != "Lili" || thing != "s-201" || path is not ("/api/titles/{id}" or "/api/requests/title/{titleId}"))) if (said.Contains(word, StringComparison.OrdinalIgnoreCase)) wrong.Add($"{path} with {thing} says {word}: {said[Math.Max(0, said.IndexOf(word, StringComparison.OrdinalIgnoreCase) - 60)..][..Math.Min(140, said.Length - Math.Max(0, said.IndexOf(word, StringComparison.OrdinalIgnoreCase) - 60))]}");
+                foreach (var word in secret.Where(w => w != "Lili" || path is not "/api/account/pictures" && (thing != "s-201" || path is not ("/api/titles/{id}" or "/api/requests/title/{titleId}")))) if (said.Contains(word, StringComparison.OrdinalIgnoreCase)) wrong.Add($"{path} with {thing} says {word}: {said[Math.Max(0, said.IndexOf(word, StringComparison.OrdinalIgnoreCase) - 60)..][..Math.Min(140, said.Length - Math.Max(0, said.IndexOf(word, StringComparison.OrdinalIgnoreCase) - 60))]}");
             }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong.Distinct()));

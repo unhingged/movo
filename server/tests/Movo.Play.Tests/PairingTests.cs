@@ -70,6 +70,27 @@ public sealed class PairingTests
         Assert.Equal((HttpStatusCode.Unauthorized, HttpStatusCode.OK), ((await nora.GetAsync("/api/play/carry-on")).StatusCode, (await bela.GetAsync("/api/play/carry-on")).StatusCode));
     }
 
+    /// <summary>The TV asks who it is with each sign-in that it got. The code itself says nothing about anybody.</summary>
+    [Fact]
+    public async Task The_tv_gets_the_picture_of_everybody_who_let_it_in()
+    {
+        await using var home = await Theatre.Open();
+        var tv = home.From(Tv);
+        var faces = new List<string?>();
+        foreach (var (name, picture) in new[] { ("Nora", "night-train"), ("Bela", null) })
+        {
+            var (who, start) = (await home.App.SignIn(name), await Ask(tv));
+            await Theatre.Went(who.Send("PUT", "/api/account/picture", new PictureForm(picture)));
+            await Theatre.Fine(who.Send("POST", $"/api/pair/code/{start.Code}"));
+            var said = await tv.GetAsync($"/api/pair/{start.Ticket}").Read<string>();
+            Assert.DoesNotContain("night-train", said);
+            var token = System.Text.Json.JsonSerializer.Deserialize<PairView>(said, Json.Options)!.Token!;
+            faces.Add((await With(home, token).GetAsync("/api/me").Read<Me>()).Person is { } me ? $"{me.Name} {me.Picture}" : null);
+        }
+
+        Assert.Equal(["Nora night-train", "Bela "], faces);
+    }
+
     [Fact]
     public async Task A_code_opens_one_device_once()
     {

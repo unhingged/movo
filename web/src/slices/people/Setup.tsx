@@ -5,6 +5,7 @@ import { api, problem, queries } from '../../api/client';
 import { useMe } from '../../api/me';
 import type { PosterView, SetupView } from '../../api/types';
 import { Button, Empty, Icon, Load, Note, Poster, Slot, StepBody, useTitle, Waiting } from '../../kit';
+import { Brand } from '../../kit/Brand';
 import { hasSlot } from '../../kit/Slot';
 import { StepFoot } from '../../kit/StepBody';
 import { setupSteps } from '../../slices';
@@ -22,7 +23,7 @@ export default function Setup() {
   return <Load of={setup}>{(s) => (person ? <Guide from={s} /> : s.hasOwner ? <Started /> : <Fresh needsCode={s.needsCode} />)}</Load>;
 }
 
-export const Alone = ({ children }: { children: ReactNode }) => <main className="su-one"><div className="brand">movo</div>{children}</main>;
+export const Alone = ({ children }: { children: ReactNode }) => <main className="su-one"><Brand />{children}</main>;
 
 /** Somebody made the owner's account already, on this computer or another one. */
 const Started = () => <Alone><Empty icon="lock" title="Somebody started setting up movo" action={<Button main to="/signin">Sign in</Button>}>Sign in with that account to carry on where it stopped.</Empty></Alone>;
@@ -144,7 +145,7 @@ export function Frame({ at, far, later, go, back = at > 0 ? () => go?.(at - 1) :
   return (
     <div className={wide ? 'su wide-wall' : 'su'}>
       <nav className="su-rail" aria-label="Steps">
-        <div className="brand">movo</div>
+        <Brand />
         <ol>
           {steps.map(({ id, title }, i) => {
             const mark = i === at ? 'now' : later?.(id) ? 'skip' : i < far ? 'done' : '';

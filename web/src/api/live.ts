@@ -13,7 +13,8 @@ export function useLive(on: boolean) {
       .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (c) => wait(c.previousRetryCount) })
       .configureLogging(LogLevel.None)
       .build();
-    const ask = (topic: string) => void queries.invalidateQueries({ queryKey: [topic] });
+    // The face of a person is also on what they asked for, and beside what they read
+    const ask = (topic: string) => [topic, ...(topic === 'people' ? ['requests', 'subtitles'] : [])].forEach((t) => void queries.invalidateQueries({ queryKey: [t] }));
     hub.on('changed', (topics: string[]) => topics.forEach(ask));
     // What changed before this connection, and how many milliseconds ago. The page can only have missed what is younger than itself
     hub.on('lately', (topics: Record<string, number>) => Object.entries(topics).forEach(([topic, ago]) => { if (ago <= performance.now()) ask(topic); }));

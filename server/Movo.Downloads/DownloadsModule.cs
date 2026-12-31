@@ -15,13 +15,15 @@ public sealed class DownloadsModule : IModule
     {
         services.TryAddSingleton<AppDoor>();
         services.TryAddSingleton<DiskNames>();
+        services.TryAddSingleton<Spots>();
+        services.AddSingleton<Twins>();
         services.AddSingleton<IDisks>(s => s.GetRequiredService<DiskNames>());
         services.TryAddSingleton<ILengths, Lengths>();
         services.TryAddSingleton<ITracks, Tracks>();
         services.TryAddSingleton<Between>();
         services.AddHttpContextAccessor();
         services.AddSingleton<Apps>().AddSingleton<Turns>().AddSingleton<PlayerState>().AddSingleton<FileLoopNudge>();
-        services.AddScoped<Where>().AddScoped<Finder>().AddScoped<Asked>().AddScoped<Filing>().AddScoped<Doubts>().AddScoped<Runner>().AddScoped<Desk>().AddScoped<Screens>().AddScoped<Jellyfin>().AddScoped<Reach>().AddScoped<MakeRoom>();
+        services.AddScoped<Where>().AddScoped<Finder>().AddScoped<Asked>().AddScoped<Filing>().AddScoped<Doubts>().AddScoped<Runner>().AddScoped<Desk>().AddScoped<Screens>().AddScoped<Jellyfin>().AddScoped<Reach>().AddScoped<Storage>().AddScoped<MakeRoom>();
         services.AddScoped<IDownloads>(s => s.GetRequiredService<Desk>());
         services.AddScoped<IPlayer>(s => s.GetRequiredService<Jellyfin>());
         services.AddScoped<IHealth, Health>().AddScoped<IHandle<DataRestored>, Ears>().AddScoped<IHandle<PersonLeft>, Ears>().AddScoped<IHandle<LibraryChanged>, Ears>().AddScoped<IHandle<Reachable>, Ears>();
@@ -97,7 +99,9 @@ public sealed class DownloadsModule : IModule
         var files = api.MapGroup("/files").RunsMovo();
         files.MapGet("/places", (Screens s, CancellationToken cancel) => s.Places(cancel));
         files.MapGet("/place", (string path, string? what, Where where, CancellationToken cancel) => where.Look(path, what, cancel));
-        files.MapGet("/room", (MakeRoom room, CancellationToken cancel) => room.Look(cancel));
+        files.MapGet("/storage", (Storage s, CancellationToken cancel) => s.View(cancel));
+        files.MapGet("/titles", (string? kind, string? sort, int? skip, int? take, Storage s, CancellationToken cancel) => s.Titles(Only(kind), sort, skip ?? 0, take ?? 60, cancel));
+        files.MapGet("/room", (int? skip, int? take, MakeRoom room, CancellationToken cancel) => room.Look(cancel, skip ?? 0, take ?? 12));
         files.MapPost("/room", (RoomPress press, MakeRoom room, CancellationToken cancel) => room.Take(press.Titles, cancel));
         files.MapPatch("/places", async (PlacesChange change, Settings settings, FileLoopNudge nudge, Live live, CancellationToken cancel) =>
         {
@@ -175,6 +179,9 @@ public sealed class DownloadsModule : IModule
     static AppKind Kind(string said) => Enum.TryParse<AppKind>(said, ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : throw Problem.Missing("movo doesn't know this download app.");
 
     static Func<string, Task<bool>> Plays(AppDoor door) => at => Knock.At(door.Player(), at, HttpMethod.Get, "System/Info/Public", (status, said) => status is 200 && said.Contains("\"Version\""));
+
+    /// <summary>"movie", "series", or both when nobody says, as in the library.</summary>
+    static TitleKind? Only(string? kind) => kind switch { null or "" => null, "movie" => TitleKind.Movie, "series" => TitleKind.Series, _ => throw new Problem("filter", "movo only knows movies and series.") };
 }
 
 /// <summary>What the other parts say, and what it means for downloads.</summary>

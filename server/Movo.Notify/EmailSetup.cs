@@ -128,7 +128,7 @@ public static partial class EmailSetup
         return new(state, account.From, account.Domain, Masked(account.Key), day.Used, day.Paid ? null : EmailDay.Most, EmailDay.Kept,
             await mail.CountAsync(o => o.SentAt == null && o.FailedAt == null, cancel), await mail.CountAsync(o => o.FailedAt != null, cancel), day.Trouble,
             state is EmailState.Full ? EmailDay.Midnight(now) : null, plan.Started ? new(plan.Done, plan.Domain, Masked(plan.Key), plan.From) : null,
-            await db.Set<Missed>().Where(m => m.At > now.AddDays(-7)).Join(db.People, m => m.PersonId, p => p.Id, (_, p) => new PersonRef(p.Id, p.Name)).ToListAsync(cancel));
+            await db.Set<Missed>().Where(m => m.At > now.AddDays(-7)).Join(db.People, m => m.PersonId, p => p.Id, (_, p) => new PersonRef(p.Id, p.Name, p.Picture)).ToListAsync(cancel));
     }
 
     static string Domain(string typed)

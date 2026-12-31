@@ -1,15 +1,20 @@
 import { files } from './_files.mjs';
 
-// The disk is nearly full and Past Lives doesn't fit: the largest titles come first, and only the chosen ones go
+// The disk is nearly full and Past Lives doesn't fit: the largest titles come first, Show more brings the others, and only the chosen ones go
 export default async (t) => {
   await t.see('6.4 GB left for movies and series');
   await t.see('1 title needs more than that and waits until there is room.');
   await t.look('low');
   await t.press('Make room');
-  await t.see('Choose what can go. The largest titles come first.');
+  await t.see('Choose what can go.');
+  await t.see('The 12 largest of');
   await t.see('Past Lives needs');
   await t.look('room');
   const names = t.real && (await t.api('GET', '/files/room')).titles, before = t.real && await files(t, '/media');
+  await t.press('Show more');
+  await t.see(', the largest first.');
+  await t.gone('Show more');
+  await t.look('all');
   const pick = await t.page.evaluate(() => [...document.querySelectorAll('[role=checkbox]')].slice(0, 2).map((e) => e.querySelector('b').textContent));
   for (const name of pick) await t.press(name);
   await t.see('more than now');

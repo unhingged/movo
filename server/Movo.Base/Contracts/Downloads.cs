@@ -132,7 +132,13 @@ public sealed record UndoPress(IReadOnlyList<string> Ids);
 /// <summary>A title that could go to make room. Frees is what deleting it gives back now. Why: it can't go, or it would free nothing. Seen comes back with the answer, so nothing goes that changed since.</summary>
 public sealed record RoomTitle(TitleRef Title, long Size, string Quality, DateTimeOffset? AddedAt, long Frees, string? Why, string Seen);
 
-public sealed record RoomView(long? Free, IReadOnlyList<RoomTitle> Titles);
+/// <summary>Titles is one part of the list, the largest first. Total and Size are everything on that disk, and Path is a folder on it.</summary>
+public sealed record RoomView(long? Free, IReadOnlyList<RoomTitle> Titles)
+{
+    public int Total { get; init; } = Titles.Count;
+    public long Size { get; init; } = Titles.Sum(t => t.Size);
+    public string? Path { get; init; }
+}
 
 public sealed record RoomPick(string TitleId, string Seen);
 
@@ -142,3 +148,36 @@ public sealed record RoomKept(string Title, string Why);
 
 /// <summary>What is gone, what isn't and why, and the room there is more than before.</summary>
 public sealed record RoomDone(long Freed, IReadOnlyList<string> Gone, IReadOnlyList<RoomKept> Kept);
+
+// ---------- Storage ----------
+
+/// <summary>Fine: movo knows how large it is. Unknown: it is there, and doesn't say how large it is. Gone: its folders aren't there right now. Silent: it doesn't answer in time.</summary>
+public enum DiskState { Fine, Unknown, Gone, Silent }
+
+public enum StorageUse { Movies, Series, Unfinished, Finished }
+
+/// <summary>
+/// What takes the room, on every disk movo uses. It comes from what the library knows already, and of the disks only their folders are asked. Titles, Movies, Series and Size
+/// are the whole library, and a file with two names counts once.
+/// </summary>
+public sealed record StorageView(IReadOnlyList<StorageDisk> Disks, int Titles, int Movies, int Series, long Size, IReadOnlyList<StorageQuality> Qualities);
+
+/// <summary>
+/// One disk. Movies, Series, Unnamed and Downloads are bytes: Unnamed are films movo has no title for yet, Downloads what isn't in the library yet. Other is what lies there
+/// and isn't movo's, and like Free and Total it is null when movo can't see how large the disk is. A title on two disks counts on both. Lately came in the last 30 days.
+/// </summary>
+public sealed record StorageDisk(string Path, string? Name, string? Kind, DiskState State, long? Free, long? Total, long Movies, long Series, long Unnamed, long Downloads, long? Other, int Titles, long Lately, int LatelyTitles, IReadOnlyList<StorageFolder> Folders);
+
+public sealed record StorageFolder(string Path, StorageUse Use, int Titles, long Size);
+
+/// <summary>Resolution is null where the file's name doesn't say it. A series with two qualities counts in both, with its part.</summary>
+public sealed record StorageQuality(int? Resolution, int Titles, long Size, int Movies, long MoviesSize);
+
+/// <summary>Titles is one part of the list. Total and Size are the whole of it.</summary>
+public sealed record StoragePage(IReadOnlyList<StorageTitle> Titles, int Total, long Size);
+
+/// <summary>AddedAt is its newest file. Parts is empty for a title on one disk, as nearly all are.</summary>
+public sealed record StorageTitle(TitleRef Title, long Size, int? Resolution, DateTimeOffset AddedAt, IReadOnlyList<StoragePart> Parts);
+
+/// <summary>What of a title is on one disk. Path is a folder on it.</summary>
+public sealed record StoragePart(string Path, long Size);

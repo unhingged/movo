@@ -2,6 +2,7 @@ import { createContext, Fragment, useContext, useEffect, useState, type ReactNod
 import { useLocation, useNavigate } from 'react-router';
 import type { PersonView } from '../api/types';
 import type { SliceNav, SliceRoute } from '../slice';
+import { Brand } from './Brand';
 import { Group, Row } from './controls';
 import { Go } from './Go';
 import { LightContext, type Lit } from './light';
@@ -34,7 +35,7 @@ function Side({ nav, person }: { nav: SliceNav[]; person: PersonView }) {
   useEffect(close, [pathname]);
   return (
     <nav className="side" aria-label="movo">
-      <div className="brand">movo</div>
+      <Brand />
       {mine.filter((n) => !n.group).map((n) => <Entry key={n.path} of={n} here={here === n.path} />)}
       {groups.map((g) => <Fragment key={g}><h2>{g}</h2>{rest.filter((n) => n.group === g).map((n) => <Entry key={n.path} of={n} here={here === n.path} />)}</Fragment>)}
       {rest.length ? <More key={person.role} items={rest} here={here} onClick={() => setOpen('more')} /> : <Account className="more" onClick={() => setOpen('account')}><Icon name="person" /><span>Account</span></Account>}

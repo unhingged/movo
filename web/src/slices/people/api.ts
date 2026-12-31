@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
-import { api, queries } from '../../api/client';
+import { useMutation, useMutationState, useQuery } from '@tanstack/react-query';
+import { api, keep, queries } from '../../api/client';
 import { runs, useMe, usePerson } from '../../api/me';
-import type { AccountView, DoorView, InviteView, Limit, PersonPage, PersonView, Reach, Role, SetupView, SignedInDevice } from '../../api/types';
+import type { AccountView, DoorView, InviteView, Limit, Me, PersonPage, PersonView, PictureForm, Reach, Role, SetupView, SignedInDevice, TakenPictures } from '../../api/types';
 import { ago, many } from '../../kit';
 
 const useRuns = () => runs(useMe().data?.person);
@@ -19,6 +19,24 @@ export function cameIn() {
 
 /** Not under 'me': its answer to somebody who was just signed out would ask for 'me' again, over and over. */
 export const useAccount = () => useQuery({ queryKey: ['people', 'account', usePerson().id], queryFn: () => api<AccountView>('GET', '/account') });
+
+/** The pictures of everybody else here, and whose they are. */
+export const useTaken = (enabled = true) => useQuery({ queryKey: ['people', 'pictures', usePerson().id], queryFn: () => api<TakenPictures>('GET', '/account/pictures'), enabled }).data?.taken ?? [];
+
+const PICTURE = ['people', 'picture'];
+/** Your own picture. A press counts at once, so the one that is on its way to the server is shown already. is: null for the letter, and undefined on an older movo, which has no pictures. */
+export function usePicture() {
+  const me = usePerson(), coming = useMutationState({ filters: { mutationKey: PICTURE, status: 'pending' }, select: (m) => m.state.variables as string | null });
+  const put = <T extends { person: PersonView | null }>(key: string[], picture: string | null) => keep<T>(key, (now) => now?.person ? { ...now, person: { ...now.person, picture } } : now);
+  const save = useMutation({
+    mutationKey: PICTURE, scope: { id: PICTURE.join(' ') },
+    mutationFn: (picture: string | null) => api('PUT', '/account/picture', { picture } satisfies PictureForm),
+    onSuccess: (_, picture) => Promise.all([put<Me>(['me'], picture), put<AccountView>(['people', 'account', me.id], picture)]),
+    // Somebody was faster: the grid has to say who
+    onError: () => queries.invalidateQueries({ queryKey: ['people', 'pictures'] }),
+  });
+  return { is: coming.length ? coming.at(-1)! : (me.picture as string | null | undefined), save };
+}
 /** What works in front of the door. */
 export const useDoor = () => useQuery({ queryKey: ['me', 'door'], queryFn: () => api<DoorView>('GET', '/session') });
 

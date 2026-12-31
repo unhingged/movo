@@ -27,6 +27,22 @@ static class Account
             await live.Changed("people", "me");
         });
 
+        // Not together with the name and the address: a page for the picture would have to send those along, and could bring back old ones
+        api.MapPut("/picture", async (PictureForm form, Caller me, Db db, Live live, CancellationToken cancel) =>
+        {
+            var picture = Words.Picture(form.Picture);
+            await db.InTurn(async () =>
+            {
+                await db.PictureMustBeFree(picture, me.Id, cancel);
+                await db.People.Where(p => p.Id == me.Id).ExecuteUpdateAsync(p => p.SetProperty(x => x.Picture, picture), cancel);
+            }, cancel);
+            await live.Changed("people", "me");
+        });
+
+        // Everybody may ask, also somebody who sees nobody's page. So it tells the name to a picture and nothing else about a person
+        api.MapGet("/pictures", async (Caller me, Db db, CancellationToken cancel) => new TakenPictures(await db.People.AsNoTracking()
+            .Where(p => p.Picture != null && p.Id != me.Id).OrderBy(p => p.JoinedAt).Select(p => new TakenPicture(p.Picture!, new(p.Id, p.Name))).ToListAsync(cancel)));
+
         api.MapPut("/password", async (PasswordForm form, Caller me, Db db, Passwords passwords, Sessions sessions, Tries tries, NewPassword news, Live live, CancellationToken cancel) =>
         {
             var person = await db.People.FirstAsync(p => p.Id == me.Id, cancel);

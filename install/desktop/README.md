@@ -40,7 +40,7 @@ node install/desktop/build.mjs mac out/osx-arm64 out/setup         # movo.app an
 
 Before people get it, both need a signature. Without one, Windows warns with SmartScreen and macOS refuses to open it. Windows: sign `movo.exe` before it is packed, and `movo-setup.exe` after. The zip inside is still found behind a signature. Mac: a Developer ID, the hardened runtime with the right to make code while it runs (`com.apple.security.cs.allow-jit`), and Apple's notarization. None of that is done or tried.
 
-After changes: `node install/desktop/sync.mjs` takes the styles and icons from the prototype again, `icons.mjs` draws the program's icon.
+After changes: `node install/desktop/sync.mjs` takes the styles and icons from the prototype again, `node apps/movo/scripts/icon/make.mjs` makes the program's icon and the one by the clock. That script comes to this repository together with movo's apps.
 
 ## Tests
 

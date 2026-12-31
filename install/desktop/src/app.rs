@@ -259,24 +259,15 @@ fn show_menu(app: &AppHandle) {
     });
 }
 
-/// The three frames of movo's sign, drawn here. Black on a light bar and white on a dark one. macOS colours it by itself.
-fn icon(white: bool) -> Image<'static> {
-    const SIZE: usize = 44;
-    let (ink, mut dots) = (if white { 255 } else { 0 }, vec![0u8; SIZE * SIZE * 4]);
-    for (y, line) in dots.chunks_exact_mut(SIZE * 4).enumerate() {
-        for (x, dot) in line.chunks_exact_mut(4).enumerate() {
-            // Each bar is 10 by 16 dots with round corners of 3, and 4 dots lie between two of them
-            let (px, py) = (x as f32 + 0.5 - 3.0, y as f32 + 0.5 - 14.0);
-            let bar = (px / 14.0).floor();
-            if !(0.0..3.0).contains(&bar) {
-                continue;
-            }
-            let (dx, dy) = (((px - bar * 14.0) - 5.0).abs() - 2.0, (py - 8.0).abs() - 5.0);
-            let far = (dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - 3.0).clamp(-0.5, 0.5);
-            dot.copy_from_slice(&[ink, ink, ink, ((0.5 - far) * 255.0) as u8]);
-        }
+/// The head of movo's icon without its ground, made by apps/movo/scripts/icon/make.mjs. macOS colours it by itself, and on Windows it is brown, a lighter one on a dark bar.
+fn icon(dark: bool) -> Image<'static> {
+    if cfg!(target_os = "macos") {
+        tauri::include_image!("./icons/tray-mac.png")
+    } else if dark {
+        tauri::include_image!("./icons/tray-dark.png")
+    } else {
+        tauri::include_image!("./icons/tray-light.png")
     }
-    Image::new_owned(dots, SIZE as u32, SIZE as u32)
 }
 
 fn dark_bar() -> bool {

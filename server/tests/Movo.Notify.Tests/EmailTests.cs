@@ -431,7 +431,8 @@ public class EmailTests
         await home.Mail("lili", "lili@example.com");
         Assert.True(await home.App.With(s => s.GetRequiredService<INotify>().Writes()));
         await Assert.ThrowsAsync<Problem>(() => home.Do(n => n.Write(Reset())));
-        Assert.Equal("Lili", Assert.Single((await nora.Send("GET", "/api/email").Read<EmailView>()).Missed).Name);
+        await home.App.With(async s => { var db = s.GetRequiredService<Db>(); (await db.People.FindAsync("lili"))!.Picture = "cat"; return await db.SaveChangesAsync(); });
+        Assert.Equal(new PersonRef("lili", "Lili", "cat"), Assert.Single((await nora.Send("GET", "/api/email").Read<EmailView>()).Missed));
         await home.Do(n => n.Helped("lili"));
         Assert.Empty((await nora.Send("GET", "/api/email").Read<EmailView>()).Missed);
     }

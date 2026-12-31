@@ -45,7 +45,7 @@ function Form({ offer: o, secret, again }: { offer: InviteOffer; secret: string;
       if ('code' in e && e.code === 'invite') again();
     },
   });
-  const free = useFree(secret, jellyfin ? '' : name.trim(), ADDRESS.test(mail) ? mail : ''), taken = !free.name, used = !free.email;
+  const free = useFree(secret, jellyfin ? '' : name.trim(), ADDRESS.test(mail) ? mail : '', !join.isPending && !join.isSuccess), taken = !free.name, used = !free.email;
   const ready = !!name.trim() && !taken && !used && (!mail || ADDRESS.test(mail)) && (jellyfin ? !!password : password.length >= 8);
   const turn = () => { setJellyfin(!jellyfin); setName(''); setPassword(''); join.reset(); };
   return (
@@ -91,10 +91,10 @@ function InApp() {
   return <p className="me-inapp" role="status">{still ? "Nothing happened? Then the app isn't on this device. You can join right here." : 'Do you have the movo app?'} <a href={`movo://join?link=${encodeURIComponent(location.href)}`} onClick={press}>Open in the app</a></p>;
 }
 
-/** Whether nobody here has this name and address yet, asked once somebody stops typing for a moment. */
-function useFree(secret: string, name: string, email: string): NameIsFree {
+/** Whether nobody here has this name and address yet, asked once somebody stops typing for a moment. Not once they joined: the invite is used up then. */
+function useFree(secret: string, name: string, email: string, on: boolean): NameIsFree {
   const [asked, setAsked] = useState({ name, email });
   useEffect(() => { const t = setTimeout(() => setAsked({ name, email }), 250); return () => clearTimeout(t); }, [name, email]);
-  const answer = useQuery({ queryKey: ['invite', 'free', asked], queryFn: () => api<NameIsFree>('POST', '/invites/free', { secret, ...asked }), enabled: !!(asked.name || asked.email), retry: false }).data;
+  const answer = useQuery({ queryKey: ['invite', 'free', asked], queryFn: () => api<NameIsFree>('POST', '/invites/free', { secret, ...asked }), enabled: on && !!(asked.name || asked.email), retry: false }).data;
   return { name: !answer || !name || asked.name !== name || answer.name, email: !answer || !email || asked.email !== email || answer.email };
 }

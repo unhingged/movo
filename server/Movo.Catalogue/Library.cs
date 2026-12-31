@@ -41,6 +41,8 @@ public sealed class HeldRow
     public required ReleaseFacts Facts { get; set; }
     public IReadOnlyList<EpisodeRef> Episodes { get; set; } = [];
     public IReadOnlyList<string> Subtitles { get; set; } = [];
+    /// <summary>Where it really is, when a link leads out of its folder. It may be another disk.</summary>
+    public string? Lies { get; set; }
 }
 
 /// <summary>What movo keeps ready about a title that is here, so a list of thousands doesn't have to open every file.</summary>
@@ -80,7 +82,7 @@ public sealed class Library(IDbContextFactory<Db> dbs, Titles titles, Tmdb tmdb,
     public async Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        return await db.Set<Folder>().OrderBy(f => f.AddedAt).Select(f => new LibraryFolder(f.Id, f.Path, f.Kind, f.QualityId, f.Tag)).ToListAsync(cancel);
+        return await db.Set<Folder>().OrderBy(f => f.AddedAt).Select(f => new LibraryFolder(f.Id, f.Path, f.Kind, f.QualityId, f.Tag) { Away = f.State == FolderState.Emptied }).ToListAsync(cancel);
     }
 
     public async Task<Holding?> Of(string titleId, CancellationToken cancel = default)
@@ -95,6 +97,22 @@ public sealed class Library(IDbContextFactory<Db> dbs, Titles titles, Tmdb tmdb,
         var rows = await db.Set<HeldRow>().AsNoTracking().Where(r => r.State == FileState.Held).Select(r => new { r.TitleId, r.Path, r.Size, r.Facts, r.Episodes }).ToListAsync(cancel);
         return [.. rows.GroupBy(r => r.TitleId!).Select(g => new Holding(g.Key, [.. g.OrderBy(r => r.Path, StringComparer.Ordinal).Select(r => new HeldFile(r.Path, r.Size, r.Facts, r.Episodes))]))];
     }
+
+    sealed record Line(string? TitleId, string FolderId, string Path, long Size, long ChangedAt, long AddedAt, int? Resolution, string? Lies);
+
+    public async Task<IReadOnlyList<SizedFile>> Sizes(IReadOnlyCollection<string>? titleIds = null, CancellationToken cancel = default)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        // Of all the facts only one is wanted, and with 60,000 files reading the others takes longer than everything else
+        var lines = db.Database.SqlQuery<Line>($"""
+            select case State when 'Held' then TitleId end as TitleId, FolderId, Path, Size, ChangedAt, AddedAt, json_extract(Facts, '$.resolution') as Resolution, Lies
+            from CatalogueFiles where State in ('Held', 'New', 'Unsure')
+            """);
+        if (titleIds is not null) lines = lines.Where(l => titleIds.Contains(l.TitleId!));
+        return [.. (await lines.ToListAsync(cancel)).Select(l => new SizedFile(l.TitleId, l.FolderId, l.Path, l.Size, DateTimeOffset.FromUnixTimeMilliseconds(l.ChangedAt), DateTimeOffset.FromUnixTimeMilliseconds(l.AddedAt), l.Resolution, l.Lies))];
+    }
+
+    public void LookAgain() => Again();
 
     public async Task<IReadOnlyList<HeldRow>> Rows(string titleId, CancellationToken cancel)
     {

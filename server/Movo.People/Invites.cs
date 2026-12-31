@@ -12,8 +12,8 @@ static class Invites
         run.MapGet("", async (Caller me, Db db, TimeProvider clock, CancellationToken cancel) =>
         {
             var now = clock.GetUtcNow();
-            var names = await db.People.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name, cancel);
-            return (await db.Set<Invite>().AsNoTracking().OrderByDescending(i => i.MadeAt).ToListAsync(cancel)).Where(i => i.State(now) is InviteState.Open).Select(i => View(i, me, names.GetValueOrDefault(i.ById))).ToList();
+            var people = await db.People.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Ref(), cancel);
+            return (await db.Set<Invite>().AsNoTracking().OrderByDescending(i => i.MadeAt).ToListAsync(cancel)).Where(i => i.State(now) is InviteState.Open).Select(i => View(i, me, people.GetValueOrDefault(i.ById))).ToList();
         });
 
         run.MapPost("", async (InviteForm form, Caller me, HttpContext c, Db db, Secrets secrets, Links links, Live live, TimeProvider clock, CancellationToken cancel) =>
@@ -33,13 +33,13 @@ static class Invites
             db.Add(invite);
             await db.SaveChangesAsync(cancel);
             await live.Changed("invites");
-            return await Link(invite, secret, me, c, links, cancel);
+            return await Link(invite, secret, me, c, db, links, cancel);
         });
 
         run.MapGet("/{id}/link", async (string id, Caller me, HttpContext c, Db db, Secrets secrets, Links links, TimeProvider clock, CancellationToken cancel) =>
         {
             var invite = await Mine(id, me, db, cancel);
-            return await Link(invite, Open(invite, secrets, clock), me, c, links, cancel);
+            return await Link(invite, Open(invite, secrets, clock), me, c, db, links, cancel);
         });
 
         run.MapPost("/{id}/letter", async (string id, InviteLetterForm form, Caller me, HttpContext c, Db db, Secrets secrets, Links links, INotify notify, Live live, TimeProvider clock, CancellationToken cancel) =>
@@ -48,12 +48,12 @@ static class Invites
             var secret = Open(invite, secrets, clock);
             var email = (form.Email.Trim().Length == 0 ? null : Words.Email(form.Email)) ?? throw new Problem("email", "This isn't a full email address.", "email");
             if (!await notify.CanWrite(cancel)) throw new Problem("email", "The email can't go out today. Send the link yourself.", "email");
-            var link = await Link(invite, secret, me, c, links, cancel);
+            var link = await Link(invite, secret, me, c, db, links, cancel);
             await notify.Write(new(LetterKind.Invite, email, email, link.Link, me.Name, invite.EndsAt, invite.Times), cancel);
             invite.SentTo = email;
             await db.SaveChangesAsync(cancel);
             await live.Changed("invites");
-            return View(invite, me, me.Name);
+            return View(invite, me, await By(invite, db, cancel));
         });
 
         // The link goes back to the page that turned it off, for Undo, and movo forgets it
@@ -64,7 +64,7 @@ static class Invites
             (invite.Withdrawn, invite.Locked) = (true, null);
             await db.SaveChangesAsync(cancel);
             await live.Changed("invites");
-            return await Link(invite, secret, me, c, links, cancel);
+            return await Link(invite, secret, me, c, db, links, cancel);
         });
 
         run.MapPost("/{id}/undo", async (string id, SecretForm form, Caller me, Db db, Secrets secrets, Live live, CancellationToken cancel) =>
@@ -82,8 +82,9 @@ static class Invites
             var invite = await Find(form.Secret, db, cancel);
             var state = invite?.State(clock.GetUtcNow()) ?? InviteState.Gone;
             // An old link stays in chats and histories for years. Once it opens nothing, it names nobody either
-            if (state is not InviteState.Open) return new InviteOffer(state, null, Role.Viewer, null, false, null);
-            return new InviteOffer(state, (await db.People.FindAsync([invite!.ById], cancel))?.Name, invite.Role, invite.Limit, invite.SkipsApproval, invite.Times == 1 ? invite.SentTo : null);
+            if (state is not InviteState.Open) return new InviteOffer(state, null, Role.Viewer, null, false, null, null);
+            var by = await By(invite!, db, cancel);
+            return new InviteOffer(state, by?.Name, invite!.Role, invite.Limit, invite.SkipsApproval, invite.Times == 1 ? invite.SentTo : null, by?.Picture);
         }).AllowAnonymous();
 
         // Said while somebody types, so they needn't press first. Only a working invite may ask
@@ -104,7 +105,7 @@ static class Invites
         var invite = await Find(form.Secret, db, cancel);
         if (invite?.State(clock.GetUtcNow()) is not InviteState.Open) throw Dead(invite?.State(clock.GetUtcNow()) ?? InviteState.Gone);
 
-        var email = Words.Email(form.Email);
+        var (email, wish) = (Words.Email(form.Email), Words.Picture(form.Picture));
         var there = form.Jellyfin ? await AskJellyfin(player, form, cancel) : null;
         if (there is not null && await db.People.FirstOrDefaultAsync(p => p.JellyfinId == there.Id, cancel) is { } known) return await In(known, false);
 
@@ -120,7 +121,7 @@ static class Invites
             if (there is not null && (await db.People.AsNoTracking().ToListAsync(cancel)).Any(p => Words.Same(p.Name, name))) name = $"{name} (Jellyfin)";
             await db.MustBeFree(name, email, null, cancel);
 
-            person = new() { Id = Ids.New(), Name = name, Email = email, JellyfinId = there?.Id, PasswordHash = hash, JoinedAt = clock.GetUtcNow(), Role = invite.Role, SkipsApproval = invite.SkipsApproval, Limit = invite.Limit };
+            person = new() { Id = Ids.New(), Name = name, Email = email, Picture = await db.FreePicture(wish, cancel), JellyfinId = there?.Id, PasswordHash = hash, JoinedAt = clock.GetUtcNow(), Role = invite.Role, SkipsApproval = invite.SkipsApproval, Limit = invite.Limit };
             db.People.Add(person);
             if (++invite.Used >= invite.Times) invite.Locked = null;
             await db.SaveChangesAsync(cancel);
@@ -155,6 +156,9 @@ static class Invites
         return db.Set<Invite>().FirstOrDefaultAsync(i => i.SecretHash == hash, cancel);
     }
 
+    /// <summary>Whoever made it. An admin may look at the owner's, so it isn't always the person who asks.</summary>
+    static async Task<PersonRef?> By(Invite invite, Db db, CancellationToken cancel) => (await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == invite.ById, cancel))?.Ref();
+
     static async Task<Invite> Mine(string id, Caller me, Db db, CancellationToken cancel)
     {
         var invite = await db.Set<Invite>().FirstOrDefaultAsync(i => i.Id == id, cancel) ?? throw Problem.Missing("This invite is gone.");
@@ -166,12 +170,12 @@ static class Invites
 
     static bool May(Invite invite, Caller me) => me.Role is Role.Owner || invite.Role is not Role.Admin;
 
-    static InviteView View(Invite i, Caller me, string? by) => new(i.Id, i.Code, i.Role, i.Limit, i.SkipsApproval, i.Times, i.Used, i.MadeAt, i.EndsAt, by is null ? null : new(i.ById, by), i.SentTo, May(i, me));
+    static InviteView View(Invite i, Caller me, PersonRef? by) => new(i.Id, i.Code, i.Role, i.Limit, i.SkipsApproval, i.Times, i.Used, i.MadeAt, i.EndsAt, by, i.SentTo, May(i, me));
 
-    static async Task<InviteLink> Link(Invite invite, string secret, Caller me, HttpContext c, Links links, CancellationToken cancel)
+    static async Task<InviteLink> Link(Invite invite, string secret, Caller me, HttpContext c, Db db, Links links, CancellationToken cancel)
     {
         var (at, reach) = await links.Find(c, cancel);
-        return new(View(invite, me, me.Name), secret, $"{at}/join/{invite.Code}#{secret}", reach);
+        return new(View(invite, me, await By(invite, db, cancel)), secret, $"{at}/join/{invite.Code}#{secret}", reach);
     }
 
     static Problem Dead(InviteState state) => new("invite", state switch

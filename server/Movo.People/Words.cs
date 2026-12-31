@@ -32,9 +32,15 @@ static partial class Words
         return email.Length == 0 ? null : email.Length <= 254 && WholeAddress().IsMatch(email) ? email : throw new Problem("email", "This isn't an email address yet.", "email");
     }
 
+    /// <summary>The id of a drawing. Which ones there are is up to the apps, and a newer one may bring more, so only its form is looked at.</summary>
+    public static string? Picture(string? id) => id is null || Drawing().IsMatch(id) ? id : throw new Problem("picture", "movo can't use this picture. Its id may only have small letters, digits and hyphens, 40 at most.", "picture");
+
     /// <summary>A name or an address: which person is meant.</summary>
     public static Person? Find(IEnumerable<Person> people, string typed) =>
         typed.Length > 254 ? null : people.FirstOrDefault(p => typed.Contains('@') ? string.Equals(p.Email, typed.Trim(), StringComparison.OrdinalIgnoreCase) : Same(p.Name, typed));
+
+    [GeneratedRegex(@"^[a-z0-9-]{1,40}\z")]
+    private static partial Regex Drawing();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

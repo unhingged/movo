@@ -24,7 +24,7 @@ sealed class Desk(IDbContextFactory<Db> dbs, ISite site, Survey survey, Views vi
         var video = await db.Set<VideoRow>().AsNoTracking().FirstAsync(v => v.Path == p.VideoPath, cancel);
         var file = p.FileId is { } f ? await db.Set<FileRow>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == f, cancel) : null;
         var foreign = await db.Set<PieceRow>().AnyAsync(x => x.VideoPath == p.VideoPath && x.Language == p.Language && x.Kind == Kind.Foreign && x.Has == Has.File, cancel);
-        return views.Piece(p, video, file, foreign, await site.State(cancel), me, await db.People.AsNoTracking().ToDictionaryAsync(x => x.Id, x => new PersonRef(x.Id, x.Name), cancel));
+        return views.Piece(p, video, file, foreign, await site.State(cancel), me, await db.People.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Ref(), cancel));
     }
 
     /// <summary>The line of the history for whoever may undo it.</summary>

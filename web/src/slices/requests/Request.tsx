@@ -108,7 +108,7 @@ function Talk({ p, me }: { p: RequestPage; me: string }) {
           <Face of={q.from} />
           <div>
             <p>{q.text}</p>
-            {q.answer !== null ? <small>{q.to.name}: {q.answer ? q.yes : 'No'}</small>
+            {q.answer !== null ? <small className="rq-said"><Face of={q.to} /><span>{q.to.name}: {q.answer ? q.yes : 'No'}</span></small>
               : q.to.id === me ? <div className="acts"><Button main busy={act.isPending && act.variables.body !== undefined && (act.variables.body as { yes: boolean }).yes} disabled={act.isPending} onClick={() => answer(true)}>Yes</Button><Button disabled={act.isPending} onClick={() => answer(false)}>No</Button></div>
                 : <small>Waiting for {q.to.name}</small>}
           </div>

@@ -9,8 +9,8 @@ public sealed record Folk(IReadOnlyList<PersonView> All)
     public static bool Runs(Role r) => r is Role.Owner or Role.Admin;
     public IReadOnlyList<string> Admins => [.. All.Where(p => Runs(p.Role)).Select(p => p.Id)];
     public string Boss => Words.List([.. All.Where(p => p.Role is Role.Owner).Select(p => p.Name)]) is { Length: > 0 } name ? name : "Whoever runs movo";
-    public string Name(string id) => All.FirstOrDefault(p => p.Id == id)?.Name ?? "Someone";
-    public PersonRef Ref(string id) => new(id, Name(id));
+    public string Name(string id) => Ref(id).Name;
+    public PersonRef Ref(string id) => All.FirstOrDefault(p => p.Id == id) is { } p ? new(id, p.Name, p.Picture) : new(id, "Someone", null);
 }
 
 /// <summary>

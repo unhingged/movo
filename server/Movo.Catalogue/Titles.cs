@@ -137,6 +137,8 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
 
     public Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => services.GetRequiredService<Pages>().Newest(take, without, who, cancel);
 
+    public string Order(string name) => Pages.SortName(name);
+
     public Task<Dictionary<string, Known>> Known(IReadOnlyCollection<string> ids, CancellationToken cancel) => Known(ids, k => k, k => k.Id, cancel);
 
     async Task<IReadOnlyDictionary<string, TitleBrief>> ICatalogue.Known(IReadOnlyCollection<string> titleIds, CancellationToken cancel) =>

@@ -31,7 +31,7 @@
   D.reset = (W, code) => { const x = W.resets.find((n) => n.code === String(code).replace(/\D/g, '')); if (!x) return { error: 'wrong' }; if (x.used) return { error: 'used' }; if (W.now - x.at > 30 * MIN) return { error: 'late' }; return { x, p: M.who(W, x.who) }; };
   D.newPassword = (W, code) => { const r = D.reset(W, code); if (r.error) return r; r.x.used = true; const n = r.p.devices.length; r.p.devices = []; M.mail(W, r.p, 'changed', 'Your movo password was changed'); return { ...r, out: n }; };
   /* Somebody makes an account from an invite, in the browser or on the phone. o: name, email, jellyfin, device */
-  D.join = (W, code, o) => { const inv = W.invites.find((i) => i.code === code) || {}, id = `p${W.people.length + 1}x`; W.people.push({ id, name: o.name.trim(), email: (o.email || '').trim() || null, role: inv.role || o.role || 'member', auto: false, limit: { n: 5, per: 'week' }, via: o.jellyfin ? 'jellyfin' : 'movo', seen: W.now, devices: [[o.device || 'This browser', 'Now']] }); inv.used = id; return id; };
+  D.join = (W, code, o) => { const inv = W.invites.find((i) => i.code === code) || {}, id = `p${W.people.length + 1}x`; W.people.push({ id, name: o.name.trim(), email: (o.email || '').trim() || null, role: inv.role || o.role || 'member', auto: false, limit: { n: 5, per: 'week' }, via: o.jellyfin ? 'jellyfin' : 'movo', picture: M.picture ? M.picture.free(W)[0] || null : null, seen: W.now, devices: [[o.device || 'This browser', 'Now']] }); inv.used = id; return id; };
 
   /* ---------- The numbered guide: do this there, paste that here. A number turns into a tick when its step is done.
      steps: { title, text, link: [label, url], copy: [[label, value]], html, done, off } ---------- */

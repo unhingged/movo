@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { RequestState } from '../api/types';
+import { calm } from '../theme';
 import { ICONS, type IconName } from './icons';
+import { REGULARS } from './regulars';
 import { say, type Step, type Tone } from './say';
 import { hue } from './text';
 
@@ -56,9 +58,20 @@ export function Status({ of }: { of: Step }) {
   return <Tag tone={s.tone} icon={s.icon}>{s.text}</Tag>;
 }
 
-export const Face = ({ of: p }: { of: { id: string; name: string } }) => (
-  <span className="face" aria-hidden="true" style={{ '--h': hue(p.id, 47, 40) } as CSSProperties}>{[...p.name][0]}</span>
-);
+/** Somebody here: the picture they chose, or their letter. The name stands next to it or is said by what it is in, so nobody hears it twice. A picture this page doesn't know, from a newer movo, is the letter too. Actors have no picture. */
+export function Face({ of: p }: { of: { id: string; name: string; picture?: string | null } }) {
+  const now = p.picture && REGULARS.has(p.picture) ? p.picture : null, [seen, setSeen] = useState<{ id: string; now: string | null; n: number; was?: string | null }>({ id: p.id, now, n: 0 });
+  // The same person with another picture: the old one lies over the new one until it has closed (faces.css)
+  if (seen.id !== p.id || seen.now !== now) setSeen({ id: p.id, now, n: seen.n + 1, was: seen.id === p.id && !calm() ? seen.now : undefined });
+  useEffect(() => { const t = seen.n && setTimeout(() => setSeen((s) => ({ ...s, was: undefined })), 300); return () => clearTimeout(t); }, [seen.n]);
+  const draw = (pic: string | null) => (pic ? <svg viewBox="0 0 120 120"><use href={`#av-${pic}`} /></svg> : [...p.name][0]);
+  return (
+    <span className={now ? 'face pic' : 'face'} data-pic={now ?? undefined} aria-hidden="true" style={{ '--h': hue(p.id, 47, 40) } as CSSProperties}>
+      {draw(now)}
+      {seen.was !== undefined && <span key={seen.n} className={seen.was ? 'face-was' : 'face-was letter'}>{draw(seen.was)}</span>}
+    </span>
+  );
+}
 
 export const Code = ({ children }: { children: ReactNode }) => <code className="mono">{children}</code>;
 

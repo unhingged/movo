@@ -13,6 +13,8 @@ public sealed class Person
     public required string Id { get; init; }
     public required string Name { get; set; }
     public string? Email { get; set; }
+    /// <summary>Which of the drawings that come with the apps this person has, such as "cat". Nobody else here has the same one. Null is the letter of the name.</summary>
+    public string? Picture { get; set; }
     public Role Role { get; set; }
     public bool SkipsApproval { get; set; }
     public Limit? Limit { get; set; }
@@ -22,7 +24,9 @@ public sealed class Person
     public DateTimeOffset JoinedAt { get; init; }
     public DateTimeOffset? SeenAt { get; set; }
 
-    public PersonView View() => new(Id, Name, Email, Role, SkipsApproval, Limit, JellyfinId is null ? "movo" : "jellyfin", SeenAt);
+    public PersonView View() => new(Id, Name, Email, Role, SkipsApproval, Limit, JellyfinId is null ? "movo" : "jellyfin", SeenAt, Picture);
+
+    public PersonRef Ref() => new(Id, Name, Picture);
 }
 
 /// <summary>One signed-in device. Only the hash of its token is kept.</summary>
@@ -59,7 +63,7 @@ public sealed class Db(DbContextOptions<Db> options, IEnumerable<IModule> module
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        model.Entity<Person>(p => { p.HasIndex(x => x.Name).IsUnique(); p.Property(x => x.Name).UseCollation("NOCASE"); p.Property(x => x.Limit).AsJson(); });
+        model.Entity<Person>(p => { p.HasIndex(x => x.Name).IsUnique(); p.HasIndex(x => x.Picture).IsUnique(); p.Property(x => x.Name).UseCollation("NOCASE"); p.Property(x => x.Limit).AsJson(); });
         model.Entity<Session>(s => { s.HasIndex(x => x.TokenHash).IsUnique(); s.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Cascade); });
         model.Entity<Setting>().HasKey(s => s.Key);
         foreach (var module in modules) module.Tables(model);

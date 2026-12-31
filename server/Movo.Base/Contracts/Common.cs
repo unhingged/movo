@@ -17,10 +17,11 @@ public sealed record ProblemView(string Code, string Message, string? Field);
 
 public sealed record Me(PersonView? Person, bool SetupDone, string ServerName, string Version);
 
-public sealed record PersonView(string Id, string Name, string? Email, Role Role, bool SkipsApproval, Limit? Limit, string Via, DateTimeOffset? SeenAt);
+/// <summary>Picture is the id of a drawing that the apps bring with them, such as "cat". No two people here have the same one. An app shows the letter of the name for null, and for an id that it doesn't know.</summary>
+public sealed record PersonView(string Id, string Name, string? Email, Role Role, bool SkipsApproval, Limit? Limit, string Via, DateTimeOffset? SeenAt, string? Picture);
 
-/// <summary>Enough to draw a face and a name.</summary>
-public sealed record PersonRef(string Id, string Name);
+/// <summary>Enough to draw a face and a name. Picture is the one of <see cref="PersonView"/>.</summary>
+public sealed record PersonRef(string Id, string Name, string? Picture);
 
 public sealed record EpisodeRef(int Season, int Number);
 

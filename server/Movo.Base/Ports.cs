@@ -45,6 +45,9 @@ public interface ICatalogue
         return known;
     }
 
+    /// <summary>What a list by name goes by: small letters without accents, and "The Quiet Harbor" under Q.</summary>
+    string Order(string name) => name.ToLowerInvariant();
+
     /// <summary>What is in the library, the newest first, as the pages show it to this person. Without the titles somebody names. From movo's own tables, and never from outside.</summary>
     Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<TitleCard>>([]);
 
@@ -63,12 +66,18 @@ public sealed record LibraryFolder(string Id, string Path, TitleKind Kind, strin
 {
     /// <summary>Whether it is sure what goes into a folder with this tag before there is a release. Only such a folder can have a quality of its own: with 4K, HDR or a language the release comes first.</summary>
     public static bool Sure(string? tag) => tag is null or "kids" or "animation" or "documentary";
+
+    /// <summary>The disk with its films wasn't there when movo looked the last time. What answers at its place is another one.</summary>
+    public bool Away { get; init; }
 }
 
 /// <summary>Path is the whole path as movo sees it.</summary>
 public sealed record HeldFile(string Path, long Size, ReleaseFacts Facts, IReadOnlyList<EpisodeRef> Episodes);
 
 public sealed record Holding(string TitleId, IReadOnlyList<HeldFile> Files);
+
+/// <summary>One file as movo saw it the last time it looked. TitleId is null while nobody knows what it is. Lies is where it really is, when a link leads out of its folder.</summary>
+public sealed record SizedFile(string? TitleId, string FolderId, string Path, long Size, DateTimeOffset ChangedAt, DateTimeOffset AddedAt, int? Resolution, string? Lies = null);
 
 /// <summary>What a person saw of a title before they decided to delete it: how many files, and their size together in bytes.</summary>
 public sealed record Shown(int Files, long Size);
@@ -83,6 +92,21 @@ public interface ILibrary
 
     /// <summary>Everything in the library. Downloads asks which titles a rule fits.</summary>
     Task<IReadOnlyList<Holding>> All(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<Holding>>([]);
+
+    /// <summary>
+    /// How large everything is, without a look at the disk: with thousands of titles that takes minutes on some of them. Without titleIds it is the whole library,
+    /// also what has no title yet. What somebody left out isn't in it.
+    /// </summary>
+    async Task<IReadOnlyList<SizedFile>> Sizes(IReadOnlyCollection<string>? titleIds = null, CancellationToken cancel = default)
+    {
+        var folders = await Folders(cancel);
+        return [.. from h in await All(cancel) where titleIds?.Contains(h.TitleId) != false from f in h.Files
+            let at = File.Exists(f.Path) ? DateTimeOffset.FromUnixTimeMilliseconds(new DateTimeOffset(File.GetLastWriteTimeUtc(f.Path)).ToUnixTimeMilliseconds()) : default
+            select new SizedFile(h.TitleId, folders.FirstOrDefault(x => f.Path.StartsWith(x.Path, StringComparison.Ordinal))?.Id ?? "", f.Path, f.Size, at, at, f.Facts.Resolution)];
+    }
+
+    /// <summary>Somebody saw that the disk isn't as the library remembers it. It looks again, soon.</summary>
+    void LookAgain() { }
 
     /// <summary>
     /// Deletes a title from the disk for good: the files the library has for it, the subtitles beside them and the folders that are empty then. Never outside the

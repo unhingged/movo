@@ -419,7 +419,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
         };
     }
 
-    static string SortName(string name) => Titles.Fold(name) is var n && n.StartsWith("the ", StringComparison.Ordinal) ? n[4..] : n;
+    internal static string SortName(string name) => Titles.Fold(name) is var n && n.StartsWith("the ", StringComparison.Ordinal) ? n[4..] : n;
 
     /// <summary>Two-letter codes as TMDB uses them, with their English names.</summary>
     public static readonly IReadOnlyDictionary<string, string> Languages = new Dictionary<string, string>

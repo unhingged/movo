@@ -375,6 +375,8 @@ export interface DiscoverView {
   popular: TitleCard[];
 }
 
+export type DiskState = 'fine' | 'unknown' | 'gone' | 'silent';
+
 export interface DoorView {
   jellyfin: boolean;
   email: boolean;
@@ -760,6 +762,7 @@ export interface InviteOffer {
   limit: Limit | null;
   skipsApproval: boolean;
   email: string | null;
+  byPicture: string | null;
 }
 
 export type InviteState = 'open' | 'used' | 'ended' | 'gone';
@@ -786,6 +789,7 @@ export interface JoinForm {
   password: string;
   email: string | null;
   device: AppDevice | null;
+  picture: string | null;
 }
 
 export interface JoinedView {
@@ -1178,6 +1182,7 @@ export interface PersonPage {
 export interface PersonRef {
   id: string;
   name: string;
+  picture: string | null;
 }
 
 export interface PersonView {
@@ -1189,6 +1194,7 @@ export interface PersonView {
   limit: Limit | null;
   via: string;
   seenAt: string | null;
+  picture: string | null;
 }
 
 export interface PhonesView {
@@ -1197,6 +1203,15 @@ export interface PhonesView {
   done: NtfyStep[];
   topic: string | null;
   trouble: string | null;
+}
+
+export interface PictureForm {
+  picture: string | null;
+}
+
+export interface PictureHolder {
+  id: string;
+  name: string;
 }
 
 export interface PlaceChoice {
@@ -1867,6 +1882,9 @@ export interface RoomTitle {
 export interface RoomView {
   free: number | null;
   titles: RoomTitle[];
+  total: number;
+  size: number;
+  path: string | null;
 }
 
 export interface RuleView {
@@ -2213,6 +2231,69 @@ export type StartWhen = 'now' | 'tonight' | 'at';
 
 export type StepState = 'wait' | 'run' | 'ok' | 'bad' | 'ask';
 
+export interface StorageDisk {
+  path: string;
+  name: string | null;
+  kind: string | null;
+  state: DiskState;
+  free: number | null;
+  total: number | null;
+  movies: number;
+  series: number;
+  unnamed: number;
+  downloads: number;
+  other: number | null;
+  titles: number;
+  lately: number;
+  latelyTitles: number;
+  folders: StorageFolder[];
+}
+
+export interface StorageFolder {
+  path: string;
+  use: StorageUse;
+  titles: number;
+  size: number;
+}
+
+export interface StoragePage {
+  titles: StorageTitle[];
+  total: number;
+  size: number;
+}
+
+export interface StoragePart {
+  path: string;
+  size: number;
+}
+
+export interface StorageQuality {
+  resolution: number | null;
+  titles: number;
+  size: number;
+  movies: number;
+  moviesSize: number;
+}
+
+export interface StorageTitle {
+  title: TitleRef;
+  size: number;
+  resolution: number | null;
+  addedAt: string;
+  parts: StoragePart[];
+}
+
+export type StorageUse = 'movies' | 'series' | 'unfinished' | 'finished';
+
+export interface StorageView {
+  disks: StorageDisk[];
+  titles: number;
+  movies: number;
+  series: number;
+  size: number;
+  qualities: StorageQuality[];
+}
+
 export interface StrayView {
   title: TitleRef;
   path: string;
@@ -2487,6 +2568,15 @@ export interface TakeRelease {
   offerId: string;
   anyway: boolean;
   old: OldFile | null;
+}
+
+export interface TakenPicture {
+  picture: string;
+  person: PictureHolder;
+}
+
+export interface TakenPictures {
+  taken: TakenPicture[];
 }
 
 export interface TestFailure {

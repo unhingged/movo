@@ -153,7 +153,11 @@ public static class Disc
 }
 
 /// <summary>One film or episode on the disk. For a copied disc, Path is its BDMV or VIDEO_TS folder.</summary>
-public sealed record Seen(string Path, long Size, DateTimeOffset ChangedAt, IReadOnlyList<string> Subtitles);
+public sealed record Seen(string Path, long Size, DateTimeOffset ChangedAt, IReadOnlyList<string> Subtitles)
+{
+    /// <summary>Where it really is, when a link leads out of the folder.</summary>
+    public string? Lies { get; init; }
+}
 
 /// <summary>What a look into a file said. It holds until the file changes.</summary>
 public readonly record struct Looked(long Size, DateTimeOffset ChangedAt, bool Video);
@@ -185,7 +189,8 @@ public sealed class Walk(string root, IReadOnlyCollection<string> others, Concur
     public void Go(Action<string>? at = null, CancellationToken cancel = default)
     {
         var been = new HashSet<string>(Disk.Same);
-        var todo = new Stack<Place>([new(Real(root), root, 0)]);
+        home = Real(root);
+        var todo = new Stack<Place>([new(home, root, 0)]);
         // Links come last, so a film that can be reached both ways gets its real place
         var links = new Queue<Place>();
         while (todo.TryPop(out var here) || links.TryDequeue(out here))
@@ -198,11 +203,16 @@ public sealed class Walk(string root, IReadOnlyCollection<string> others, Concur
         }
     }
 
+    string? home;
+
+    /// <summary>Only what a link takes out of the folder. A link from one place in it to another changes nothing.</summary>
+    string? Away(string real) => home is null || Disk.Inside(real, home) ? null : real;
+
     void Look(Place here, List<FileSystemInfo> inside, Stack<Place> todo, Queue<Place> links)
     {
         var (videos, texts) = (new List<Seen>(), new List<string>());
         var disc = Disc.Parts(inside) is [var main, ..] all && Disc.Is(main.Name) ? all : [];
-        if (Disc.Measure(disc) is { } whole) videos.Add(new(Path.Combine(here.Shown, disc[0].Name), whole.Size, whole.ChangedAt, []));
+        if (Disc.Measure(disc) is { } whole) videos.Add(new(Path.Combine(here.Shown, disc[0].Name), whole.Size, whole.ChangedAt, []) { Lies = Away(disc[0].FullName) });
         foreach (var one in inside)
         {
             if (Disk.IsHidden(one.Name) || disc.Count > 0 && Disc.IsPart(one.Name)) continue;
@@ -237,7 +247,7 @@ public sealed class Walk(string root, IReadOnlyCollection<string> others, Concur
         {
             var (kind, stem) = (Path.GetExtension(name), Path.GetFileNameWithoutExtension(name));
             if (Text.Contains(kind)) texts.Add(stem);
-            else if (Head.Endings.Contains(kind) && file.Length > 0 && !Names.IsExtra(stem, file.Length) && Disc.Measure(file) is { } it && (!Head.IsUnclear(name) || Inside(file, name, shown, it.Size, it.ChangedAt))) videos.Add(new(shown, it.Size, it.ChangedAt, []));
+            else if (Head.Endings.Contains(kind) && file.Length > 0 && !Names.IsExtra(stem, file.Length) && Disc.Measure(file) is { } it && (!Head.IsUnclear(name) || Inside(file, name, shown, it.Size, it.ChangedAt))) videos.Add(new(shown, it.Size, it.ChangedAt, []) { Lies = Away(file.FullName) });
         }
     }
 

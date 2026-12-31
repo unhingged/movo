@@ -5,8 +5,10 @@
 - `core.js`: the world, what people and movo do to it, the quality rules, the screen class (`c`) and small pieces.
 - `kit.css`: the look. Tokens and components, after Apple's Human Interface Guidelines.
 - `data.js`, `icons.js`, `posters/` (posters stay out of git).
+- `brand.js`: the written name (`MovoBrand`), the head (`MovoHead`) and the icon (`MovoIcon`). `node apps/movo/scripts/icon/make.mjs` writes it, which comes here together with movo's apps.
 - `flow.js`: what several parts share: folders and disks, tags, email, codes for a new password, joining, and the numbered guide.
 - `motion.js`: how things move. A screen is redrawn by patching the page, so it notes where things were before and animates after.
+- `faces.js`: the twelve pictures somebody can have instead of their letter, drawn here from plain shapes. The apps and the browser take them from this file, with the same ids. `picture.js`, `picture.css` (`av-`): choosing one, the step after an invite, and how one closes over another. It is `p.picture` in the world: an id, or `null` for the letter. `M.face(p)` draws either, and an id without a drawing is the letter too. In the made-up home nobody has chosen yet. `M.picture.later(W)` gives Nóra the owl and Áron the popcorn, and the boards use it.
 - `title.js`: the page of a movie or a series, for web and phone, with its trailer and scores, and Settings, Scores. Scores and facts in `data.js` (`MovoFacts`) are made up, and so are the wide pictures of Dune, Interstellar and The Grand Budapest Hotel.
 - `episodes.js` has the episodes (TVmaze, CC BY-SA), `stills/` their pictures (out of git).
 - `request.js`: everything a request can do. `request-page.js` draws its page (`rb-`). `dropped/` has the designs that were not chosen.
@@ -14,7 +16,7 @@
 - `search.js`: finding a title in spite of typing mistakes, for web and phone, and the page Search (`se-`).
 - `sure.js`: "movo asks", the questions about files and downloads movo isn't sure about (`as-`).
 - `sites.js`, `sites-more.js`: the made-up list of sites, and what each of them asks for.
-- `phone-home.js`, `phone-states.js`, `phone-cases.js`, `phone-more.css`: the rest of the phone app. `subtitles.js` (`sb-`) has everything about subtitles, and stays silent in a world without `W.subs`.
+- `phone-home.js`, `phone-states.js`, `phone-cases.js`, `phone-more.css`: the rest of the phone app. `phone-storage.js`, `phone-storage.css` (`ps.`, `ps-`): the disks with what is on them, all titles by size, and Make room on a phone, a tablet and a TV. `subtitles.js` (`sb-`) has everything about subtitles, and stays silent in a world without `W.subs`.
 - `play.js`, `play.css` (`wp-`, `wa-`): watching, and the player. `play-phone.js`, `play-phone.css`: the same player held in a hand (`class Hand`), the row "Carry on watching", bars and ticks on covers, what isn't here yet in the library and the search, letting a TV in, and their use cases (`ph-carry` and so on).
 - `pad.js`, `pad.css` (`pd-`): the app on an iPad. It is a screen of kind `web` with `pad: true`: the web app's pages and side list with room for fingers, the phone's order on Home, its sheets and its player. `stands: true` in a use case stands it up.
 - `device.js`, `device.css` (`dv-`): any device on any board, a TV, an iPhone, an Android phone, an iPad or a browser, large to use or small as a picture. How to call it is at the top of the file.

@@ -84,6 +84,48 @@ public sealed class RoomTests
         Assert.True(gone.Length == 0 && File.Exists(film), kept);
     }
 
+    /// <summary>The list is what movo remembers. When the disk isn't that any more, nothing goes, and movo looks again by itself, so the next list is right.</summary>
+    [Theory, InlineData("other size"), InlineData("gone")]
+    public async Task What_changed_before_the_list_was_opened_stays_too(string way)
+    {
+        await using var h = await Whole.Open();
+        await h.SetUp();
+        var film = Film(h, "2061 (2019)/2061.mkv");
+        await Scan(h);
+        if (way == "gone") Directory.Delete(Path.GetDirectoryName(film)!, true);
+        else Film(h, "2061 (2019)/2061.mkv", 1700);
+        var line = (await Look(h))["m-106"];
+        if (way == "gone") Assert.Equal("movo can't find its files right now", line.Text("why"));
+        var (gone, kept) = await Take(h, ("m-106", line.Text("seen")!));
+        Assert.Empty(gone);
+        Assert.Contains(way == "gone" ? "can't find its files" : "It changed since you opened this list", kept.Replace("\\u0027", "'"), StringComparison.Ordinal);
+        await h.Once<ScanLoop>();
+        if (way == "gone") { Assert.False((await Look(h)).ContainsKey("m-106")); return; }
+        Assert.True(File.Exists(film));
+        (gone, kept) = await Take(h, ("m-106", (await Look(h))["m-106"].Text("seen")!));
+        Assert.True(gone.Length == 1 && !File.Exists(film), kept);
+    }
+
+    /// <summary>A folder in the library that leads to another place. movo remembers where the films really are, and never deletes through the link.</summary>
+    [Fact]
+    public async Task What_a_link_leads_to_counts_where_it_really_is()
+    {
+        await using var h = await Whole.Open();
+        await h.SetUp();
+        var there = Path.Combine(h.Movies, "..", "elsewhere");
+        Directory.CreateDirectory(Path.Combine(there, "2061 (2019)"));
+        var film = Film(h, "../elsewhere/2061 (2019)/2061.mkv");
+        Directory.CreateSymbolicLink(Path.Combine(h.Movies, "More"), Path.GetFullPath(there));
+        await Scan(h);
+        var row = await h.Rows(db => Task.FromResult(db.Set<HeldRow>().Single(r => r.TitleId == "m-106")));
+        Assert.EndsWith("/elsewhere/2061 (2019)/2061.mkv", row.Lies!.Replace('\\', '/'), StringComparison.Ordinal);
+        Assert.Contains("/More/2061 (2019)", row.Path.Replace('\\', '/'), StringComparison.Ordinal);
+        Assert.Equal(900_000_000, (await h.Nora.Send("GET", "/api/files/storage").Json()).GetProperty("size").GetInt64());
+        foreach (var (which, many) in new[] { ("", 1), ("?kind=movie", 1), ("?kind=series", 0) }) Assert.Equal(many, (await h.Nora.Send("GET", "/api/files/titles" + which).Json()).GetProperty("total").GetInt32());
+        var (gone, kept) = await Take(h, ("m-106", (await Look(h))["m-106"].Text("seen")!));
+        Assert.True(gone.Length == 0 && File.Exists(film) && kept.Contains("through a link"), kept);
+    }
+
     [Fact]
     public async Task Two_people_press_at_the_same_moment()
     {

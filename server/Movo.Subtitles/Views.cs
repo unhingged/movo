@@ -9,7 +9,7 @@ sealed class Views(IDbContextFactory<Db> dbs, ISite site, Survey survey, Looking
     public static SubtitleLanguage View(string code) => Tongues.Need(code).View;
     static IReadOnlyList<SubtitleLanguage> Of(IEnumerable<string> codes) => [.. codes.Select(View)];
 
-    async Task<IReadOnlyDictionary<string, PersonRef>> People(Db db, CancellationToken cancel) => await db.People.AsNoTracking().ToDictionaryAsync(p => p.Id, p => new PersonRef(p.Id, p.Name), cancel);
+    async Task<IReadOnlyDictionary<string, PersonRef>> People(Db db, CancellationToken cancel) => await db.People.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Ref(), cancel);
 
     public async Task<SubtitlesView> Now(Caller who, CancellationToken cancel)
     {

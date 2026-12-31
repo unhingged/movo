@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Slot, useTitle } from '../../kit';
+import { Brand } from '../../kit/Brand';
 import { hasSlot } from '../../kit/Slot';
 import './people.css';
 
@@ -10,7 +11,7 @@ export function Front({ title, children }: { title: string; children: ReactNode 
     <div className="me-door">
       <div className="me-wall" aria-hidden="true">{hasSlot('door-wall') ? <Slot name="door-wall" /> : HUES.map((h) => <span key={h} className="poster" style={{ '--h': h } as CSSProperties} />)}</div>
       <main className="me-in" aria-label="movo">
-        <div className="brand">movo</div>
+        <Brand />
         {children}
       </main>
     </div>
