@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
-using static Movo.Play.Ebml;
 
 namespace Movo.Play;
 
@@ -16,13 +15,12 @@ static class Keys
     const double Longest = 24;
 
     /// <summary>In the file's own time. Null when there is no list, or one that is of no use.</summary>
-    public static async Task<IReadOnlyList<double>?> Of(string path, Facts facts, Programs programs, CancellationToken cancel)
+    public static async Task<IReadOnlyList<double>?> Of(string path, Facts facts, Contents? film, Programs programs, CancellationToken cancel)
     {
         List<double>? all = null;
         try
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
-            all = facts.Form switch { "matroska" => Matroska(file), "mov" => Mp4(file, facts.Picture.Index), _ => null };
+            all = facts.Form switch { "matroska" => Matroska(film), "mov" => Mp4(path, facts.Picture.Index), _ => null };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OverflowException or ArgumentException or IndexOutOfRangeException) { }
 
@@ -37,62 +35,17 @@ static class Keys
 
     // ---------- Matroska ----------
 
-    static List<double>? Matroska(FileStream file)
-    {
-        if (Element(file) is not { } head) return null;
-        file.Position = head.End;
-        if (Element(file) is not { Id: 0x18538067 } segment) return null;
-        var (scale, video, cues, end) = (1_000_000d, -1L, -1L, segment.End < 0 ? file.Length : Math.Min(segment.End, file.Length));
-        while (file.Position < end && Element(file) is { } e && e.Id != 0x1F43B675 && e.End >= 0 && e.End <= file.Length)
-        {
-            if (e.Id is 0x1C53BB6B) { cues = e.At; break; }
-            if (e.Id is 0x114D9B74 or 0x1549A966 or 0x1654AE6B && e.End - e.Start < Most) Open(e.Id, Body(file, e), ref scale, ref video, ref cues, segment.Start);
-            file.Position = e.End;
-        }
-
-        if (cues < 0 || cues >= file.Length) return null;
-        file.Position = cues;
-        if (Element(file) is not { Id: 0x1C53BB6B } index || index.End < 0 || index.End > file.Length || index.End - index.Start > Most) return null;
-        if (video < 0) return null;
-        var all = new List<double>();
-        foreach (var (id, point) in Inside(Body(file, index)))
-        {
-            if (id != 0xBB) continue;
-            var (time, mine) = (-1L, false);
-            foreach (var (what, body) in Inside(point))
-                if (what == 0xB3) time = Number(body.Span);
-                else if (what == 0xB7) mine |= Inside(body).Any(p => p.Id == 0xF7 && Number(p.Body.Span) == video);
-            if (mine && time >= 0) all.Add(time * scale / 1e9);
-        }
-
-        return all;
-    }
-
-    static void Open(uint id, byte[] body, ref double scale, ref long video, ref long cues, long from)
-    {
-        foreach (var (what, part) in Inside(body))
-            if (id == 0x1549A966 && what == 0x2AD7B1) scale = Number(part.Span);
-            else if (id == 0x1654AE6B && what == 0xAE && video < 0)
-            {
-                var (number, kind) = (-1L, 0L);
-                foreach (var (name, value) in Inside(part))
-                    if (name == 0xD7) number = Number(value.Span);
-                    else if (name == 0x83) kind = Number(value.Span);
-                if (kind == 1) video = number;
-            }
-            else if (id == 0x114D9B74 && what == 0x4DBB)
-            {
-                var (which, at) = (0L, -1L);
-                foreach (var (name, value) in Inside(part))
-                    if (name == 0x53AB) which = Number(value.Span);
-                    else if (name == 0x53AC) at = Number(value.Span);
-                if (which == 0x1C53BB6B && at >= 0) cues = from + at;
-            }
-    }
+    /// <summary>Of the first picture in the file.</summary>
+    static List<double>? Matroska(Contents? film) =>
+        film?.Tracks.FirstOrDefault(t => t.Kind == 1) is { } picture ? [.. film.Pictures.Where(p => p.Track == picture.Number).Select(p => p.Time)] : null;
 
     // ---------- mp4 ----------
 
-    static List<double>? Mp4(FileStream file, int which) => Movie(file) is { } moov ? Moov(moov, which) : null;
+    static List<double>? Mp4(string path, int which)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        return Movie(file) is { } moov ? Moov(moov, which) : null;
+    }
 
     /// <summary>What somebody called the tracks of an mp4, by their numbers. Older ffprobes don't say it, also the one in movo's image.</summary>
     public static IReadOnlyDictionary<uint, string> Names(string path)

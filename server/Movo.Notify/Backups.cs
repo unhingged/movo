@@ -358,7 +358,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         }
     }
 
-    /// <summary>What isn't part of going back: who is signed in, and what happened on this server. It is in the new database before that takes its place, or a page that asks at that moment would be signed out.</summary>
+    /// <summary>What isn't part of going back: who is signed in, what happened on this server, and its lasting key when the backup is from before there was one. It is in the new database before that takes its place, or a page that asks at that moment would be signed out.</summary>
     void Stay(string before, string next)
     {
         using var db = dbs.CreateDbContext();
@@ -368,6 +368,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         Run(file, $"INSERT INTO \"{sessions}\" ({Columns<Session>()}) SELECT {Columns<Session>()} FROM was.\"{sessions}\" WHERE \"PersonId\" IN (SELECT \"Id\" FROM \"{Table<Person>(db)}\")");
         Run(file, $"DELETE FROM \"{history}\"");
         Run(file, $"INSERT INTO \"{history}\" ({Columns<Happening>()}) SELECT {Columns<Happening>()} FROM was.\"{history}\"");
+        Run(file, $"INSERT OR IGNORE INTO \"{Table<Setting>(db)}\" ({Columns<Setting>()}) SELECT {Columns<Setting>()} FROM was.\"{Table<Setting>(db)}\" WHERE \"Key\" = '{nameof(LastingKey)}'");
         Run(file, "DETACH was");
 
         // By name: a column that came with an update stands at the end of a table that was there before, and in its place in a new one

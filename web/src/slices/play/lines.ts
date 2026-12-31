@@ -28,11 +28,13 @@ const AROUND = 300, SOON = 20;
  * Brings the subtitles into the video while it plays. A <track> with an address would hold the film on its first picture until all of them have come. Some files have no list of their subtitles, and
  * then movo reads the whole film to find them. So they are added one by one as they come, and after a jump the minutes from there come first.
  */
-export function lines(v: HTMLVideoElement, url: string): { list: TextTrack; leave: () => void } {
-  const list = listOf(v), stop = new AbortController(), known = new Set<string>();
-  let all = false, far = 0, part = { from: 0, to: 0 }, near: AbortController | undefined, later: ReturnType<typeof setTimeout> | undefined;
+export function lines(v: HTMLVideoElement, url: string): { list: TextTrack; shift: (seconds: number) => void; leave: () => void } {
+  const list = listOf(v), stop = new AbortController(), known = new Set<string>(), said = new Map<VTTCue, [from: number, to: number]>();
+  let all = false, by = 0, far = 0, part = { from: 0, to: 0 }, near: AbortController | undefined, later: ReturnType<typeof setTimeout> | undefined;
   list.mode = 'hidden';
 
+  /** To where somebody moved them. Those before the first second end at it. */
+  const move = (cue: VTTCue) => { const [from, to] = said.get(cue)!; cue.startTime = Math.max(0, from + by); cue.endTime = Math.max(0, to + by); };
   const add = (block: string, first: boolean) => {
     const cue = cueOf(block);
     if (!cue) return;
@@ -40,6 +42,8 @@ export function lines(v: HTMLVideoElement, url: string): { list: TextTrack; leav
     const name = `${cue.startTime} ${cue.endTime} ${cue.text}`;
     if (known.has(name)) return;
     known.add(name);
+    said.set(cue, [cue.startTime, cue.endTime]);
+    if (by) move(cue);
     list.addCue(cue);
   };
   const read = async (from: string, signal: AbortSignal, first: boolean) => {
@@ -60,7 +64,7 @@ export function lines(v: HTMLVideoElement, url: string): { list: TextTrack; leav
     read(url, stop.signal, true).then(() => { all = true; near?.abort(); }, () => { if (!stop.signal.aborted && tries < 4) later = setTimeout(() => whole(tries + 1), 4000 * (tries + 1)); });
   };
   const look = () => {
-    const at = v.currentTime;
+    const at = Math.max(0, v.currentTime - by);
     if (all || at < far + SOON || (at >= part.from && at < part.to - SOON)) return;
     near?.abort();
     near = new AbortController();
@@ -73,6 +77,7 @@ export function lines(v: HTMLVideoElement, url: string): { list: TextTrack; leav
   v.addEventListener('seeking', look);
   return {
     list,
+    shift: (seconds) => { if (seconds === by) return; by = seconds; for (const cue of said.keys()) move(cue); look(); },
     leave: () => {
       stop.abort();
       near?.abort();

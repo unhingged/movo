@@ -19,7 +19,7 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
     public bool HasPoster { get; init; }
     public bool HasBackdrop { get; init; }
 
-    /// <summary>Only on the titles that lead Discover: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in the language of the browser when there is one.</summary>
+    /// <summary>Only on the titles that lead Discover: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in movo's own language, English, when there is one.</summary>
     public bool HasLettering { get; init; }
 
     /// <summary>How long the movie is, or how many seasons the series has. Only on the titles that lead Discover, and in a search on what is in the library.</summary>
@@ -28,6 +28,12 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
 
     /// <summary>The day a movie comes out that isn't out yet. Null for everything else.</summary>
     public DateOnly? Comes { get; init; }
+
+    /// <summary>There is a short silent piece of it, at /api/art/glimpse/{id}. When there isn't, don't ask for it: the picture stays. Every list says it.</summary>
+    [Newer] public bool Glimpse { get; init; }
+
+    /// <summary>Only in Discover: one line of news about it, ready to be shown, such as "Here since yesterday". Null when movo knows none for sure.</summary>
+    [Newer] public string? News { get; init; }
 }
 
 // ---------- Discover ----------
@@ -83,11 +89,27 @@ public sealed record SearchView(IReadOnlyList<TitleCard> Titles, IReadOnlyList<M
 /// <summary>A title movo has heard of, for the browser to find while somebody types. The card has no overview. Names is its own name, when that is another one.</summary>
 public sealed record KnownTitle(TitleCard Title, int Votes, IReadOnlyList<string> Names);
 
-public sealed record MakerTitles(int Id, string Name, IReadOnlyList<TitleCard> Titles);
+public sealed record MakerTitles(int Id, string Name, IReadOnlyList<TitleCard> Titles)
+{
+    /// <summary>The picture is at /api/art/person/{id}. Without one, don't ask for it: the app draws two letters.</summary>
+    [Newer] public bool HasPicture { get; init; }
+    /// <summary>"Actor, Director". Null when nobody says it.</summary>
+    [Newer] public string? Does { get; init; }
+    /// <summary>What they are in each title, by its id: "Paul Atreides", "Director". A title where nobody says it isn't in here.</summary>
+    [Newer] public IReadOnlyDictionary<string, string> Parts { get; init; } = new Dictionary<string, string>();
+}
 
 // ---------- The page of a title ----------
 
-public sealed record Credit(int Id, string Name, string? As);
+/// <summary>As is the part they play or what they do, ready to be shown: "Paul Atreides", "Director", and "Creator, Charles" for somebody who does both.</summary>
+public sealed record Credit(int Id, string Name, string? As)
+{
+    /// <summary>The picture is at /api/art/person/{id}. Without one, don't ask for it.</summary>
+    [Newer] public bool HasPicture { get; init; }
+}
+
+/// <summary>The cast in its order, and the crew: everybody once, with all they did.</summary>
+public sealed record Everybody(IReadOnlyList<Credit> Cast, IReadOnlyList<Credit> Crew);
 
 /// <summary>Missing: the season is here and this one isn't. None: nothing of its season is here.</summary>
 public enum EpisodeMark { Here, OnTheWay, Soon, Missing, None }
@@ -96,7 +118,11 @@ public enum EpisodeMark { Here, OnTheWay, Soon, Missing, None }
 public sealed record SeasonView(int Number, int Episodes, DateOnly? Airs, IReadOnlyList<EpisodeMark> Marks);
 
 /// <summary>Its picture is at /api/art/{titleId}/{season}/{number}, when Picture is true.</summary>
-public sealed record EpisodeView(int Season, int Number, string Name, DateOnly? Airs, int? Minutes, bool Picture, EpisodeMark Mark);
+public sealed record EpisodeView(int Season, int Number, string Name, DateOnly? Airs, int? Minutes, bool Picture, EpisodeMark Mark)
+{
+    /// <summary>What happens in it, as the movie database says it. Null when it says nothing.</summary>
+    [Newer] public string? Overview { get; init; }
+}
 
 /// <summary>What the copy is like, as far as the file names say. Coming is true when it is still on its way.</summary>
 public sealed record CopyView(bool Coming, int? Resolution, bool Hdr, bool DolbyVision, string? Source, IReadOnlyList<string> Sound, IReadOnlyList<string> Subtitles, long Size);
@@ -117,6 +143,9 @@ public sealed record TitleView(
     public bool HasBackdrop { get; init; }
     public bool HasLettering { get; init; }
 
+    /// <summary>The same as on its card.</summary>
+    [Newer] public bool Glimpse { get; init; }
+
     /// <summary>IMDb, Rotten Tomatoes and Metacritic, in this order, and only those movo knows. TMDB's own stands in when IMDb has none. What comes later is announced as "titles".</summary>
     public IReadOnlyList<Score> Scores { get; init; } = [];
     /// <summary>Lines that have to stand on the page while it shows these scores. Their sources ask for them, word for word.</summary>
@@ -135,6 +164,11 @@ public sealed record TitleView(
     /// <summary>The collection a film belongs to. Its films are at /api/titles/{id}/collection.</summary>
     public CollectionPart? Collection { get; init; }
     public StreamingView? Streaming { get; init; }
+
+    /// <summary>The row "Cast and crew": who directed or created it first, then the cast, each person once. All of them are at /api/titles/{id}/people.</summary>
+    [Newer] public IReadOnlyList<Credit> People { get; init; } = [];
+    /// <summary>How many people that address has. Null while movo only knows the names from before it asked for more. It then asks again by itself and says "titles".</summary>
+    [Newer] public int? Everybody { get; init; }
 }
 
 /// <summary>Link is null while Jellyfin doesn't have the title, or while it doesn't answer.</summary>

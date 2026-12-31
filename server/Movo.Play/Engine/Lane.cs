@@ -20,14 +20,25 @@ sealed record Cuts(IReadOnlyList<double> Starts, double End)
         return low;
     }
 
-    /// <summary>At places where the picture can be cut, about this far apart.</summary>
+    /// <summary>
+    /// At places where the picture can be cut: about this far apart, and at every one where they are rarer. A player only goes on after a jump when it has the whole part, so a short one is worth
+    /// more than an even one.
+    /// </summary>
     public static Cuts From(IReadOnlyList<double> keys, double end, double about)
     {
         List<double> starts = [0];
-        foreach (var key in keys)
-            if (key - starts[^1] >= about && end - key > 1) starts.Add(key);
+        for (var i = 0; i < keys.Count; i++)
+        {
+            bool Good(double key) => key - starts[^1] >= about / 2 && end - key > 1;
+            // When the next one is near enough too, this one isn't needed
+            if (Good(keys[i]) && !(i + 1 < keys.Count && keys[i + 1] - starts[^1] <= about * 1.25 && Good(keys[i + 1]))) starts.Add(keys[i]);
+        }
+
         return new(starts, end);
     }
+
+    /// <summary>The same places, each moved to the nearest frame of a sound, so that no frame lies half here and half there. A frame of 0 has no fixed length.</summary>
+    public Cuts Along(double frame) => frame <= 0 ? this : this with { Starts = [.. Starts.Select(s => Math.Round(s / frame) * frame)] };
 
     /// <summary>All the same. The last one is never very short.</summary>
     public static Cuts Even(double each, double end)
@@ -41,16 +52,22 @@ sealed record Cuts(IReadOnlyList<double> Starts, double End)
 /// <summary>It can't go on. The words are for the log and name no file.</summary>
 sealed class Broken(string why) : Exception(why);
 
+/// <summary>One way to make parts: the words for ffmpeg, and the film when movo gives it.</summary>
+sealed record Call(string[] Arguments, Giving? Film = null);
+
 /// <summary>
 /// The picture or one sound of a film, in parts. One ffmpeg writes into a pipe, and movo cuts what comes out of it at exactly the places the playlist names. It stays a little ahead of what
 /// was asked for last: while movo reads no further, ffmpeg waits. Whoever jumps gets a new ffmpeg that begins there.
 /// </summary>
-sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Func<int, double, IReadOnlyList<string[]>> ways, string path, Programs programs, Shelf shelf, TimeProvider clock, ILogger log) : IAsyncDisposable
+sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Func<int, double, bool, Task<IReadOnlyList<Call>>> ways, string path, Programs programs, Shelf shelf, Hurry hurry, TimeProvider clock, ILogger log) : IAsyncDisposable
 {
     /// <summary>So many parts movo makes ahead, and so far a jump may go before it is quicker to begin there.</summary>
     const int Ahead = 9, Near = 3;
+    /// <summary>Copied parts can be short, and nearly nothing has to be done for them. There it is this many seconds.</summary>
+    const double AheadCopied = 36;
     static readonly TimeSpan Rest = TimeSpan.FromSeconds(10);
 
+    readonly int ahead = work ? Ahead : Math.Max(Ahead, (int)Math.Ceiling(AheadCopied * cuts.Count / cuts.End));
     readonly Lock turn = new();
     readonly Dictionary<int, Part> done = [];
     readonly TaskCompletionSource<byte[]> head = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,6 +77,8 @@ sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Fu
     long askedAt = clock.GetTimestamp(), brokenAt;
     string? broken;
     bool closed;
+    /// <summary>movo couldn't give ffmpeg this film, so it reads it by itself.</summary>
+    volatile bool own;
 
     /// <summary>One ffmpeg at work. At is the part it is making.</summary>
     sealed class Run(int from) : IDisposable
@@ -81,6 +100,7 @@ sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Fu
         if (!head.Task.IsCompletedSuccessfully)
         {
             lock (turn) if (!closed && run is null && done.Count == 0) Begin(asked);
+            using var waits = hurry.Wait(show);
             while (!head.Task.IsCompletedSuccessfully)
             {
                 Task next;
@@ -105,6 +125,7 @@ sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Fu
     public async Task<Part?> Part(int n, CancellationToken cancel)
     {
         if (n < 0 || n >= cuts.Count) return null;
+        using var waits = Has(n) ? null : hurry.Wait(show);
         for (var (first, begun) = (true, false); ; first = false)
         {
             Task next;
@@ -136,6 +157,8 @@ sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Fu
             await next.WaitAsync(cancel);
         }
     }
+
+    bool Has(int n) { lock (turn) return done.ContainsKey(n); }
 
     /// <summary>Nobody has asked for anything for this long.</summary>
     public async Task Rested(TimeSpan than)
@@ -187,13 +210,25 @@ sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Fu
             var early = 0d;
             for (var tries = 0; !stop.IsCancellationRequested; tries++)
             {
-                var all = ways(from, early);
-                await using var one = programs.Ffmpeg(all[Math.Min(way, all.Count - 1)], work);
+                var all = await ways(from, early, own);
+                var call = all[Math.Min(way, all.Count - 1)];
+                await using var one = programs.Ffmpeg(call.Arguments, work, call.Film);
                 using var ends = stop.Register(() => _ = one.DisposeAsync().AsTask());
-                var ended = await Take(one, mine, from, early == 0, stop);
+                Ended ended;
+                try { ended = await Take(one, mine, from, early == 0, stop); }
+                // It was ended in the middle of a piece
+                catch (Exception e) when (one.Broke is not null && e is IOException or InvalidDataException) { ended = Ended.Something; }
                 if (ended is Ended.Late) { early = 12; continue; }
                 if (ended is Ended.Well || stop.IsCancellationRequested) return;
-                trouble = one.Trouble(path);
+                trouble = one.Broke ?? one.Trouble(path);
+                if (call.Film is not null && (one.Broke is not null || ended is Ended.Something || way + 1 >= all.Count))
+                {
+                    log.LogInformation("{Lane}: ffmpeg reads the film by itself from now on, because movo couldn't give it: {Trouble}", name, trouble);
+                    lock (turn) from = Math.Max(from, mine.At);
+                    (own, way, early, tries, trouble) = (true, 0, 0, -1, null);
+                    continue;
+                }
+
                 if (ended is Ended.Something) { log.LogWarning("{Lane} broke off in the middle: {Trouble}", name, trouble); return; }
                 // This way of working doesn't suit this film. The next one is slower and takes more
                 if (way + 1 < all.Count && tries < all.Count) { way++; log.LogInformation("{Lane} is made in another way, because this one failed: {Trouble}", name, trouble); continue; }
@@ -308,7 +343,7 @@ sealed class Lane(string name, string show, Cuts cuts, bool sound, bool work, Fu
                 {
                     // What is there already isn't made twice
                     if (done.ContainsKey(n + 1)) return false;
-                    if (n + 1 <= asked + Ahead) return true;
+                    if (n + 1 <= asked + ahead) return true;
                     next = pulse.Task;
                 }
 

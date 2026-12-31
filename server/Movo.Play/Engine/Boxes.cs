@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Movo.Play;
@@ -132,6 +133,44 @@ static class Boxes
         Name(8 + bytes, "mdat"u8);
         foreach (var f in frames) { f.CopyTo(all, place); place += f.Length; }
         return all;
+    }
+
+    /// <summary>The head of a film with both in it. The picture stays track 1, and the sound becomes track 2.</summary>
+    public static byte[] Both(byte[] picture, byte[] sound)
+    {
+        List<byte> inside = [], tracks = [], more = [];
+        foreach (var (name, body) in In(Find(picture, "moov")!.Value))
+            if (name is "mvex") more.AddRange(body.Span); else inside.AddRange(Box(name, body.Span));
+        foreach (var (name, body) in In(Find(sound, "moov")!.Value))
+            if (name is "trak") tracks.AddRange(Box(name, Second(body, "tkhd").Span));
+            else if (name is "mvex") more.AddRange(Second(body, "trex").Span);
+        return [.. picture.AsSpan(0, (int)BinaryPrimitives.ReadUInt32BigEndian(picture)), .. Box("moov", [.. inside, .. tracks, .. Box("mvex", [.. more])])];
+
+        // The number of the track is the first thing in one of them, and comes after two times in the other
+        static ReadOnlyMemory<byte> Second(ReadOnlyMemory<byte> all, string where)
+        {
+            var copy = all.ToArray();
+            foreach (var (name, body) in In(copy))
+                if (name == where && MemoryMarshal.TryGetArray(body, out var a)) BinaryPrimitives.WriteUInt32BigEndian(a.AsSpan(name is "trex" ? 4 : a[0] == 1 ? 20 : 12), 2);
+            return copy;
+        }
+    }
+
+    static byte[] Box(string name, ReadOnlySpan<byte> body)
+    {
+        var all = new byte[body.Length + 8];
+        BinaryPrimitives.WriteInt32BigEndian(all, all.Length);
+        Encoding.Latin1.GetBytes(name, all.AsSpan(4));
+        body.CopyTo(all.AsSpan(8));
+        return all;
+    }
+
+    /// <summary>A part of a sound as movo writes it (see <see cref="Join"/>), for a film in which it is track 2.</summary>
+    public static void Second(Span<byte> part, uint number)
+    {
+        if (!part.Slice(12, 4).SequenceEqual("mfhd"u8) || !part.Slice(36, 4).SequenceEqual("tfhd"u8)) throw new InvalidDataException("A part that movo didn't write.");
+        BinaryPrimitives.WriteUInt32BigEndian(part[20..], number);
+        BinaryPrimitives.WriteUInt32BigEndian(part[44..], 2);
     }
 
     /// <summary>Pieces are numbered through, wherever ffmpeg began.</summary>

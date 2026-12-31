@@ -22,11 +22,14 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
     /// <summary>What a letter can carry. A poster is a tenth of it.</summary>
     const long ForALetter = 600_000;
 
-    public async Task<string?> Poster(string titleId, CancellationToken cancel = default)
+    public Task<string?> Poster(string titleId, CancellationToken cancel = default) => OnDisk(titleId, default, cancel);
+    public Task<string?> Cover(string titleId, CancellationToken cancel = default) => OnDisk(titleId, Opens.All, cancel);
+
+    async Task<string?> OnDisk(string titleId, Opens opens, CancellationToken cancel)
     {
         using var soon = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         soon.CancelAfter(TimeSpan.FromSeconds(3));
-        try { return await services.GetRequiredService<Art>().Of(titleId, false, soon.Token) is { } p && new FileInfo(p.Path).Length <= ForALetter ? p.Path : null; }
+        try { return await services.GetRequiredService<Art>().Of(titleId, false, opens, soon.Token) is { } p && new FileInfo(p.Path).Length <= ForALetter ? p.Path : null; }
         catch (Exception e) when (e is Problem or IOException or OperationCanceledException && !cancel.IsCancellationRequested) { return null; }
     }
 

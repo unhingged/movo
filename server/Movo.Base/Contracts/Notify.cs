@@ -122,3 +122,9 @@ public sealed record HappenedView(string Id, DateTimeOffset At, string Title, st
 public sealed record LogView(string Text);
 
 public sealed record HelloView(string Id);
+
+/// <summary>Asks movo who it is. Address is the one the app asks, exactly as the app has it. Nonce is 32 random bytes in base64url, new each time.</summary>
+public sealed record WhoForm(string Address, string Nonce);
+
+/// <summary>Signature: over "movo-who-1", the address and the nonce, each on a line of its own, in base64url. RSA, PKCS#1 v1.5, SHA-256.</summary>
+public sealed record WhoView(string Signature);

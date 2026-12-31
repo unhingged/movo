@@ -63,6 +63,18 @@ public static class ServerPages
 
         at.MapGet("/hello", (Outside outside) => new HelloView(outside.Hello)).AllowAnonymous();
 
+        // An app asks this before it sends a sign-in, so nobody is signed in yet
+        at.MapPost("/who", async (HttpContext c, WhoForm form, Proof proof, Settings settings, Tries tries, CancellationToken cancel) =>
+        {
+            if (form.Nonce is not { } nonce || !Regex.IsMatch(nonce, @"^[A-Za-z0-9_-]{43}\z")) throw new Problem("nonce", "movo signs 32 random bytes, written in base64url.", "nonce");
+            if (form.Address is not { Length: <= 300 } address || address.Any(l => char.IsControl(l) || char.IsWhiteSpace(l)) || !Uri.TryCreate(address, UriKind.Absolute, out var asked) || asked.Scheme is not ("http" or "https"))
+                throw new Problem("address", "This has to be the address that the app asks, such as http://192.168.1.20:8080.", "address");
+            tries.Take($"asks who {Tries.From(c)}", 1000);
+            if (PassedOn(asked, c, await settings.Get<Addresses>(cancel)))
+                throw new Problem("passed-on", "Somebody else passed this question on to movo. When that is your own proxy, it has to tell movo the address people type (the Host header), or the owner saves the address on the Server page.", "address", 409);
+            return new WhoView(await proof.Sign(address, nonce, cancel));
+        }).AllowAnonymous();
+
         // Somebody who opens movo at localhost only: movo can't learn from the page where the others find it
         at.MapPut("/home", async (HttpContext c, SaveHome say, Settings settings, IConfiguration config, IUpdates updates, Outside outside, Live live, CancellationToken cancel) =>
         {
@@ -180,6 +192,22 @@ public static class ServerPages
         // In a container it is the container's own address, which nobody else can use, and Docker may give movo another port outside. The page that is open knows it
         return config["listen"] == "any" && !InContainer && AtHome().FirstOrDefault() is { } ip ? $"http://{ip}:{port}" : open is { IsLoopback: true } ? here : $"http://localhost:{port}";
     }
+
+    /// <summary>
+    /// Whether the app asked somebody else, who only fetched the answer here. Without this, a device at a foreign Wi-Fi with the address of the server at home could pass the question on to movo's address on the internet, and the proof back.
+    /// What came with the question can be forged where nothing stands before movo, so this is a hurdle and not a wall.
+    /// </summary>
+    static bool PassedOn(Uri asked, HttpContext c, Addresses mine)
+    {
+        // The saved one is for a proxy that doesn't say what people typed. The address at home isn't asked for here, or a stranger could guess it
+        var outside = Uri.TryCreate(mine.Outside, UriKind.Absolute, out var saved) ? saved.IdnHost : null;
+        if (!new[] { c.Request.Host.Host.Trim('[', ']'), outside }.Contains(asked.IdnHost, StringComparer.OrdinalIgnoreCase)) return true;
+        // Whoever asks an address such as 192.168.1.20 is at home too, or in a private network that leads there
+        return IPAddress.TryParse(asked.IdnHost, out var at) && at.AddressFamily is AddressFamily.InterNetwork && Letters.AtHome(asked.IdnHost) && c.Connection.RemoteIpAddress is { } from && FromInternet(from.IsIPv4MappedToIPv6 ? from.MapToIPv4() : from);
+    }
+
+    /// <summary>100.64.0.0/10 is what Tailscale and others use for their own networks.</summary>
+    static bool FromInternet(IPAddress from) => !Letters.AtHome($"{from}") && !(from.GetAddressBytes() is [100, >= 64 and < 128, _, _]);
 
     static bool OnlyHere(Uri u) => u.IsLoopback || u.Host.Split('.').Contains("localhost")
         || IPAddress.TryParse(u.Host.Trim('[', ']'), out var ip) && (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any));

@@ -163,7 +163,7 @@ public sealed class StripTests(Clips clips)
     static (Drawing Drawing, IServiceProvider Services) Quiet(Projector movo, Shelves shelves)
     {
         var services = new ServiceCollection().AddSingleton<ILibrary>(shelves).BuildServiceProvider();
-        return (new(movo.Strips, (Engine)movo.Engine, movo.Clock, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<Drawing>.Instance), services);
+        return (new(movo.Strips, movo.Glimpses, (Engine)movo.Engine, movo.Clock, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<Drawing>.Instance), services);
     }
 
     string Copy(string name, int days)

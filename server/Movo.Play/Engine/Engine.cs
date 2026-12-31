@@ -20,11 +20,13 @@ sealed class Show(string id, string path, PlayScreen screen, Facts facts, Plan p
 }
 
 /// <inheritdoc cref="IEngine"/>
-sealed partial class Engine(Films films, Abilities abilities, Programs programs, Shelf shelf, Strips strips, Limits limits, TimeProvider clock, ILogger<Engine> log) : IEngine, IAsyncDisposable
+sealed partial class Engine(Films films, Abilities abilities, Programs programs, Shelf shelf, Strips strips, Limits limits, Hurry hurry, Disks disks, IConfiguration settings, TimeProvider clock, ILogger<Engine> log) : IEngine, IAsyncDisposable
 {
     /// <summary>Whoever was heard within this time still needs their conversion, also while they pause.</summary>
     static readonly TimeSpan Holds = TimeSpan.FromMinutes(2), Idle = TimeSpan.FromSeconds(60), Forgotten = TimeSpan.FromHours(24);
     const int MostShows = 200;
+    /// <summary>Whether movo reads films by itself and gives them to ffmpeg. Whoever runs movo can turn it off.</summary>
+    readonly bool reads = settings.GetValue("Play:ReadsFilms", true);
 
     readonly ConcurrentDictionary<string, Show> shows = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, (Show Show, Plan Plan)> tokens = new(StringComparer.Ordinal);
@@ -36,11 +38,17 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
     /// <summary>Somebody watches a film that has to be converted, or has just paused it. The small pictures wait then.</summary>
     public bool IsConverting => shows.Values.Any(s => s.Plan.Order.How is PlayHow.Convert && clock.GetElapsedTime(s.HeardAt) < Holds);
 
-    /// <summary>Somebody watches, or has just paused.</summary>
-    public bool IsWatched => shows.Values.Any(s => clock.GetElapsedTime(s.HeardAt) < Holds);
+    /// <summary>How many are just starting.</summary>
+    int beginning;
+
+    /// <summary>Somebody watches, has just paused, or is about to begin.</summary>
+    public bool IsWatched => Volatile.Read(ref beginning) > 0 || shows.Values.Any(s => clock.GetElapsedTime(s.HeardAt) < Holds);
 
     /// <summary>A conversion begins.</summary>
     public event Action? Converts;
+
+    /// <summary>Somebody wants to watch, whatever it takes. movo says it before it looks at the film, and again when they come back after a long pause.</summary>
+    public event Action? Begins;
 
     // ---------- Looking ----------
 
@@ -60,20 +68,27 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
 
     public async Task<Playing> Start(string id, string path, PlayScreen screen, Wish wish, CancellationToken cancel = default)
     {
-        var f = await films.Of(path, cancel) ?? throw new Problem("file", "movo can't read this file. It may be damaged, or its disk is away.");
-        var plan = await Make(path, f, screen, wish, cancel);
-        var show = new Show(id, path, screen, f, plan, clock.GetTimestamp());
-        lock (turn)
+        // Before anything else: work nobody waits for lets go of the disk and of the processor, and none begins anew until it plays
+        Interlocked.Increment(ref beginning);
+        try
         {
-            if (plan.Order.How is PlayHow.Convert && !Room(null) || shows.Count >= MostShows) throw Busy();
-            shows[id] = show;
-            tokens[plan.Token] = (show, plan);
-        }
+            Begins?.Invoke();
+            var f = await films.Of(path, cancel) ?? throw new Problem("file", "movo can't read this file. It may be damaged, or its disk is away.");
+            var plan = await Make(path, f, screen, wish, cancel);
+            var show = new Show(id, path, screen, f, plan, clock.GetTimestamp());
+            lock (turn)
+            {
+                if (plan.Order.How is PlayHow.Convert && !Room(null) || shows.Count >= MostShows) throw Busy();
+                shows[id] = show;
+                tokens[plan.Token] = (show, plan);
+            }
 
-        if (plan.Order.How is PlayHow.Convert) Converts?.Invoke();
-        plan.Prepare();
-        strips.First(path);
-        return Tell(show, wish.From);
+            if (plan.Order.How is PlayHow.Convert) Converts?.Invoke();
+            plan.Prepare();
+            strips.First(path);
+            return Tell(show, wish.From);
+        }
+        finally { Interlocked.Decrement(ref beginning); }
     }
 
     public async Task<Playing> Change(string id, Wish wish, CancellationToken cancel = default)
@@ -93,19 +108,20 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
                 return Tell(show, wish.From);
             }
 
-            bool late, busy;
+            bool late, busy, back = false;
             lock (turn)
             {
                 late = !shows.ContainsKey(id);
                 busy = !late && plan.Order.How is PlayHow.Convert && !Room(show);
                 if (!late && !busy)
                 {
-                    (show.Plan, show.HeardAt) = (plan, clock.GetTimestamp());
+                    (show.Plan, back) = (plan, Hear(show));
                     tokens.TryRemove(old.Token, out _);
                     tokens[plan.Token] = (show, plan);
                 }
             }
 
+            if (back) Back(show);
             if (late || busy)
             {
                 await plan.DisposeAsync();
@@ -146,8 +162,24 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
     public bool Touch(string id)
     {
         if (!shows.TryGetValue(id, out var show)) return false;
-        lock (turn) show.HeardAt = clock.GetTimestamp();
+        bool back;
+        lock (turn) back = Hear(show);
+        if (back) Back(show);
         return true;
+    }
+
+    /// <summary>The player is there. True when it was away for so long that work nobody waits for has begun meanwhile.</summary>
+    bool Hear(Show show)
+    {
+        var back = clock.GetElapsedTime(show.HeardAt) >= Holds;
+        show.HeardAt = clock.GetTimestamp();
+        return back;
+    }
+
+    void Back(Show show)
+    {
+        Begins?.Invoke();
+        if (show.Plan.Order.How is PlayHow.Convert) Converts?.Invoke();
     }
 
     public async Task End(string id)
@@ -180,7 +212,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         }
 
         if (order is null) throw new Problem("screen", "This film has colours that only a screen with Dolby Vision can show. movo can't change them.");
-        return new(order, f, path, able, keys, [.. Speech.Beside(path), .. f.Words], wish.From, programs, shelf, clock, log);
+        return new(order, f, path, able, keys, [.. Speech.Beside(path), .. f.Words], wish.From, f.Form is "matroska" && reads ? () => films.Contents(path) : null, programs, shelf, hurry, disks, clock, log);
     }
 
     /// <summary>Only under the lock.</summary>
@@ -193,7 +225,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
     Playing Tell(Show show, double from)
     {
         var (f, plan) = (show.Facts, show.Plan);
-        return new(plan.Order.How, plan.Order.Why, plan.Url, plan.Picture is not null, Math.Clamp(double.IsFinite(from) ? from : 0, 0, f.Length), plan.Picture is null ? f.Length : f.Shown, Telling.Facts(f), Telling.Sounds(f, plan.Order.On), Telling.Subtitles(plan.Words, plan.Token), Telling.Chapters(f)) { Rate = (int)Math.Min(int.MaxValue, f.Rate / 1000), Strip = strips.Of(show.Path, plan.Token) };
+        return new(plan.Order.How, plan.Order.Why, plan.Url, plan.Picture is not null, Math.Clamp(double.IsFinite(from) ? from : 0, 0, f.Length), plan.Picture is null ? f.Length : f.Shown, Telling.Facts(f), Telling.Sounds(f, plan.Order.On), Telling.Subtitles(plan.Words, plan.Token), Telling.Chapters(f)) { Rate = (int)Math.Min(int.MaxValue, f.Rate / 1000), Strip = strips.Of(show.Path, plan.Token), OneSound = plan.Order.One };
     }
 
     // ---------- Sending ----------
@@ -209,13 +241,15 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         using var stops = at.Plan.Over.Register(c.Abort);
         try
         {
-            var may = true;
+            var (may, back) = (true, false);
             lock (turn)
             {
                 // Somebody comes back after a long pause, and others have taken their place
                 if (at.Plan.Order.How is PlayHow.Convert && clock.GetElapsedTime(at.Show.HeardAt) >= Holds) may = Room(at.Show);
-                if (may) at.Show.HeardAt = clock.GetTimestamp();
+                if (may) back = Hear(at.Show);
             }
+
+            if (back) Back(at.Show);
 
             if (!may) { c.Response.Headers.RetryAfter = "5"; c.Response.StatusCode = 503; return; }
             if (!await Send(c, at.Plan, what ?? "") && !c.Response.HasStarted) c.Response.StatusCode = 404;
@@ -249,14 +283,16 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
             return true;
         }
 
-        if (what is "film.m3u8") return await Text(c, await plan.Master(cancel), "application/vnd.apple.mpegurl");
+        if (what is "film.m3u8") return await Text(c, plan.Order.One ? plan.Whole() : await plan.Master(cancel), "application/vnd.apple.mpegurl");
         if (Piece().Match(what) is not { Success: true } p) return false;
         var name = p.Groups[1].Value;
-        if ((name is "picture" ? plan.Picture : plan.Sounds.GetValueOrDefault(name)) is not { } lane) return false;
+        var inside = name is "film" ? plan.Inside : null;
+        if ((name is "picture" || name is "film" && plan.Order.One ? plan.Picture : plan.Sounds.GetValueOrDefault(name)) is not { } lane) return false;
         if (p.Groups[3].Value is "m3u8") return await Text(c, Plan.List(name, lane.Cuts), "application/vnd.apple.mpegurl");
         if (p.Groups[3].Value is "mp4")
         {
             var head = await lane.Head(cancel);
+            if (inside is not null) head = Boxes.Both(head, await inside.Head(cancel));
             (c.Response.ContentType, c.Response.ContentLength) = ("video/mp4", head.Length);
             if (HttpMethods.IsGet(c.Request.Method)) await c.Response.Body.WriteAsync(head, cancel);
             return true;
@@ -265,16 +301,27 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         if (!int.TryParse(p.Groups[2].ValueSpan, CultureInfo.InvariantCulture, out var n)) return false;
         for (var again = false; ; again = true)
         {
-            if (await lane.Part(n, cancel) is not { } part) return false;
+            var other = inside?.Part(n, cancel);
+            var part = await lane.Part(n, cancel);
+            var sound = other is null ? null : await other;
+            // A sound may end a blink before the picture
+            if (part is null || other is not null && sound is null && n + 1 < lane.Cuts.Count) return false;
+            byte[] after = [];
             FileStream file;
             // It may just have gone, because the folder was full
-            try { file = new(part.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true); }
-            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException && !again) { part.Forget(); continue; }
+            try
+            {
+                if (sound is not null) Boxes.Second(after = await File.ReadAllBytesAsync(sound.Path, cancel), (uint)n * 1000 + 999);
+                file = new(part.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true);
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException && !again) { part.Forget(); sound?.Forget(); continue; }
 
             await using (file)
             {
-                (c.Response.ContentType, c.Response.ContentLength) = ("video/iso.segment", file.Length);
-                if (HttpMethods.IsGet(c.Request.Method)) await file.CopyToAsync(c.Response.Body, 1 << 17, cancel);
+                (c.Response.ContentType, c.Response.ContentLength) = ("video/iso.segment", file.Length + after.Length);
+                if (!HttpMethods.IsGet(c.Request.Method)) return true;
+                await file.CopyToAsync(c.Response.Body, 1 << 17, cancel);
+                if (after.Length > 0) await c.Response.Body.WriteAsync(after, cancel);
             }
 
             return true;
@@ -332,7 +379,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         ".mp4" => "video/mp4", ".mov" => "video/quicktime", ".mkv" => "video/x-matroska", ".webm" => "video/webm", ".ts" or ".m2ts" => "video/mp2t", ".avi" => "video/x-msvideo", _ => "application/octet-stream",
     };
 
-    [GeneratedRegex(@"^(picture|in-\d{1,4})(?:-(\d{1,6})\.m4s|\.(m3u8|mp4))$")] private static partial Regex Piece();
+    [GeneratedRegex(@"^(picture|film|in-\d{1,4})(?:-(\d{1,6})\.m4s|\.(m3u8|mp4))$")] private static partial Regex Piece();
     [GeneratedRegex(@"^words/((?:in|by)-[0-9a-f]{1,12})(?:/(\d{1,6}))?\.(vtt|m3u8)$")] private static partial Regex Subtitle();
 
     [GeneratedRegex(@"^strip/(\d{1,4})\.jpg$")] private static partial Regex Small();
@@ -368,7 +415,8 @@ public static class EngineServices
 {
     /// <summary>Everything in <c>Engine/</c>. Its table is made by <see cref="EngineTables"/>.</summary>
     public static IServiceCollection AddEngine(this IServiceCollection services, IConfiguration settings) => services
-        .AddSingleton<Programs>().AddSingleton<Glow>().AddSingleton<Abilities>().AddSingleton<Shelf>().AddSingleton<Films>().AddSingleton<Strips>()
+        .AddSingleton<Programs>().AddSingleton<Glow>().AddSingleton<Abilities>().AddSingleton<Shelf>().AddSingleton<Hurry>().AddSingleton<Disks>().AddSingleton<Films>().AddSingleton<Strips>().AddSingleton<IPress, Press>()
+        .AddSingleton<Glimpses>().AddSingleton<IGlimpses>(s => s.GetRequiredService<Glimpses>())
         .AddSingleton<Engine>().AddSingleton<IEngine>(s => s.GetRequiredService<Engine>()).AddHostedService<SweepLoop>();
 
     public static void EngineTables(this Microsoft.EntityFrameworkCore.ModelBuilder model) => Films.Tables(model);

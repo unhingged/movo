@@ -30,7 +30,7 @@ public sealed class DoorWall(Tmdb tmdb, Art art, IDbContextFactory<Db> dbs, Time
         try
         {
             foreach (var k in ((await tmdb.Trending(cancel)).Value.Results ?? []).Select(i => i.Known(null)).OfType<Known>())
-                if (next.Count < Places && await art.Get(k.Poster, Art.Poster, cancel) is { } p) next.Add(new(k.Id, k.Name, p.Mark));
+                if (next.Count < Places && await art.Get(k.Poster, Art.Poster, default, cancel) is { } p) next.Add(new(k.Id, k.Name, p.Mark));
         }
         // Yesterday's posters hang on until TMDB answers again
         catch (Problem) { return; }
@@ -50,15 +50,15 @@ public sealed class DoorWall(Tmdb tmdb, Art art, IDbContextFactory<Db> dbs, Time
     }
 
     static List<Hung> Read(string json) => JsonSerializer.Deserialize<List<Hung>>(json, Json.Options)!;
-    /// <summary>Whether every picture is here. A backup brings the list back, but no pictures.</summary>
-    bool Hangs(IReadOnlyList<Hung> list) => list.All(h => art.Kept(h.File) is not null);
+    /// <summary>Whether every picture is here, for every browser. A backup brings the list back, but no pictures. The question alone keeps TMDB's own files: see <see cref="Smaller"/>.</summary>
+    bool Hangs(IReadOnlyList<Hung> list) => list.All(h => art.Kept(h.File, default) is not null);
 
     /// <summary>Nothing until every picture is here: a page asks again while it gets nothing.</summary>
     public async Task<IReadOnlyList<PosterView>> Look(CancellationToken cancel) => await Wall(Key, cancel) is var list && Hangs(list) ? [.. list.Select(h => new PosterView(h.Id, h.Name, true))] : [];
 
     /// <summary>The picture of a title that hangs there, or did until the last change. Null for every other title, known or not, so a stranger can't find out what movo has.</summary>
-    public async Task<Picture?> Of(string titleId, CancellationToken cancel) =>
-        ((await Wall(Key, cancel)).FirstOrDefault(h => h.Id == titleId) ?? (await Wall(Before, cancel)).FirstOrDefault(h => h.Id == titleId)) is { } h ? art.Kept(h.File) : null;
+    public async Task<Picture?> Of(string titleId, Opens opens, CancellationToken cancel) =>
+        ((await Wall(Key, cancel)).FirstOrDefault(h => h.Id == titleId) ?? (await Wall(Before, cancel)).FirstOrDefault(h => h.Id == titleId)) is { } h ? art.Kept(h.File, opens) : null;
 }
 
 public sealed class DoorLoop : Loop

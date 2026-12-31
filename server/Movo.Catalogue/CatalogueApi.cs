@@ -28,7 +28,7 @@ static class CatalogueApi
         });
 
         var discover = api.MapGroup("/discover");
-        discover.MapGet("", (Pages pages, Caller who, HttpContext c, CancellationToken cancel) => pages.Discover(who, Speaks(c), cancel));
+        discover.MapGet("", (Pages pages, Caller who, CancellationToken cancel) => pages.Discover(who, cancel));
         discover.MapGet("/filters", (Pages pages, CancellationToken cancel) => pages.Filters(cancel));
         discover.MapGet("/find", (string? kind, string? genre, int? year, int? until, double? rating, string? language, string? service, string? sort, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Find(Kind(kind), genre, year, until, rating, language, service, sort == "rating", page ?? 1, who, cancel));
         discover.MapGet("/search", (string? q, string? kind, string? only, bool? exact, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Search(q ?? "",
@@ -39,6 +39,7 @@ static class CatalogueApi
         var titles = api.MapGroup("/titles/{id}");
         titles.MapGet("", (string id, Pages pages, Caller who, HttpContext c, CancellationToken cancel) => pages.Title(id, who, Speaks(c), cancel));
         titles.MapGet("/seasons/{season:int}", (string id, int season, Pages pages, CancellationToken cancel) => pages.Episodes(id, season, cancel));
+        titles.MapGet("/people", (string id, Pages pages, CancellationToken cancel) => pages.People(id, cancel));
         titles.MapGet("/like", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Like(id, who, cancel));
         titles.MapGet("/collection", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Collection(id, who, cancel));
         titles.MapGet("/play", (string id, Pages pages, CancellationToken cancel) => pages.Play(id, cancel));
@@ -46,14 +47,18 @@ static class CatalogueApi
 
         api.MapGet("/art/door", (DoorWall wall, CancellationToken cancel) => wall.Look(cancel)).AllowAnonymous();
         // The empty pages show the same covers. This gives only what is kept, so an empty page never makes movo ask TMDB or fetch a picture
-        api.MapGet("/art/door/{id}", async (string id, DoorWall wall, HttpContext c) => Show(await wall.Of(id, c.RequestAborted), c));
+        api.MapGet("/art/door/{id}", async (string id, DoorWall wall, HttpContext c) => Show(await wall.Of(id, Opens.By(c), c.RequestAborted), c));
         // A stranger only gets the pictures beside the sign-in, and the same answer for every other address
         api.MapGet("/art/{id}/poster", async (string id, Art art, DoorWall wall, HttpContext c) => Caller.Of(c.User) is null
-            ? Show(await wall.Of(id, c.RequestAborted) ?? throw new Problem("signed-out", "Sign in first.", status: 401), c)
-            : Show(await Try(() => art.Of(id, false, c.RequestAborted)), c)).AllowAnonymous();
-        api.MapGet("/art/{id}/backdrop", async (string id, string? size, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, c.RequestAborted, size == "large")), c));
-        api.MapGet("/art/{id}/lettering", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Lettering(id, Speaks(c), c.RequestAborted)), c));
-        api.MapGet("/art/{id}/{season:int}/{number:int}", async (string id, int season, int number, Art art, HttpContext c) => Show(await Try(() => art.Of(id, season, number, c.RequestAborted)), c));
+            ? Show(await wall.Of(id, Opens.By(c), c.RequestAborted) ?? throw new Problem("signed-out", "Sign in first.", status: 401), c)
+            : Show(await Try(() => art.Of(id, false, Opens.By(c), c.RequestAborted)), c)).AllowAnonymous();
+        api.MapGet("/art/{id}/backdrop", async (string id, string? size, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, Opens.By(c), c.RequestAborted, size == "large")), c));
+        api.MapGet("/art/{id}/lettering", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Lettering(id, Tmdb.Ours, Opens.By(c), c.RequestAborted)), c));
+        api.MapGet("/art/person/{id:int}", async (int id, string? size, Art art, HttpContext c) => Show(await art.Of(id, size == "small", Opens.By(c), c.RequestAborted), c));
+        api.MapGet("/art/{id}/{season:int}/{number:int}", async (string id, int season, int number, string? size, Art art, Stills stills, HttpContext c) =>
+            Show(await Try(() => size == "small" ? art.Of(id, season, number, Opens.By(c), c.RequestAborted) : stills.Any(id, season, number, Opens.By(c), c.RequestAborted)), c));
+        // Without one yet it is a 404, and that makes movo fetch it. An address of its own, because an app keeps what an address gave it
+        api.MapGet("/art/{id}/{season:int}/{number:int}/sharp", async (string id, int season, int number, Stills stills, HttpContext c) => Show(await Try(() => stills.Sharp(id, season, number, Opens.By(c), c.RequestAborted)), c));
     }
 
     /// <summary>An address says "series", as the contracts do. The framework would only take "Series".</summary>
@@ -85,7 +90,9 @@ static class CatalogueApi
     static IResult Show(Picture? picture, HttpContext c)
     {
         if (picture is null) throw Problem.Missing("There is no picture.");
-        c.Response.Headers.CacheControl = "private, max-age=86400, stale-while-revalidate=604800";
+        c.Response.Headers.CacheControl = picture.Soon ? "private, no-cache" : "private, max-age=86400, stale-while-revalidate=604800";
+        // The same address gives an older app or browser another file
+        c.Response.Headers.Append("Vary", "Accept");
         return Results.File(picture.Path, picture.Type, entityTag: new EntityTagHeaderValue($"\"{picture.Mark}\""));
     }
 }

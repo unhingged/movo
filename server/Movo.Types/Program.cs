@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using Movo;
 using Movo.Contracts;
 
 // Writes web/src/api/types.ts from the records and enums in Movo.Contracts, so the web can't drift away from the server.
@@ -12,7 +13,7 @@ foreach (var type in typeof(Me).Assembly.GetTypes().Where(t => t.Namespace == ty
     else if (!type.IsAbstract || !type.IsSealed)
     {
         text.Append($"\nexport interface {type.Name} {{\n");
-        foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)) text.Append($"  {Camel(p.Name)}: {Name(nullability.Create(p))};\n");
+        foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)) text.Append($"  {Camel(p.Name)}{(p.IsDefined(typeof(NewerAttribute)) ? "?" : "")}: {Name(nullability.Create(p))};\n");
         text.Append("}\n");
     }
 }

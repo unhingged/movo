@@ -14,6 +14,7 @@ public sealed class RightsTests
     const string Table = """
         Open   GET /me
         Open   GET /server/hello
+        Open   POST /server/who
         Open   GET /setup
         Open   POST /setup/code
         Open   POST /setup/owner
@@ -52,15 +53,19 @@ public sealed class RightsTests
         Signed GET /discover/people/{}
         Signed GET /titles/{}
         Signed GET /titles/{}/seasons/{}
+        Signed GET /titles/{}/people
         Signed GET /titles/{}/like
         Signed GET /titles/{}/collection
         Signed GET /titles/{}/play
         Signed GET /titles/{}/place
         Signed GET /art/door/{}
+        Signed GET /art/glimpse/{}
+        Signed GET /art/person/{}
         Signed GET /art/{}/poster
         Signed GET /art/{}/backdrop
         Signed GET /art/{}/lettering
         Signed GET /art/{}/{}/{}
+        Signed GET /art/{}/{}/{}/sharp
         Signed GET /library
         Signed GET /quality
         Signed GET /notes

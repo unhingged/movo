@@ -97,6 +97,65 @@ public sealed class OrderTests
         Assert.False(Of(Film(Picture("hevc", 10, 1920, 1080, Light.DolbyVision, 8, Light.Normal), "mkv"), Chrome).Calm);
     }
 
+    [Theory]
+    [InlineData(null, 1920, 1080)]
+    [InlineData(8000, 1920, 1080)]
+    [InlineData(4000, 1280, 720)]
+    [InlineData(1500, 854, 480)]
+    public void A_new_picture_is_as_small_as_somebody_chose_even_when_a_large_one_would_come_through(int? most, int width, int height)
+    {
+        // Few bits for its size, so half as many again still fit
+        var order = Of(Film(Picture("hevc", 10, light: Light.Hdr10), "mkv", 2), Chrome, new(0, Most: most), hevc: false);
+        Assert.Equal((PlayHow.Convert, width, height), (order.How, order.Width, order.Height));
+        Assert.InRange(order.Rate, 800, 3000);
+        // What can be copied and fits isn't touched
+        Assert.Equal(PlayHow.Repack, Of(Film(Picture(), "mkv", 1), Chrome, new(0, Most: most)).How);
+        Assert.Equal(PlayHow.Repack, Of(Film(Picture("hevc", 10, light: Light.Hdr10), "mkv", 1), Calm, new(0, Most: most)).How);
+    }
+
+    static readonly PlayScreen Calm = AppleTv with { Hdr = [], Calms = true };
+
+    [Theory]
+    [InlineData("Hdr10", null, false)]
+    [InlineData("Hdr10Plus", null, false)]
+    [InlineData("Hlg", null, false)]
+    [InlineData("DolbyVision", 8, true)]
+    [InlineData("DolbyVision", 7, true)]
+    public void A_screen_that_makes_normal_colours_by_itself_gets_the_picture_as_it_is(string name, int? vision, bool strip)
+    {
+        var light = Enum.Parse<Light>(name);
+        foreach (var container in new[] { "mkv", "mp4" })
+        {
+            var order = Of(Film(Picture("hevc", 10, light: light, vision: vision, under: vision is null ? light : Light.Hdr10), container, 10, Sound("eac3"), Sound("eac3", 6, 2, false)), Calm, new(0, "in-2"));
+            Assert.Equal((PlayHow.Repack, true, true, false, strip), (order.How, order.Copy, order.One, order.Vision, order.Strip));
+            Assert.Equal(["This screen makes normal colours of HDR by itself, so movo only wraps the film anew and the picture stays as it is."], order.Why);
+            // Only the one that somebody hears
+            Assert.Equal((2, Way.Copy), (order.Voices.Single().Sound.Index, order.Voices.Single().Way));
+        }
+    }
+
+    [Fact]
+    public void Its_sound_is_changed_when_it_has_to_be()
+    {
+        var order = Of(Film(Picture("hevc", 10, light: Light.Hdr10), "mkv", 10, Sound("dts"), Sound("aac", 2, 2, false)), Calm);
+        Assert.Equal((PlayHow.Repack, true, Way.Eac3), (order.How, order.One, order.Voices.Single().Way));
+        Assert.Contains("This screen can't play DTS, so only the sound is changed. It gets Dolby Digital Plus.", order.Why);
+    }
+
+    [Fact]
+    public void Whatever_needs_a_new_picture_still_gets_one()
+    {
+        var film = Film(Picture("hevc", 10, light: Light.Hdr10), "mkv", 10, Sound("eac3"));
+        var drawn = new Words("in-3", 3, null, "hdmv_pgs_subtitle", "English", null, false, false, true, 1920, 1080);
+        foreach (var order in new[] { Of(film, Calm, new(0, Most: 3000)), Of(film with { Words = [drawn] }, Calm, new(0, Burn: "in-3")), Of(film, Calm, cuts: false), Of(film, Calm with { Video = [new("h264", 8, 2160)] }), Of(film, Calm with { Calms = false }) })
+            Assert.Equal((PlayHow.Convert, false, true), (order.How, order.One, order.Calm));
+        // Under these colours lie no normal ones
+        Assert.Null(Choice.Of(Film(Picture("hevc", 10, light: Light.DolbyVision, vision: 5, under: Light.DolbyVision), "mkv"), Calm, new(0), true, true));
+        // And a film without HDR comes as it always did
+        var plain = Of(Film(Picture(), "mkv", 10, Sound("eac3"), Sound("eac3", 6, 2, false)), Calm);
+        Assert.Equal((PlayHow.Repack, false, 2), (plain.How, plain.One, plain.Voices.Count));
+    }
+
     [Fact]
     public void Colours_only_Dolby_knows_are_never_shown_wrong()
     {

@@ -28,6 +28,8 @@ public sealed class FakeTmdb : IOutside
     public int Busy;
     /// <summary>What it was asked, without the key.</summary>
     public ConcurrentQueue<string> Asked { get; } = new();
+    /// <summary>The pictures it was asked for, each with its size.</summary>
+    public ConcurrentQueue<string> Pictures { get; } = new();
 
     static readonly JsonSerializerOptions Snake = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DictionaryKeyPolicy = null };
     static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -97,7 +99,11 @@ public sealed class FakeTmdb : IOutside
     static readonly Title[] All = [.. Movies.Split('\n').Select(l => Read(l, true)), .. SeriesList.Split('\n').Select(l => Read(l, false)), Soon(131, "The Winter Clock", 24), Soon(132, "Orbit of Two", 60), Soon(133, "A Field of Doors", 95)];
     /// <summary>For the other made-up services that know the same titles.</summary>
     public static IReadOnlyList<Title> Titles => All;
-    static readonly string[] People = [.. All.SelectMany(t => t.Cast.Prepend(t.By)).Distinct()];
+    /// <summary>They write, film, cut, pay and make the music. The last one makes the coffee, and nobody reads about that.</summary>
+    static readonly string[] Crew = ["Ilse Moor", "Tomas Wren", "Noor Halabi", "Greta Sund", "Osei Mensah", "Pia Lindqvist", "Marta Quill", "Ivo Brandl", "Hana Sorel", "Caspar Dow", "Bea Coffey"];
+    /// <summary>So many play in Station 2049, and more than anybody keeps.</summary>
+    static readonly string[] Extras = [.. from first in new[] { "Ada", "Bruno", "Carla", "Dov", "Edda", "Femi", "Gita", "Hugo" } from last in new[] { "Alder", "Birch", "Cedar", "Dogwood", "Elder", "Fir", "Ginkgo", "Hazel", "Ivy" } select $"{first} {last}"];
+    static readonly string[] People = [.. All.SelectMany(t => t.Cast.Prepend(t.By)).Concat(Crew).Concat(Extras).Distinct()];
 
     static Title Soon(int id, string name, int days) => new(id, true, name, name, "en", Today.AddDays(days), 110, [18, 14], 0, 0, [], "Lena Voss", ["Mira Colson", "Aiko Tan"], "It isn't out yet, and already people talk about it.");
 
@@ -128,7 +134,7 @@ public sealed class FakeTmdb : IOutside
     {
         at.MapGet("/switch", (bool? down, bool? refuses) => { (Down, Refuses) = (down ?? Down, refuses ?? Refuses); return $"down: {Down}, refuses: {Refuses}"; });
         // Movie 102 has a wide picture that is larger than movo takes
-        at.MapGet("/t/p/{size}/{file}", (string size, string file) => Down ? Results.StatusCode(503) : (size, file) is ("original", "b-102.png") ? Results.Bytes(new byte[7_000_000], "image/png") : Paint(file) is { } png ? Results.Bytes(png, "image/png") : Results.NotFound());
+        at.MapGet("/t/p/{size}/{file}", (string size, string file) => { Pictures.Enqueue($"{size}/{file}"); return Down ? Results.StatusCode(503) : (size, file) is ("original", "b-102.png") ? Results.Bytes(new byte[7_000_000], "image/png") : Paint(file, size == "original") is { } png ? Results.Bytes(png, "image/png") : Results.NotFound(); });
         var api = at.MapGroup("/3");
         api.AddEndpointFilter(async (c, next) =>
         {
@@ -151,13 +157,13 @@ public sealed class FakeTmdb : IOutside
             var hits = kind == "person" ? [] : Some(kind).Where(t => t.Others.Append(t.Name).Append(t.Original).Any(Fits));
             if ((year ?? first_air_date_year) is { } y) hits = hits.Where(t => t.Date.Year == y);
             var titles = hits.OrderByDescending(t => t.Votes).Select(t => Card(t, kind == "multi"));
-            return Page(kind is "multi" or "person" ? titles.Concat(People.Where(Fits).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
+            return Page(kind is "multi" or "person" ? titles.Concat(People.Where(Fits).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, ProfilePath = Face(p), KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
         });
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}", (string kind, int id, string? include_image_language, string? include_video_language) => Find(kind, id) is { } t ? Say(Whole(t, include_image_language, include_video_language)) : None);
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}/recommendations", (string kind, int id) => Find(kind, id) is { } t ? Page(Some(kind).Where(o => o != t && o.Votes > 100 && o.Genres.Intersect(t.Genres).Any()).OrderByDescending(o => o.Genres.Intersect(t.Genres).Count()).Select(o => Card(o)), 1) : None);
         api.MapGet("/collection/{id:int}", (int id) => Collections.FirstOrDefault(c => c.Id == id) is { Id: > 0 } c ? Say(new { c.Id, c.Name, Parts = All.Where(t => t.Movie && c.Films.Contains(t.Id)).OrderByDescending(t => t.Date).Select(t => Card(t)).Prepend(new Dictionary<string, object?> { ["id"] = 9000 + c.Id, ["title"] = "One More Time", ["release_date"] = "", ["overview"] = "" }) }) : None);
         api.MapGet("/tv/{id:int}/season/{n:int}", (int id, int n) => Find("tv", id) is { } t && t.Seasons.FirstOrDefault(s => s.Number == n) is { } s ? Say(new { SeasonNumber = n, Episodes = Enumerable.Range(1, s.Episodes).Select(e => Episode(t, s, e)) }) : None);
-        api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, CombinedCredits = new { Cast = Of(p).Where(t => t.By != p).Select(t => Card(t, true)), Crew = Of(p).Where(t => t.By == p).Select(t => Card(t, true)) } }) : None);
+        api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, ProfilePath = Face(p), KnownForDepartment = Known(p), CombinedCredits = Made(p) }) : None);
         api.MapGet("/find/{number}", (string number, string external_source) =>
         {
             var found = All.Where(t => external_source == "imdb_id" ? t.Imdb == number : t.Tvdb.ToString(CultureInfo.InvariantCulture) == number).ToList();
@@ -174,6 +180,41 @@ public sealed class FakeTmdb : IOutside
     static Title? Find(string kind, int id) => Some(kind).FirstOrDefault(t => t.Id == id);
     static IEnumerable<Title> Of(string person) => All.Where(t => t.By == person || t.Cast.Contains(person));
     static int PersonId(string name) => 5000 + Array.IndexOf(People, name);
+
+    // ---------- People ----------
+
+    static readonly string[] Parts = ["Mara Voss", "Captain Ito", "The Stranger", "Old Fenn", "Dr. Amsel", "Juno", "Mr. Pike", "The Voice on the Radio", "Tilda", "A Guard"];
+
+    /// <summary>Everybody has a picture, except every fourth.</summary>
+    static string? Face(string name) => PersonId(name) % 4 == 3 ? null : $"/f-{PersonId(name)}.png";
+
+    /// <summary>Who plays what. In Bright Water and The Late Table the maker plays, and in Building Four too, which the list above doesn't say. In a series somebody can be two people: the second one is in more episodes.</summary>
+    static IEnumerable<(string Name, string Part, string? Also)> Plays(Title t) =>
+        t.Cast.Concat(t.Id == 211 ? [t.By] : []).Concat(t.Id == 105 ? Extras : []).Select((n, i) => (n, t.Id is 112 or 208 ? "Self" : Parts[(t.Id * 3 + i) % Parts.Length], !t.Movie && i == 1 ? "Somebody at the Door" : null));
+
+    /// <summary>Who did what, and in a series in how many episodes. The jobs are TMDB's own words.</summary>
+    static IEnumerable<(string Name, string Job, int Often)> Did(Title t)
+    {
+        string One(int n) => Crew[(t.Id + n) % (Crew.Length - 1)];
+        if (t.Movie) yield return (t.By, "Director", 1);
+        else for (var n = 0; n < 12; n++) yield return (n == 0 ? t.By : Extras[(t.Id + n) % Extras.Length], "Director", n == 3 ? 9 : 1);
+        if (t.Id % 2 == 0) yield return (t.By, "Screenplay", 1);
+        else foreach (var job in new[] { "Writer", "Screenplay", "Story" }) yield return (One(0), job, 2);
+        yield return (One(1), "Original Music Composer", 8);
+        yield return (One(2), "Director of Photography", 6);
+        yield return (One(3), "Editor", 6);
+        yield return (One(4), "Producer", 8);
+        yield return (One(5), "Executive Producer", 8);
+        yield return (Crew[^1], "Craft Service", 8);
+    }
+
+    static string Known(string name) => All.Any(t => t.By == name) ? "Directing" : Crew.Contains(name) ? "Crew" : "Acting";
+
+    static object Made(string name)
+    {
+        Dictionary<string, object?> With(Title t, string key, string what) { var card = (Dictionary<string, object?>)Card(t, true); card[key] = what; return card; }
+        return new { Cast = All.SelectMany(t => Plays(t).Where(p => p.Name == name).Select(p => With(t, "character", p.Part))), Crew = All.SelectMany(t => Did(t).Where(d => d.Name == name).Select(d => With(t, "job", d.Job)).Concat(!t.Movie && t.By == name ? [With(t, "job", "Creator")] : [])) };
+    }
     static string[] Fold(string s) => [.. new string([.. s.ToLowerInvariant().Where(c => c is not ('\'' or '’')).Select(c => "áàâäéèêëíîïóôöőúùûüűç".IndexOf(c) is >= 0 and var i ? "aaaaeeeeiiioooouuuuuc"[i] : c).Select(c => char.IsLetterOrDigit(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries)];
 
     static IResult Page(IEnumerable<object> all, int page)
@@ -214,9 +255,18 @@ public sealed class FakeTmdb : IOutside
 
     static object Episode(Title t, Season s, int n) => new
     {
-        SeasonNumber = s.Number, EpisodeNumber = n, Name = s.Number == 0 ? $"Extra {n}" : Names[(t.Id * 7 + s.Number * 13 + n * 5) % Names.Length], AirDate = Iso(s.Starts.AddDays((n - 1) * s.Apart)), Runtime = t.Minutes + (n % 3), Overview = "",
+        SeasonNumber = s.Number, EpisodeNumber = n, Name = s.Number == 0 ? $"Extra {n}" : Names[(t.Id * 7 + s.Number * 13 + n * 5) % Names.Length], AirDate = Iso(s.Starts.AddDays((n - 1) * s.Apart)), Runtime = t.Minutes + (n % 3), Overview = Happens(t, s.Number, n),
         StillPath = s.Starts.AddDays((n - 1) * s.Apart) <= Today ? $"/s-{t.Id}-{s.Number}-{n}.png" : null,
     };
+
+    static readonly string[] Lines =
+    [
+        "Somebody rings the bell, and nobody is there.", "Mara comes home after nine years, and her room is as she left it.", "The lights go out at ten, as every evening, but tonight they don't come back.", "A letter arrives that was sent before the house was built.",
+        "Old Fenn says that he has seen the ship, and for once somebody believes him.", "There is a party, and one guest too many.", "Juno finds the second key, and tries it on every door in the hall.", "Nobody says anything at dinner.",
+    ];
+
+    /// <summary>What happens in it. Every fourth has nothing, the others one to three sentences, and the second one of each season is told by somebody who can't stop.</summary>
+    static string Happens(Title t, int season, int n) => n % 4 == 0 ? "" : string.Join(' ', Enumerable.Range(0, n == 2 ? 16 : 1 + (t.Id + n) % 3).Select(i => Lines[(t.Id + season * 3 + n + i) % Lines.Length]));
 
     static readonly string[] Names = ["The First Light", "Salt", "Nobody's Dog", "A Door in the Wall", "What the Water Said", "Old Friends", "The Second Key", "Fever", "Paper Trail", "The Visitor", "Half a Map", "Good Morning", "Everything Must Go", "The Longest Day", "Quiet", "Rust", "The Price of Bread", "Homecoming", "Signals", "Under the Bridge", "Winter Coats", "The Wrong House", "Last Orders"];
 
@@ -228,7 +278,7 @@ public sealed class FakeTmdb : IOutside
 
     static object Whole(Title t, string? pictures, string? videos)
     {
-        var cast = t.Cast.Select((n, i) => (Name: n, Order: i)).ToList();
+        var cast = Plays(t).Select((p, i) => (p.Name, p.Part, p.Also, Order: i)).ToList();
         var whole = (Dictionary<string, object?>)Card(t);
         whole["genres"] = t.Genres.Select(g => new { Id = g, Name = $"Genre {g}" });
         // A teaser, one from another site and one with a bent key are none movo can play
@@ -253,7 +303,7 @@ public sealed class FakeTmdb : IOutside
             whole["belongs_to_collection"] = Collections.FirstOrDefault(c => c.Films.Contains(t.Id)) is { Id: > 0 } c ? new { c.Id, c.Name } : null;
             whole["release_dates"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, ReleaseDates = new[] { new { Certification = "", Type = 1 }, new { Certification = p.Country == "HU" ? "18" : p.Label, Type = 4 }, new { Certification = p.Label, Type = 3 } } }) };
             whole["status"] = t.Date <= Today ? "Released" : "Post Production";
-            whole["credits"] = new { Cast = cast.Select(c => new { Id = PersonId(c.Name), c.Name, Character = "Somebody", c.Order }), Crew = new[] { new { Id = PersonId(t.By), Name = t.By, Job = "Director" } } };
+            whole["credits"] = new { Cast = cast.Select(c => new { Id = PersonId(c.Name), c.Name, Character = c.Part, c.Order, ProfilePath = Face(c.Name) }), Crew = Did(t).Select(d => new { Id = PersonId(d.Name), d.Name, d.Job, ProfilePath = Face(d.Name) }) };
             return whole;
         }
 
@@ -263,21 +313,26 @@ public sealed class FakeTmdb : IOutside
         whole["content_ratings"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, Rating = p.Label }) };
         whole["status"] = t.Running ? "Returning Series" : "Ended";
         whole["seasons"] = t.Seasons.Select(s => new { SeasonNumber = s.Number, EpisodeCount = s.Episodes, AirDate = Iso(s.Starts), Name = s.Number == 0 ? "Specials" : $"Season {s.Number}" });
-        whole["created_by"] = new[] { new { Id = PersonId(t.By), Name = t.By } };
+        whole["created_by"] = new[] { new { Id = PersonId(t.By), Name = t.By, ProfilePath = Face(t.By) } };
         whole["last_air_date"] = Iso(episodes.Last(e => e.Day <= Today).Day);
         whole["last_episode_to_air"] = episodes.Last(e => e.Day <= Today) is var last ? Episode(t, last.s, last.n) : null;
         whole["next_episode_to_air"] = episodes.FirstOrDefault(e => e.Day > Today) is { s: not null } next ? Episode(t, next.s, next.n) : null;
-        whole["aggregate_credits"] = new { Cast = cast.Select(c => new { Id = PersonId(c.Name), c.Name, c.Order, Roles = new[] { new { Character = "Somebody" } } }), Crew = Array.Empty<object>() };
+        whole["aggregate_credits"] = new
+        {
+            Cast = cast.Select(c => new { Id = PersonId(c.Name), c.Name, c.Order, ProfilePath = Face(c.Name), Roles = c.Also is { } also ? new[] { new { Character = c.Part, EpisodeCount = 2 }, new { Character = also, EpisodeCount = 7 } } : [new { Character = c.Part, EpisodeCount = 8 }] }),
+            Crew = Did(t).GroupBy(d => d.Name).Select(g => new { Id = PersonId(g.Key), Name = g.Key, ProfilePath = Face(g.Key), Jobs = g.Select(d => new { d.Job, EpisodeCount = d.Often }) }),
+        };
         return whole;
     }
 
     // ---------- Pictures: a sky, a sun and three hills, always the same for the same name ----------
 
-    static byte[]? Paint(string file)
+    static byte[]? Paint(string file, bool large)
     {
         if (!file.EndsWith(".png", StringComparison.Ordinal)) return null;
         if (file[0] == 'l') return Letters(file);
-        var (wide, high) = file[0] switch { 'p' => (320, 480), 'b' => (960, 540), 's' => (300, 169), _ => (0, 0) };
+        if (file[0] == 'f') return Portrait(file);
+        var (wide, high) = file[0] switch { 'p' => (320, 480), 'b' => (960, 540), 's' => large ? (1280, 720) : (300, 169), _ => (0, 0) };
         if (wide == 0) return null;
         var seed = file[..^4].Aggregate(17, (a, c) => a * 31 + c) & 0xFFFFFF;
         double Part(int n) => (seed * (n * 2 + 7) % 997) / 997.0;
@@ -296,6 +351,26 @@ public sealed class FakeTmdb : IOutside
                 (raw[i], raw[i + 1], raw[i + 2]) = (r, g, b);
             }
         }
+
+        return Png(wide, high, raw);
+    }
+
+    /// <summary>Nobody's face: a wall, shoulders, a head and hair, each in one colour. As wide and as high as TMDB's.</summary>
+    public static byte[] Portrait(string file)
+    {
+        const int wide = 421, high = 632;
+        var seed = file[..^4].Aggregate(17, (a, c) => a * 31 + c) & 0xFFFFFF;
+        double Part(int n) => (seed * (n * 2 + 7) % 997) / 997.0;
+        var (wall, coat, skin, hair, long_) = (Rgb(Part(1) * 360, .35, .3 + .4 * Part(2)), Rgb(Part(3) * 360, .5, .3), Rgb(24, .4, .35 + .45 * Part(4)), Rgb(30, .3, .08 + .5 * Part(5)), Part(6) > .5);
+        var raw = new byte[(wide * 3 + 1) * high];
+        for (var y = 0; y < high; y++)
+            for (var x = 0; x < wide; x++)
+            {
+                double In(double cx, double cy, double rx, double ry) => (x - cx) * (x - cx) / (rx * rx) + (y - cy) * (y - cy) / (ry * ry);
+                var ink = In(210, 236, 84, 112) < 1 && y > 172 ? skin : In(210, 205, 104, 116) < 1 || (long_ && Math.Abs(x - 210) is > 62 and < 104 && y is > 200 and < 400) ? hair : Math.Abs(x - 210) < 40 && y is > 300 and < 420 ? skin : In(210, 640, 190, 240) < 1 ? coat : wall;
+                var i = y * (wide * 3 + 1) + 1 + x * 3;
+                (raw[i], raw[i + 1], raw[i + 2]) = ink;
+            }
 
         return Png(wide, high, raw);
     }

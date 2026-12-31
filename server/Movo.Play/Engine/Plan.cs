@@ -9,32 +9,62 @@ namespace Movo.Play;
 /// </summary>
 sealed class Plan : IAsyncDisposable
 {
-    /// <summary>In seconds. A new picture has shorter parts, because the first one can only be shown when all of it is made. A new sound has a whole number of frames in it, so that it fits together wherever ffmpeg began.</summary>
-    const double Each = 4, EachNew = 2, EachAac = 188 * 1024 / 48000d, EachEac3 = 125 * 1536 / 48000d;
+    /// <summary>In seconds. Parts are short, because a player only goes on after a jump when all of the first one is there. A sound has a whole number of frames in it, so that no frame lies half here and half there, and it fits together wherever ffmpeg began.</summary>
+    const double Each = 2, EachAac = 94 * 1024 / 48000d, EachEac3 = 63 * 1536 / 48000d;
     const double Page = 300;
 
     readonly Shelf shelf;
+    readonly Hurry hurry;
     readonly Facts facts;
     readonly CancellationTokenSource over = new();
     readonly Dictionary<string, Task<IReadOnlyList<Line>?>> lines = [];
 
-    public Plan(Order order, Facts facts, string path, Able? able, IReadOnlyList<double> keys, IReadOnlyList<Words> words, double from, Programs programs, Shelf shelf, TimeProvider clock, ILogger log)
+    public Plan(Order order, Facts facts, string path, Able? able, IReadOnlyList<double> keys, IReadOnlyList<Words> words, double from, Func<Task<Contents?>>? film, Programs programs, Shelf shelf, Hurry hurry, Disks disks, TimeProvider clock, ILogger log)
     {
-        (Order, this.facts, Path, Words, From, this.shelf, Over) = (order, facts, path, words, from, shelf, over.Token);
+        (Order, this.facts, Path, Words, From, this.shelf, this.hurry, Over) = (order, facts, path, words, from, shelf, hurry, over.Token);
         if (order.How is PlayHow.AsIs) return;
 
         // What comes out is numbered from the beginning of the film, so a part is the same whether ffmpeg began at the film's beginning or right there
-        var cuts = order.Copy ? Cuts.From(keys, facts.Shown, Each) : Cuts.Even(EachNew, facts.Shown);
+        var cuts = order.Copy ? Cuts.From(keys, facts.Shown, Each) : Cuts.Even(Each, facts.Shown);
+        var bites = new Bites(path, disks.Of(path));
         // Recordings have no list of the places where a picture can begin, so ffmpeg lands anywhere
         double blind = facts.Form is "mpegts" or "mpeg" ? 12 : 0;
-        Picture = new("picture", Folder, cuts, false, !order.Copy, (n, early) => order.Copy
-            ? [Making.Copied(path, facts, order, Before(n, early))]
-            : Making.New(path, facts, order, able!, cuts.Starts[n] - (n == 0 ? 0 : 0.001), EachNew, n == 0 ? 0 : Math.Max(early, blind)), path, programs, shelf, clock, log);
+        Picture = new("picture", Folder, cuts, false, !order.Copy, async (n, early, own) =>
+        {
+            var (at, before) = order.Copy ? (Before(n, early), 0) : (cuts.Starts[n] - (n == 0 ? 0 : 0.001), n == 0 ? 0 : Math.Max(early, blind));
+            // Subtitles that are drawn into the picture are a second track
+            var given = own || order.Burn is not null ? null : await Given(facts.Picture.Index, 1, facts.Picture.Codec, at - before);
+            var all = order.Copy ? [Making.Copied(path, facts, order, at, given is not null)] : Making.New(path, facts, order, able!, at, Each, before, given is not null);
+            return [.. all.Select(a => new Call(a, given))];
+        }, path, programs, shelf, hurry, clock, log);
         foreach (var voice in order.Voices)
         {
-            var (each, frame) = voice.Way switch { Way.Aac => (EachAac, 1024 / 48000d), Way.Eac3 => (EachEac3, 1536 / 48000d), _ => (Each, 0) };
+            var (each, frame) = voice switch
+            {
+                { Way: Way.Aac } => (EachAac, 1024 / 48000d), { Way: Way.Eac3 } => (EachEac3, 1536 / 48000d),
+                { Sound: { Codec: "aac", Rate: > 0 } s } => (EachAac, (s.Profile?.StartsWith("HE", StringComparison.Ordinal) is true ? 2048d : 1024) / s.Rate), { Sound: { Codec: "ac3" or "eac3", Rate: > 0 } s } => (EachEac3, 1536d / s.Rate),
+                { Sound.Codec: "aac" } => (EachAac, 0), { Sound.Codec: "ac3" or "eac3" } => (EachEac3, 0), _ => (Each, 0),
+            };
+            var parts = order.One ? cuts.Along(frame) : Cuts.Even(each, facts.Shown);
             // A few frames earlier, because the first ones of a new sound aren't clean
-            Sounds[voice.Sound.Id] = new(voice.Sound.Id, Folder, Cuts.Even(each, facts.Shown), true, false, (n, early) => [Making.Heard(path, facts, voice, Math.Max(0, n * each - frame * 6 - early))], path, programs, shelf, clock, log);
+            var before = voice.Way is Way.Copy ? 0 : frame * 6;
+            Sounds[voice.Sound.Id] = new(voice.Sound.Id, Folder, parts, true, false, async (n, early, own) =>
+            {
+                var at = Math.Max(0, parts.Starts[n] - before - early);
+                var given = own ? null : await Given(voice.Sound.Index, 2, voice.Sound.Codec, at);
+                return [new Call(Making.Heard(path, facts, voice, at, given is not null), given)];
+            }, path, programs, shelf, hurry, clock, log);
+        }
+
+        // Null when ffmpeg has to read the film by itself
+        async Task<Giving?> Given(int index, int kind, string codec, double at)
+        {
+            if (film is null || await film() is not { } all || all.Of(index, kind, codec) is not { } track) return null;
+            return (at <= 0 ? all.First : all.Where(track, facts.Start + at)) is not (>= 0 and var from) ? null : (to, cancel) =>
+            {
+                var held = TimeSpan.Zero;
+                return Reel.Give(bites, all, track, from, to, async () => held = await hurry.Over(held, cancel, Folder), cancel);
+            };
         }
 
         double Before(int n, double early)
@@ -56,6 +86,8 @@ sealed class Plan : IAsyncDisposable
     public Dictionary<string, Lane> Sounds { get; } = [];
     public CancellationToken Over { get; }
     public string Url => $"/api/play/s/{Token}/{(Picture is null ? $"film.{facts.Container}" : "film.m3u8")}";
+    /// <summary>The sound that is in the same parts as the picture. Null when each has its own, or when there is none.</summary>
+    public Lane? Inside => Order.One ? Sounds.Values.FirstOrDefault() : null;
     public IEnumerable<Lane> Lanes => Picture is null ? [] : Sounds.Values.Prepend(Picture);
 
     /// <summary>The first parts are on their way before the player asks for them.</summary>
@@ -107,9 +139,14 @@ sealed class Plan : IAsyncDisposable
         _ => v.Sound.Codec switch { "ac3" => "ac-3", "eac3" => "ec-3", "opus" => "Opus", "flac" => "fLaC", "mp3" => "mp4a.40.34", _ => v.Sound.Profile switch { "HE-AAC" => "mp4a.40.5", "HE-AACv2" => "mp4a.40.29", _ => "mp4a.40.2" } },
     };
 
-    public static string List(string name, Cuts cuts)
+    /// <summary>Picture and sound in one list, without another list above it. Apple's players refuse HDR on a screen without it as soon as one is above, whatever that says.</summary>
+    public string Whole() => List("film", Picture!.Cuts, From);
+
+    public static string List(string name, Cuts cuts, double from = 0)
     {
-        var list = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n").Append(CultureInfo.InvariantCulture, $"#EXT-X-TARGETDURATION:{(int)Math.Ceiling(cuts.Longest)}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"{name}.mp4\"\n");
+        var list = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n").Append(CultureInfo.InvariantCulture, $"#EXT-X-TARGETDURATION:{(int)Math.Ceiling(cuts.Longest)}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+        if (from > 0) list.Append("#EXT-X-START:TIME-OFFSET=").Append(N(from)).Append(",PRECISE=YES\n");
+        list.Append(CultureInfo.InvariantCulture, $"#EXT-X-MAP:URI=\"{name}.mp4\"\n");
         for (var n = 0; n < cuts.Count; n++) list.Append("#EXTINF:").Append(N(cuts.Lasts(n))).Append(CultureInfo.InvariantCulture, $",\n{name}-{n}.m4s\n");
         return list.Append("#EXT-X-ENDLIST\n").ToString();
     }
@@ -126,12 +163,18 @@ sealed class Plan : IAsyncDisposable
 
     public (double From, double To)? WordsPage(int n) => Cuts.Even(Page, facts.Shown) is var cuts && n >= 0 && n < cuts.Count ? (cuts.Starts[n], n + 1 < cuts.Count ? cuts.Starts[n + 1] : double.MaxValue) : null;
 
+    Task<IReadOnlyList<Line>?> Listed(Words w)
+    {
+        var held = TimeSpan.Zero;
+        return Speech.Listed(Path, facts, w, async () => held = await hurry.Over(held, Over));
+    }
+
     /// <summary>All of them at once, when they lie beside the film or the file has a list of them. Null when they have to be looked for in the whole film.</summary>
     public Task<IReadOnlyList<Line>?> Lines(Words w)
     {
         lock (lines)
         {
-            if (!lines.TryGetValue(w.Id, out var all) || all.IsFaulted || all.IsCanceled) lines[w.Id] = all = Task.Run(async () => w.Path is null ? Speech.Listed(Path, facts, w) : await Speech.Read(w, Over), Over);
+            if (!lines.TryGetValue(w.Id, out var all) || all.IsFaulted || all.IsCanceled) lines[w.Id] = all = Task.Run(async () => w.Path is null ? await Listed(w) : await Speech.Read(w, Over), Over);
             return all;
         }
     }

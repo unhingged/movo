@@ -57,7 +57,7 @@ export function useMark(id: string) {
 export function useMore(id: string, season: number | undefined) {
   const asked = useQuery({ queryKey: ['requests', 'title', id, false], queryFn: () => api<TitleAsk>('GET', `/requests/title/${at(id)}`), enabled: season !== undefined, retry: false });
   const ask = useMutation({ mutationFn: () => api('POST', '/requests', { titleId: id, seasons: [season], episodes: null, qualityId: null }), onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: ['requests'] }), queries.invalidateQueries({ queryKey: ['titles'] })]) });
-  return { request: asked.data?.request, may: !!asked.data?.mayAsk, ask };
+  return { request: asked.data?.request, may: !!asked.data?.mayAsk, season: (n: number) => asked.data?.seasons.find((s) => s.number === n), ask };
 }
 
 // ---------- For whoever runs movo ----------

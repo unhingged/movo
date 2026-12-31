@@ -1,0 +1,18 @@
+/* How round things are on an iPhone and an iPad, measured in Apple's own apps: a cover 12, a wide picture 14, a card, a group and a field 26, a sign on a small
+   square .26 of its side. A field with one line has round ends by that, one with several lines looks like a card. What lies in something round is less round by
+   the distance between them, what goes around it is more round by it. The app has them as CORNER in src/look/size.ts. Android, the browser and the TVs keep their own.
+   A TV's frame has the class of a phone too. curve.js bends them. */
+.mv:where(.phone:not(.tv, [data-os="android"]), .pad:not([data-os="android"])) .poster { border-radius: 12px; }
+:is(.mv.phone:not(.tv, [data-os="android"]), .mv.pad:not([data-os="android"])) {
+  /* Covers. The very small ones (40 wide) and the large one of a page stay as they are */
+  & :is(.ph-card, .ph-grid button, .shelf .card), & .poster:is(.l, .m), & :is(.ph-card, .ph-grid, .shelf) .poster { border-radius: 12px; }
+  & :is(.wa-cover, .wa-came .poster, .as-card .poster, .as-gone .poster, .me-stand .poster, .ti-still, .wa-hit .wa-shot) { border-radius: 12px; } & .pn-bone-poster { border-radius: 12px !important; } & .pn-bone-card i:first-child { border-radius: 12px; }
+  /* Wide pictures, and what is as large as one */
+  & :is(.ph-genres button, .ph-genres .poster, .se-genres :is(a, button), .ti-score, .sb-still, .wp-ep > .wp-shot, .wp-peek) { border-radius: 14px; } &.wp.wp-hand[data-small], & .wp.wp-hand[data-small] { border-radius: 14px; } & .wp-ep { border-radius: 21px; }
+  /* Cards, groups and fields */
+  & :is(.rows, .field .box, .ti-answer, .ti-specs, .ps-disk, .pn-disk, .pn-url, .rb-get, .rb-get.rb-live, .rb-talk, .rb-seg, .rb-seg:has(> :nth-child(4)), .sb-lanes, .co-rel, .co-best, .si-text, .wp-few, .wp-later, .wp-next, .note, .mb-space, .side) { border-radius: 26px; } & .wa-code { border-radius: 99px; }
+  & .sb-line, & .sb-line:not(.fine) { border-radius: 0 0 26px 26px; } & .rb-seg button { border-radius: 23px; } & .wp-few :is(.wp-pick, .wp-find) { border-radius: 22px; } & .rb-offer { border-radius: 18px; }
+  & .ph-way { border-radius: 22px; } & .me-way { border-radius: 24px; } & .side button { border-radius: 16px; } .stands & .side button { border-radius: 20px; }
+  /* Signs */
+  & .glyph { border-radius: 8.3px; } & .do-sym { border-radius: 17.7px; } & .do-radar b { border-radius: 18.7px; }
+}

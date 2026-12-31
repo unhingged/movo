@@ -7,8 +7,11 @@ import { many } from '../../kit';
 const NAME: Record<ScoreFrom, string> = { imdb: 'IMDb', rottenTomatoes: 'Rotten Tomatoes', metacritic: 'Metacritic', tmdb: 'TMDB' };
 const votes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M votes` : n >= 1000 ? `${Math.round(n / 1000)}K votes` : many(n, 'vote'));
 
+/** "8.7", "of 10", "IMDb" */
+export const scoreOf = (s: Score) => ({ name: NAME[s.from], ...(s.from === 'rottenTomatoes' ? { value: `${s.value}%`, of: 'of critics' } : { value: s.outOf === 10 ? s.value.toFixed(1) : String(s.value), of: `of ${s.outOf}` }) });
+
 function One({ of: s }: { of: Score }) {
-  const name = NAME[s.from], [value, of] = s.from === 'rottenTomatoes' ? [`${s.value}%`, 'of critics'] : [s.outOf === 10 ? s.value.toFixed(1) : String(s.value), `of ${s.outOf}`], by = s.from === 'imdb' && s.votes ? votes(s.votes) : '';
+  const { name, value, of } = scoreOf(s), by = s.from === 'imdb' && s.votes ? votes(s.votes) : '';
   const inner = <><b>{value}<i>{of}</i></b><small>{name}{by && <span>, {by}</span>}</small></>, aloud = `${name}: ${value} ${of}${by && `, ${by}`}`;
   return s.url ? <a className="ti-score" data-k={`sc-${name}`} href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${aloud}. Opens its page in a new tab`}>{inner}</a> : <span className="ti-score" data-k={`sc-${name}`}>{inner}</span>;
 }

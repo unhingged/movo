@@ -39,6 +39,8 @@ public sealed class Clips : IDisposable
     public static void Make(params string[] arguments)
     {
         var (code, trouble) = Run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", .. arguments], out _);
+        // ffmpeg 9.0.1 falls over now and then while it makes DTS, on a Mac 2 of 12 times and without a word. The next time it goes well
+        for (var i = 0; i < 4 && code > 128 && trouble.Length == 0; i++) (code, trouble) = Run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", .. arguments], out _);
         if (code != 0) throw new InvalidOperationException("ffmpeg: " + trouble);
     }
 
@@ -97,9 +99,13 @@ public sealed class ClipsForAll : ICollectionFixture<Clips>;
 /// <summary>Time goes on when a test says so. Waiting stays real.</summary>
 public sealed class Later : TimeProvider
 {
-    long more;
+    long more, days;
 
     public void Pass(TimeSpan time) => Interlocked.Add(ref more, (long)(time.TotalSeconds * TimestampFrequency));
+
+    /// <summary>The same for the calendar, which only counts for what movo does again after days.</summary>
+    public void Go(TimeSpan time) => Interlocked.Add(ref days, time.Ticks);
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow().AddTicks(Interlocked.Read(ref days));
     public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref more);
 }
 
@@ -127,6 +133,8 @@ sealed class Projector : IAsyncDisposable
     public Limits Limits => app.Services.GetRequiredService<Limits>();
     public Films Films => app.Services.GetRequiredService<Films>();
     public Strips Strips => app.Services.GetRequiredService<Strips>();
+    public IServiceProvider Services => app.Services;
+    public Glimpses Glimpses => app.Services.GetRequiredService<Glimpses>();
     public Task<Db> Rows() => app.Services.GetRequiredService<IDbContextFactory<Db>>().CreateDbContextAsync();
     public Task Sweep() => app.Services.GetRequiredService<Engine>().Sweep();
 

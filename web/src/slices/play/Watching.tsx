@@ -4,6 +4,7 @@ import { useToast } from '../../kit';
 import { Player } from './Player';
 import { watch } from './words';
 import './play.css';
+import './play-web.css';
 
 /** /watch/<title>?season=1&episode=4. Without them movo goes on where somebody stopped. */
 export default function Watching() {

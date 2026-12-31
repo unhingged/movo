@@ -9,9 +9,9 @@ sealed record Voice(Sound Sound, Way Way, int Channels);
 
 /// <summary>
 /// What will be done with a film for one screen. Codec, Width, Height and Rate (kbit a second) are of a new picture and mean nothing while the old one is copied. Calm: HDR becomes a normal
-/// picture. Vision: the screen shows Dolby Vision. Strip: what only a Dolby Vision screen understands is left out.
+/// picture. Vision: the screen shows Dolby Vision. Strip: what only a Dolby Vision screen understands is left out. One: the picture and the chosen sound come in the same parts, in one list.
 /// </summary>
-sealed record Order(PlayHow How, IReadOnlyList<string> Why, bool Copy, string Codec, int Width, int Height, int Rate, bool Calm, bool Vision, bool Strip, IReadOnlyList<Voice> Voices, Sound? On, Words? Burn);
+sealed record Order(PlayHow How, IReadOnlyList<string> Why, bool Copy, string Codec, int Width, int Height, int Rate, bool Calm, bool Vision, bool Strip, IReadOnlyList<Voice> Voices, Sound? On, Words? Burn, bool One = false);
 
 /// <summary>Chooses the least work that lets a screen play a film, and says why. It only thinks: it reads nothing and starts nothing.</summary>
 static class Choice
@@ -35,7 +35,9 @@ static class Choice
         if (takes.Count == 0) why.Add($"This screen can't play {Named(p.Codec)} pictures.");
         else if (!p.Whole || takes.All(v => v.Bits < p.Bits)) why.Add($"This screen can't play {Named(p.Codec)} with so many colours.");
         else if (takes.All(v => v.Height < p.Unit)) why.Add($"This screen can't show a picture this large. It gets {takes.Max(v => v.Height)} lines.");
-        if (light is null) why.Add("This screen can't show HDR, so movo turns it into a normal picture.");
+        // Dolby's own colours have no normal ones under them
+        var calms = light is null && screen.Calms && p.Vision is not 5 && p.Under is not Light.Normal && cuts && Packs(p.Codec) && burn is null && why.Count == 0 && !(most is { } room && rate + ForSound > room);
+        if (light is null && !calms) why.Add("This screen can't show HDR, so movo turns it into a normal picture.");
         if (most is { } m && rate + ForSound > m) why.Add("The picture gets smaller, so that it comes through a slower line.");
         if (burn is not null) why.Add("These subtitles are pictures, so movo draws them into the film.");
         var copy = why.Count == 0;
@@ -46,20 +48,22 @@ static class Choice
         var chosen = on is null || on.First || screen.Kind is not ScreenKind.Browser;
         // The same picture, but Apple's players only know it by the other name
         var named = p.Tag is not "hev1" and not "dvhe" || screen.Kind is ScreenKind.Android or ScreenKind.AndroidTv;
-        if (copy && contained && chosen && named && (on is null || Hears(screen, on))) return new(PlayHow.AsIs, ["This screen plays the file as it is."], true, "", 0, 0, 0, false, light is Light.DolbyVision, false, [], on, null);
+        if (copy && !calms && contained && chosen && named && (on is null || Hears(screen, on))) return new(PlayHow.AsIs, ["This screen plays the file as it is."], true, "", 0, 0, 0, false, light is Light.DolbyVision, false, [], on, null);
 
         if (copy && !Packs(p.Codec)) { why.Add($"{Named(p.Codec)} pictures can't be sent in parts, so movo makes the picture anew."); copy = false; }
         else if (copy && !cuts) { why.Add("This file doesn't say where it can be cut, so movo makes its picture anew."); copy = false; }
         // Colours of its own, and only Dolby's screens know how to turn them. Anything else would be green and purple
         if (!copy && p.Vision is 5) return null;
-        if (copy && contained && !named) why.Add("Apple's players don't know the name this file has for its picture, so movo wraps the film anew. The picture stays as it is.");
-        if (copy && !contained) why.Add($"This screen can't open {f.Container.ToUpperInvariant()} files, so movo wraps the film anew. The picture stays as it is.");
-        if (copy && !chosen) why.Add("A browser can't change the sound inside a file, so movo sends picture and sound apart. The picture stays as it is.");
+        if (calms) why.Add("This screen makes normal colours of HDR by itself, so movo only wraps the film anew and the picture stays as it is.");
+        else if (copy && contained && !named) why.Add("Apple's players don't know the name this file has for its picture, so movo wraps the film anew. The picture stays as it is.");
+        if (copy && !calms && !contained) why.Add($"This screen can't open {f.Container.ToUpperInvariant()} files, so movo wraps the film anew. The picture stays as it is.");
+        if (copy && !calms && !chosen) why.Add("A browser can't change the sound inside a file, so movo sends picture and sound apart. The picture stays as it is.");
 
         var voices = f.Sounds.Select(s => For(screen, s, f, most < 3000)).ToList();
         if (on is not null && voices.First(v => v.Sound == on) is { Way: not Way.Copy } voice && !Hears(screen, on))
             why.Add($"This screen can't play {Named(on.Codec)}{(Plays(screen, on) ? " with this many speakers" : "")}, so {(copy ? "only the sound is changed" : "the sound is changed too")}. It gets {(voice.Way is Way.Eac3 ? "Dolby Digital Plus" : voice.Channels > 2 ? "AAC surround" : "stereo")}.");
-        if (copy) return new(PlayHow.Repack, why, true, p.Codec, p.Width, p.Height, 0, false, light is Light.DolbyVision, p.Vision is 7, voices, on, null);
+        if (calms) voices = [.. voices.Where(v => v.Sound == on)];
+        if (copy) return new(PlayHow.Repack, why, true, p.Codec, p.Width, p.Height, 0, false, light is Light.DolbyVision, p.Vision is 7 || calms && p.Vision is not null, voices, on, null, calms);
 
         // ---------- A new picture ----------
         // With a graphics card, HDR can stay HDR
@@ -67,10 +71,11 @@ static class Choice
         var target = screen.Video.Where(v => v.Codec == (keeps ? "hevc" : "h264")).Select(v => v.Height).DefaultIfEmpty(1080).Max();
         var unit = Math.Min(Math.Min(p.Unit, target), keeps ? 2160 : 1080);
         rate = Math.Min(Steps.First(s => unit >= s.Height || s.From == 0).Rate, Math.Max(800, rate * 3 / 2));
-        if (most is { } limit && rate + ForSound > limit)
+        if (most is { } limit)
         {
-            rate = Math.Max(300, limit - ForSound);
-            unit = Math.Min(unit, Steps.First(s => rate >= s.From).Height);
+            // Whoever chose less also chose a smaller picture, even when the large one would come through. It's far less work
+            var space = Math.Max(300, limit - ForSound);
+            (rate, unit) = (Math.Min(rate, space), Math.Min(unit, Steps.First(s => space >= s.From).Height));
         }
 
         var by = Math.Min(1, unit / (double)p.Unit);

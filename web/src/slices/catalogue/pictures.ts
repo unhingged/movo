@@ -15,14 +15,14 @@ const picture = async (src: string) => { const i = new Image(); i.src = src; try
 /** 1280 points are enough for a laptop. On a large or a dense screen the whole picture comes. */
 const large = () => Math.max(innerWidth, (Math.min(innerHeight * 0.74, 900) * 16) / 9) * devicePixelRatio > 1600;
 
-/** Lettering made for white paper is shown in white. Without a part one can see through it isn't lettering, and movo writes the name itself. */
+/** Black lettering, made for white paper, is shown in white. Everything else keeps its colours: yellow letters with a thick black edge are dark on average too, and all in white they were one blot. The limit is the one of the apps (phone/find/colour.ts). Without a part one can see through it isn't lettering, and movo writes the name itself. */
 function ink(img: HTMLImageElement) {
   const w = 160, h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth)), at = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })!;
   at.drawImage(img, 0, 0, w, h);
-  const px = at.getImageData(0, 0, w, h).data, line = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const px = at.getImageData(0, 0, w, h).data;
   let count = 0, sum = 0;
-  for (let i = 0; i < px.length; i += 4) if (px[i + 3]! > 127) { count++; sum += 0.2126 * line(px[i]!) + 0.7152 * line(px[i + 1]!) + 0.0722 * line(px[i + 2]!); }
-  return !count || count > w * h * 0.9 ? '' : sum / count < 0.25 ? 'dark' : 'light';
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3]! > 127) { count++; sum += (px[i]! + px[i + 1]! + px[i + 2]!) / 765; }
+  return !count || count > w * h * 0.9 ? '' : sum / count < 0.2 ? 'dark' : 'light';
 }
 
 export function load(t: Pick<TitleCard, 'id' | 'hasBackdrop' | 'hasLettering'>) {

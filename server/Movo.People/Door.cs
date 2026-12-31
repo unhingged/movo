@@ -4,7 +4,7 @@ using Movo.Contracts;
 namespace Movo.People;
 
 /// <summary>Everybody who comes in goes through here: with a password, with Jellyfin, with an invite or with a new password.</summary>
-public sealed class Door(Db db, Sessions sessions, Passwords passwords, Tries tries, IPlayer player, Post post, TimeProvider clock)
+public sealed class Door(Db db, Sessions sessions, Passwords passwords, Tries tries, IPlayer player, Post post, Proof proof, TimeProvider clock)
 {
     static readonly TimeSpan Evenly = TimeSpan.FromSeconds(1);
 
@@ -22,7 +22,7 @@ public sealed class Door(Db db, Sessions sessions, Passwords passwords, Tries tr
     {
         person.SeenAt = clock.GetUtcNow();
         var token = await sessions.Start(person.Id, Devices.Full(device.Kind, device.Name), cancel);
-        return new(person.View(), token);
+        return new(person.View(), token) { Key = await proof.Half(cancel) };
     }
 
     /// <summary>The same words after the same time, whether the name is wrong, the password is, or there is no such person.</summary>

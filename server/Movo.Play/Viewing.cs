@@ -88,7 +88,7 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         {
             Id = key, PersonId = me.Id, SessionId = me.SessionId, TitleId = ask.TitleId, Covers = covers, Length = length, End = Math.Min(credits ?? double.MaxValue, length * Places.Seen), Wish = wish, HeardAt = clock.GetUtcNow(),
             Say = v => v.Now is not { } p ? throw new InvalidOperationException() : new(key, p.How, p.Why, p.Url, p.Hls, p.From, p.Length, ask.TitleId, name, film ? null : season, film ? null : number, episode, p.Facts, p.Sounds,
-                [.. p.Subtitles.Select(s => s with { Fresh = !v.Had.Contains(s.Id) })], p.Chapters, after) { Subtitle = v.Subtitle, Rate = p.Rate, Intro = Intro(look), Credits = credits, Waits = waits, Strip = p.Strip },
+                [.. p.Subtitles.Select(s => s with { Fresh = !v.Had.Contains(s.Id) })], p.Chapters, after) { Subtitle = v.Subtitle, Rate = p.Rate, Intro = Intro(look), Credits = credits, Waits = waits, Strip = p.Strip, OneSound = p.OneSound },
             Now = began, Subtitle = Reads(began, before), Had = began.Subtitles.Select(s => s.Id).ToHashSet(),
         };
         foreach (var old in all.Values.Where(x => x.PersonId == me.Id).OrderByDescending(x => x.HeardAt).Skip(Most - 1)) await Drop(old);

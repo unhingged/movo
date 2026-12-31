@@ -76,6 +76,15 @@ public sealed class PlayModule : IModule
         }).RunsMovo();
         api.ServiceProvider.GetRequiredService<IEngine>().Endpoints(play);
 
+        // Among the pictures, because it is one that moves, and it isn't watching: nobody's place or list changes
+        api.MapGet("/art/glimpse/{titleId}", async (string titleId, Glimpses glimpses, ILibrary library, HttpContext c) =>
+        {
+            // A title can leave the library a while before its piece is cleared away
+            if (!glimpses.Has(titleId) || await library.Of(titleId, c.RequestAborted) is not { Files.Count: > 0 } || glimpses.Take(titleId) is not var (file, mark)) return Results.NotFound();
+            c.Response.Headers.CacheControl = "private, max-age=86400, stale-while-revalidate=604800";
+            return Results.File(file, "video/mp4", entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{mark}\""), enableRangeProcessing: true);
+        });
+
         var pair = api.MapGroup("/pair");
         pair.MapPost("", (PairForm form, HttpContext c, Pairing pairing) => pairing.Begin(form, c)).AllowAnonymous();
         pair.MapGet("/{ticket}", (string ticket, Pairing pairing, Db db, Sessions sessions, Live live, CancellationToken cancel) => pairing.Look(ticket, db, sessions, live, cancel)).AllowAnonymous();

@@ -96,6 +96,40 @@ sealed class TestLengths : ILengths
     public int? Minutes(string path) => All.TryGetValue(path, out var m) ? m : null;
 }
 
+/// <summary>Makes pictures smaller as Play would, but only pretends to. A test says what comes of it.</summary>
+sealed class TestPress : IPress
+{
+    public static readonly byte[] Small = [.. "small"u8];
+    public Pressed Says { get; set; } = Pressed.Made;
+    /// <summary>The files it was asked for, by their names.</summary>
+    public List<string> Asked { get; } = [];
+    /// <summary>How wide the last one may be at most.</summary>
+    public int Most { get; private set; }
+    /// <summary>Somebody watches a film.</summary>
+    public bool Busy { get; set; }
+    public Task<bool> Ready(CancellationToken cancel) => Task.FromResult(!Busy);
+
+    public async Task<Pressed> Press(string from, string to, int wide, int high, int most, CancellationToken cancel)
+    {
+        Most = most;
+        Assert.NotNull(Art.Look(await System.IO.File.ReadAllBytesAsync(from, cancel)));
+        Asked.Add(Path.GetFileName(to));
+        if (Says is Pressed.Made) await System.IO.File.WriteAllBytesAsync(to, Small, cancel);
+        return Says;
+    }
+}
+
+/// <summary>Which titles have a short piece of film. A test says which.</summary>
+sealed class TestGlimpses : IGlimpses
+{
+    public HashSet<string> Some { get; } = [];
+    /// <summary>All that movo said somebody looks at.</summary>
+    public List<string> Asked { get; } = [];
+
+    public void Miss(IReadOnlyCollection<string> titleIds) => Asked.AddRange(titleIds);
+    public bool Has(string titleId) => Some.Contains(titleId);
+}
+
 /// <summary>movo with the real Catalogue, an invented TMDB, and a folder for films. Restart keeps the data and the films.</summary>
 sealed class Home : IAsyncDisposable
 {
@@ -111,6 +145,8 @@ sealed class Home : IAsyncDisposable
     public TestDisk Disk { get; } = new();
     public TestDisks Disks { get; } = new();
     public TestLengths Lengths { get; } = new();
+    public TestPress Press { get; } = new();
+    public TestGlimpses Glimpses { get; } = new();
     public IReleases Names { get; } = DispatchProxy.Create<IReleases, Reader>();
     public TestApp App { get; private set; } = null!;
     public string Movies => Path.Combine(folder, "Movies");
@@ -140,7 +176,7 @@ sealed class Home : IAsyncDisposable
     {
         s.AddHttpClient(Catalogue.Tmdb.Client).ConfigurePrimaryHttpMessageHandler(() => outside.GetTestServer().CreateHandler());
         s.AddLogging(l => l.AddProvider(Questions).AddFilter<Questions>("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information));
-        s.AddSingleton<TimeProvider>(Clock).AddSingleton<IHandle<LibraryChanged>>(Ears).AddSingleton<IHandle<Reachable>>(Ears).AddSingleton<Disk>(Disk).AddSingleton(Names).AddSingleton<IDisks>(Disks).AddSingleton<ILengths>(Lengths);
+        s.AddSingleton<TimeProvider>(Clock).AddSingleton<IHandle<LibraryChanged>>(Ears).AddSingleton<IHandle<Reachable>>(Ears).AddSingleton<Disk>(Disk).AddSingleton(Names).AddSingleton<IDisks>(Disks).AddSingleton<IPress>(Press).AddSingleton<IGlimpses>(Glimpses).AddSingleton<ILengths>(Lengths);
     }, [$"--data={Path.Combine(folder, "data")}", "--Outside:Tmdb=http://localhost/tmdb/", "--Outside:TmdbImages=http://localhost/tmdb/", .. settings]);
 
     public async Task Restart()

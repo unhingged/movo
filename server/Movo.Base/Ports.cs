@@ -53,6 +53,9 @@ public interface ICatalogue
 
     /// <summary>The file with the poster on this server's disk, for a letter. Null when there is none, or when it can't be fetched now.</summary>
     Task<string?> Poster(string titleId, CancellationToken cancel = default) => Task.FromResult<string?>(null);
+
+    /// <summary>The same for ffmpeg, which opens more than a letter does: it can be the smaller one, an AVIF.</summary>
+    Task<string?> Cover(string titleId, CancellationToken cancel = default) => Poster(titleId, cancel);
 }
 
 /// <summary>Enough to name a title and to give it its tags. Genres are English, as in <see cref="TitleInfo.Genres"/>.</summary>
@@ -120,6 +123,16 @@ public interface ILibrary
 
     /// <summary>While somebody holds a title, nothing of it is deleted. Hold it from before the first file is put in place until after Add, and dispose it then. Waits while it is being deleted.</summary>
     Task<IDisposable> Hold(string titleId, CancellationToken cancel = default) => Task.FromResult<IDisposable>(new MemoryStream());
+}
+
+/// <summary>The short silent pieces of films that movo makes for the top of Home on a TV. Only titles of the library have one.</summary>
+public interface IGlimpses
+{
+    /// <summary>Whether this title has one now. No disk and no database is asked, because pages with hundreds of titles want to know.</summary>
+    bool Has(string titleId);
+
+    /// <summary>Somebody is looking at these. Those that have none come next, the first one first.</summary>
+    void Miss(IReadOnlyCollection<string> titleIds);
 }
 
 // ---------- Indexers: finding a release and choosing one ----------
@@ -435,4 +448,26 @@ public interface ITracks
 
     /// <summary>When the lines of subtitles inside a video begin, with the text of a few of them from different places. Empty when the file has no list of them.</summary>
     IReadOnlyList<VideoLine> Lines(string path, long number, int texts);
+}
+
+/// <summary>Makes a picture smaller, in a way that nobody sees. Play has the program for it and knows when it is quiet here. The catalogue has the pictures, and says which.</summary>
+public interface IPress
+{
+    /// <summary>
+    /// From is a JPEG or PNG on this server's disk, so wide and so high. To ends in .avif, or in .webp for a picture one can see through. Most: a wider picture is made that wide. Works only while
+    /// nobody watches and ffmpeg has nothing else to do, on one picture at a time, and stops at once when that changes. Doesn't throw when it doesn't work out.
+    /// </summary>
+    Task<Pressed> Press(string from, string to, int wide, int high, int most = int.MaxValue, CancellationToken cancel = default);
+
+    /// <summary>Whether it could begin now. For whoever has to fetch a large picture first.</summary>
+    Task<bool> Ready(CancellationToken cancel = default);
+}
+
+/// <summary>Same: it doesn't get smaller, so it stays as it is. Broken: this one can't be read. Later: not now, and that goes for every picture.</summary>
+public enum Pressed { Made, Same, Broken, Later }
+
+public static class PictureSettings
+{
+    /// <summary>Pictures:Smaller. Off, movo only shows TMDB's own files: nothing is made smaller, and no picture of an episode sharper.</summary>
+    public static bool SmallerPictures(this IConfiguration config) => config.GetValue("Pictures:Smaller", true);
 }

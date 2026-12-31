@@ -176,9 +176,9 @@ static partial class Speech
 
     /// <summary>
     /// Everything that is said, from the list a Matroska file has of it. That takes a moment and reads a few kilobytes, where going through a large film would take minutes. Null when the file
-    /// has no such list.
+    /// has no such list. The lines lie all over the film, so before each one it asks whether the disk is needed for something else.
     /// </summary>
-    public static IReadOnlyList<Line>? Listed(string path, Facts f, Words w)
+    public static async Task<IReadOnlyList<Line>?> Listed(string path, Facts f, Words w, Func<Task> rest)
     {
         if (f.Form is not "matroska" || w.Codec is not ("subrip" or "ass" or "ssa" or "webvtt" or "text")) return null;
         try
@@ -222,23 +222,23 @@ static partial class Speech
 
             if (places.Count is 0 or > Most) return null;
             List<Line> all = [];
+            // What stands before the inside of a cluster is as long in nearly all of them, so only one that is different has to be looked at first
+            var before = 12L;
             foreach (var p in places.OrderBy(p => p.At))
             {
-                file.Position = p.Cluster;
-                if (Element(file) is not { Id: 0x1F43B675 } cluster) return null;
-                file.Position = cluster.Start + p.Inside;
-                if (Element(file) is not { Id: 0xA0 or 0xA3 } block || block.End < 0 || block.End - block.Start > 1 << 20 || block.End > file.Length) return null;
-                ReadOnlyMemory<byte> body = Body(file, block);
-                var lasts = p.Lasts;
-                if (block.Id == 0xA0)
+                await rest();
+                if (Block(p.Cluster + before + p.Inside) is not var (body, said))
                 {
-                    var inner = Inside(body).ToList();
-                    if (inner.Where(x => x.Id == 0x9B).Select(x => (long?)Number(x.Body.Span)).FirstOrDefault() is { } said) lasts = said * scale / 1e9;
-                    body = inner.FirstOrDefault(x => x.Id == 0xA1).Body;
+                    file.Position = p.Cluster;
+                    if (Element(file) is not { Id: 0x1F43B675 } cluster) return null;
+                    before = cluster.Start - cluster.At;
+                    if (Block(cluster.Start + p.Inside) is not var (again, saidAgain)) return null;
+                    (body, said) = (again, saidAgain);
                 }
 
+                var lasts = said * scale / 1e9 ?? p.Lasts;
                 // The number of the track, two bytes of time, one of marks, and then the words
-                var taken = body.Length > 0 && body.Span[0] != 0 ? byte.LeadingZeroCount(body.Span[0]) + 1 : 9;
+                var taken = Counted(body);
                 if (body.Length < taken + 3 || (body.Span[taken + 2] & 0x06) != 0) continue;
                 var text = Unpacked(body[(taken + 3)..], packed);
                 if (w.Codec is "ass" or "ssa") text = text.Split(',', 9) is { Length: 9 } fields ? fields[8] : "";
@@ -246,6 +246,19 @@ static partial class Speech
             }
 
             return all;
+
+            static int Counted(ReadOnlyMemory<byte> body) => body.Length > 0 && body.Span[0] != 0 ? byte.LeadingZeroCount(body.Span[0]) + 1 : 9;
+
+            // A block of this track, and how long its line lasts. Null when there is none at this place
+            (ReadOnlyMemory<byte> Body, long? Lasts)? Block(long at)
+            {
+                file.Position = at;
+                if (Element(file) is not { Id: 0xA0 or 0xA3 } block || block.End < 0 || block.End - block.Start > 1 << 20 || block.End > file.Length) return null;
+                ReadOnlyMemory<byte> body = Body(file, block);
+                var inner = block.Id == 0xA0 ? Inside(body).ToList() : [];
+                if (block.Id == 0xA0) body = inner.FirstOrDefault(x => x.Id == 0xA1).Body;
+                return Counted(body) is var n && n <= body.Length && (Number(body.Span[..n]) ^ 1L << 7 * n) == number ? (body, inner.Where(x => x.Id == 0x9B).Select(x => (long?)Number(x.Body.Span)).FirstOrDefault()) : null;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or OverflowException or InvalidDataException or IndexOutOfRangeException) { return null; }
     }

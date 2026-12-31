@@ -12,23 +12,25 @@ namespace Movo.Play;
 sealed class Glow(Programs programs, ICatalogue catalogue, ILogger<Glow> log)
 {
     const int Wide = 24, High = 36, Bins = 24, Most = 4000;
+    const string Small = ".avif";
     readonly ConcurrentDictionary<string, PosterLight> known = new();
     readonly SemaphoreSlim few = new(2);
 
     /// <summary>Null when there is no poster, or when it can't be read now.</summary>
     public async Task<PosterLight?> Of(string titleId, CancellationToken cancel)
     {
-        if (await catalogue.Poster(titleId, cancel) is not { } file) return null;
-        // By the file and not by the title: a title can get another poster
-        if (known.TryGetValue(file, out var light)) return light;
+        if (await catalogue.Cover(titleId, cancel) is not { } file) return null;
+        // By the file and not by the title: a title can get another poster. When only its file was made smaller, the light stays
+        var name = file.EndsWith(Small, StringComparison.Ordinal) ? file[..^Small.Length] : file;
+        if (known.TryGetValue(name, out var light)) return light;
         await few.WaitAsync(cancel);
         try
         {
-            if (known.TryGetValue(file, out light)) return light;
+            if (known.TryGetValue(name, out light)) return light;
             if (await Points(file, cancel) is not var (points, wide, high)) return null;
             light = Read(points, wide, high);
             if (known.Count >= Most) known.Clear();
-            return known[file] = light;
+            return known[name] = light;
         }
         catch (Exception e) when (e is Problem or IOException) { log.LogInformation("The colours of a poster couldn't be read: {Error}", e.GetType().Name); return null; }
         finally { few.Release(); }
@@ -40,8 +42,8 @@ sealed class Glow(Programs programs, ICatalogue catalogue, ILogger<Glow> log)
         time.CancelAfter(TimeSpan.FromSeconds(10));
         // A poster is 500 wide. Whatever is larger is made smaller, so no picture can fill the memory
         // "int" unpacks a JPEG with the same sums as browsers do. With another way, two colours that are nearly equally strong change places
-        var png = file.EndsWith(".png", StringComparison.Ordinal);
-        await using var one = programs.Ffmpeg([.. png ? (string[])[] : ["-idct", "int"], .. Programs.In(file, png ? "png_pipe" : "jpeg_pipe"),
+        var form = file.EndsWith(".png", StringComparison.Ordinal) ? "png_pipe" : file.EndsWith(Small, StringComparison.Ordinal) ? "mov" : "jpeg_pipe";
+        await using var one = programs.Ffmpeg([.. form is "jpeg_pipe" ? (string[])["-idct", "int"] : [], .. Programs.In(file, form),
             "-frames:v", "1", "-vf", "scale=w='min(iw,500)':h='min(ih,1000)':flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp", "-f", "image2pipe", "-c:v", "ppm", "pipe:1"]);
         try
         {

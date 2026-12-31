@@ -26,6 +26,7 @@ sealed class Strips
     readonly Films films;
     readonly Shelf shelf;
     readonly Abilities abilities;
+    readonly Hurry hurry;
     readonly TimeProvider clock;
     readonly ILogger<Strips> log;
     readonly long most;
@@ -37,9 +38,9 @@ sealed class Strips
         [System.Text.Json.Serialization.JsonIgnore] public long UsedAt { get; set; }
     }
 
-    public Strips(DataFolder data, IConfiguration settings, Programs programs, Films films, Shelf shelf, Abilities abilities, TimeProvider clock, ILogger<Strips> log)
+    public Strips(DataFolder data, IConfiguration settings, Programs programs, Films films, Shelf shelf, Abilities abilities, Hurry hurry, TimeProvider clock, ILogger<Strips> log)
     {
-        (this.data, this.programs, this.films, this.shelf, this.abilities, this.clock, this.log, Folder) = (data, programs, films, shelf, abilities, clock, log, data.In("strips"));
+        (this.data, this.programs, this.films, this.shelf, this.abilities, this.hurry, this.clock, this.log, Folder) = (data, programs, films, shelf, abilities, hurry, clock, log, data.In("strips"));
         // A film of two hours takes 7 MB in 1080p and 14 MB in 4K. 0 is none at all
         most = settings.GetValue<long?>("Play:StripRoom") ?? 5L << 30;
         try
@@ -205,24 +206,8 @@ sealed class Strips
 
         async Task<byte[]> Take(IReadOnlyList<double> places, double patience) => await Run(Making.Small(path, f, places, keys.Count > 0 ? 1 : 20, Wide, High, zscale), path, TimeSpan.FromSeconds(patience));
 
-        async Task<byte[]> Run(string[] arguments, string about, TimeSpan patience)
-        {
-            using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            time.CancelAfter(patience);
-            await using var one = programs.Ffmpeg(arguments, true);
-            using var all = new MemoryStream();
-            try
-            {
-                var part = new byte[81920];
-                // Never more than was asked for, whatever a file makes ffmpeg write
-                for (int n; all.Length <= Sheet * Frame && (n = await one.Out.ReadAsync(part, time.Token)) > 0;) all.Write(part, 0, n);
-                if (await one.Ended(time.Token) == 0) return all.ToArray();
-            }
-            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { }
-
-            log.LogDebug("Small pictures: {Trouble}", one.Trouble(about));
-            return [];
-        }
+        async Task<byte[]> Run(string[] arguments, string about, TimeSpan patience) =>
+            await hurry.Calmly(calm => programs.Quietly(arguments, Sheet * Frame, patience, about, why => log.LogDebug("Small pictures: {Trouble}", why), calm), cancel) ?? [];
     }
 
     bool Finish(string folder, string name, string path, double every, int count)

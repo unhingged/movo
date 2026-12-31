@@ -15,7 +15,17 @@ public sealed record Limit(int Count, LimitPer Per);
 
 public sealed record ProblemView(string Code, string Message, string? Field);
 
-public sealed record Me(PersonView? Person, bool SetupDone, string ServerName, string Version);
+public sealed record Me(PersonView? Person, bool SetupDone, string ServerName, string Version)
+{
+    /// <summary>The public half of this movo's lasting key, for somebody who is signed in. An app keeps it, and asks for a proof before it sends a sign-in again.</summary>
+    [Newer] public ServerKey? Key { get; init; }
+
+    /// <summary>For somebody who is signed in: this movo makes sharp pictures of episodes, at /api/art/{titleId}/{season}/{episode}/sharp. While one isn't made yet, that address says 404, and an app asks again. Without this it never asks.</summary>
+    [Newer] public bool SharpStills { get; init; }
+}
+
+/// <summary>An RSA key: N is the modulus and E the exponent, as bytes with the largest first, in base64url without "=".</summary>
+public sealed record ServerKey(string N, string E);
 
 /// <summary>Picture is the id of a drawing that the apps bring with them, such as "cat". No two people here have the same one. An app shows the letter of the name for null, and for an id that it doesn't know.</summary>
 public sealed record PersonView(string Id, string Name, string? Email, Role Role, bool SkipsApproval, Limit? Limit, string Via, DateTimeOffset? SeenAt, string? Picture);

@@ -13,8 +13,8 @@ public sealed class CatalogueModule : IModule
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
         services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Finder>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Scan>().AddSingleton<Pages>().AddSingleton<Asks>();
         services.AddSingleton<ICatalogue>(s => s.GetRequiredService<Titles>()).AddSingleton<ILibrary>(s => s.GetRequiredService<Library>());
-        services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>();
-        services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>();
+        services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>().AddHostedService<FolkLoop>();
+        services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>().AddHostedService<Smaller>().AddSingleton<Stills>().AddHostedService<StillLoop>();
         Scores.Services(services);
     }
 
@@ -22,6 +22,7 @@ public sealed class CatalogueModule : IModule
     {
         model.Entity<Answer>().ToTable("CatalogueAnswers").HasKey(a => a.Key);
         model.Entity<Known>(k => { k.ToTable("CatalogueKnown"); k.Property(x => x.Genres).AsJson(); });
+        model.Entity<Face>(f => { f.ToTable("CatalogueFaces"); f.Property(x => x.Id).ValueGeneratedNever(); });
         model.Entity<Folder>(f => { f.ToTable("CatalogueFolders"); f.HasIndex(x => x.Path).IsUnique(); });
         model.Entity<HeldRow>(f =>
         {

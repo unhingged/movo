@@ -62,7 +62,7 @@ public static class MovoHost
         services.ConfigureHttpJsonOptions(o => Json.Strict(Json.Set(o.SerializerOptions)));
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<Bus>().AddSingleton<Live>().AddSingleton<Tries>().AddSingleton<Secrets>().AddSingleton<IPasswordHasher<Person>, PasswordHasher<Person>>();
+        services.AddSingleton<Bus>().AddSingleton<Live>().AddSingleton<Tries>().AddSingleton<Secrets>().AddSingleton<Proof>().AddSingleton<IHandle<DataRestored>>(s => s.GetRequiredService<Proof>()).AddHostedService<ProofLoop>().AddSingleton<IPasswordHasher<Person>, PasswordHasher<Person>>();
         services.AddScoped<Sessions>().AddScoped<Settings>();
         foreach (var module in modules)
         {
@@ -87,12 +87,12 @@ public static class MovoHost
         app.Use(Small);
 
         var api = app.MapGroup("/api");
-        api.MapGet("/me", async (HttpContext c, Db db, Settings all) =>
+        api.MapGet("/me", async (HttpContext c, Db db, Settings all, Proof proof, IConfiguration config) =>
         {
             var server = await all.Get<ServerInfo>(c.RequestAborted);
             var me = Caller.Of(c.User) is { } caller ? await db.People.FindAsync([caller.Id], c.RequestAborted) : null;
             // People call their server "Nóra's movo", and that is nobody's business before they signed in
-            return new Me(me?.View(), server.SetupDone, me is null ? "" : server.Name, Version);
+            return new Me(me?.View(), server.SetupDone, me is null ? "" : server.Name, Version) { Key = me is null ? null : await proof.Half(c.RequestAborted), SharpStills = me is not null && config.SmallerPictures() };
         }).AllowAnonymous();
         foreach (var module in modules) module.Endpoints(api);
         api.MapFallback(() => { throw Problem.Missing("There is nothing at this address."); }).AllowAnonymous();

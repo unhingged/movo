@@ -22,7 +22,7 @@ static class Ebml
         return (id, at, at + taken, size < 0 ? -1 : at + taken + size);
     }
 
-    static (uint Id, long Size, int Taken)? Head(ReadOnlySpan<byte> from)
+    public static (uint Id, long Size, int Taken)? Head(ReadOnlySpan<byte> from)
     {
         if (from.Length < 2 || from[0] == 0) return null;
         var n = byte.LeadingZeroCount(from[0]) + 1;
@@ -45,6 +45,17 @@ static class Ebml
             yield return (id, body.Slice(at + taken, (int)size));
             at += taken + (int)size;
         }
+    }
+
+    /// <summary>What stands before a body: the id, and the size in its longest form.</summary>
+    public static byte[] Named(uint id, long size)
+    {
+        List<byte> all = [];
+        for (var shift = 24; shift >= 0; shift -= 8)
+            if (id >> shift is > 0 and var rest) all.Add((byte)rest);
+        all.Add(1);
+        for (var shift = 48; shift >= 0; shift -= 8) all.Add((byte)(size >> shift));
+        return [.. all];
     }
 
     public static long Number(ReadOnlySpan<byte> body)

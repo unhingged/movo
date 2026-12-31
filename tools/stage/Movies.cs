@@ -33,7 +33,7 @@ public sealed class Movies(TimeProvider clock)
 
     public void Map(IEndpointRouteBuilder at)
     {
-        at.MapGet("/t/p/{size}/{file}", (string file) => File.Exists(Worlds.Picture(file)) ? Results.File(Worlds.Picture(file), file.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg") : Results.NotFound());
+        at.MapGet("/t/p/{size}/{file}", (string file) => file.StartsWith("person-", StringComparison.Ordinal) ? Results.Bytes(Movo.Fakes.Outside.FakeTmdb.Portrait(file), "image/png") : File.Exists(Worlds.Picture(file)) ? Results.File(Worlds.Picture(file), file.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg") : Results.NotFound());
         var api = at.MapGroup("/3");
         api.AddEndpointFilter(async (c, next) => { Interlocked.Increment(ref asked); await Task.Delay(Slow); return await next(c); });
         api.AddEndpointFilter(async (c, next) => Down ? Results.StatusCode(503) : c.HttpContext.Request.Query["api_key"].ToString() is var key && (key.Contains("wrong") || key.StartsWith("0000", StringComparison.Ordinal)) || c.HttpContext.Request.Headers.Authorization.ToString().Contains("wrong") ? Results.Json(new { StatusCode = 7, StatusMessage = "Invalid API key." }, Snake, statusCode: 401) : await next(c));
@@ -46,12 +46,12 @@ public sealed class Movies(TimeProvider clock)
             var words = Fold(query);
             bool Fits(string name) => Fold(name) is var parts && words.All(w => parts.Any(p => p.StartsWith(w, StringComparison.Ordinal)));
             var titles = Some(kind).Where(t => kind != "person" && (Fits(t.Name) || t.Also.Any(Fits)) && ((year ?? first_air_date_year) is not { } y || t.Year == y)).Select(t => Card(t, kind == "multi"));
-            return Page(kind is "multi" or "person" ? titles.Concat(People.Where(Fits).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
+            return Page(kind is "multi" or "person" ? titles.Concat(People.Where(Fits).Select(p => new { Id = PersonId(p), MediaType = "person", Name = p, ProfilePath = Face(p), KnownFor = Of(p).Take(3).Select(t => Card(t, true)) })) : titles, page ?? 1);
         });
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}", (string kind, int id) => Find(kind, id) is { } t ? Say(Whole(t)) : None);
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}/recommendations", (string kind, int id) => Find(kind, id) is { } t ? Page(Some(kind).Where(o => o != t && o.Out is null && o.Genres.Intersect(t.Genres).Any()).OrderByDescending(o => o.Genres.Intersect(t.Genres).Count()).Select(o => Card(o)), 1) : None);
         api.MapGet("/tv/{id:int}/season/{n:int}", (int id, int n) => Find("tv", id) is { } t && n > 0 && n <= t.Seasons.Count ? Say(new { SeasonNumber = n, Episodes = t.Seasons[n - 1].Select((_, i) => Episode(t, n, i + 1)) }) : None);
-        api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, CombinedCredits = new { Cast = Of(p).Where(t => !Makers(t).Contains(p)).Select(t => Card(t, true)), Crew = Of(p).Where(t => Makers(t).Contains(p)).Select(t => Card(t, true)) } }) : None);
+        api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, ProfilePath = Face(p), CombinedCredits = new { Cast = Of(p).Where(t => !Makers(t).Contains(p)).Select(t => Card(t, true)), Crew = Of(p).Where(t => Makers(t).Contains(p)).Select(t => Card(t, true)) } }) : None);
         api.MapGet("/find/{number}", (string number) => { var hit = Known.Where(t => t.Imdb == number).ToList(); return Say(new { MovieResults = hit.Where(t => t.Kind is TitleKind.Movie).Select(t => Card(t)), TvResults = hit.Where(t => t.Kind is TitleKind.Series).Select(t => Card(t)) }); });
         // The other films of a collection aren't in the prototype. Only how many there are, and which one this is
         api.MapGet("/collection/{id:int}", (int id) => Known.FirstOrDefault(t => t.Kind is TitleKind.Movie && t.Number == id - 700_000) is { Facts: { } f } t && f["set"] is JsonArray set
@@ -67,6 +67,8 @@ public sealed class Movies(TimeProvider clock)
     /// <summary>Some films have two directors.</summary>
     static string[] Makers(Title t) => t.By.Split(", ");
     static int PersonId(string name) => 5000 + Array.IndexOf(People, name);
+    /// <summary>The names in the prototype are real, so the pictures are drawn and nobody's. Every fourth has none.</summary>
+    static string? Face(string name) => PersonId(name) % 4 == 3 ? null : $"/person-{PersonId(name)}.png";
     static int Genre(string name, TitleKind kind) => Genres[name] is var g && kind is TitleKind.Movie ? g.Movie : g.Series;
 
     static string[] Fold(string s) => new string([.. s.ToLowerInvariant().Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) is not UnicodeCategory.NonSpacingMark && c is not ('\'' or '’')).Select(c => char.IsLetterOrDigit(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -129,12 +131,12 @@ public sealed class Movies(TimeProvider clock)
         whole["alternative_titles"] = new { Titles = Array.Empty<object>() };
         whole["translations"] = new { Translations = t.Also.Select(n => new { Data = t.Kind is TitleKind.Movie ? (object)new { Title = n } : new { Name = n } }) };
         whole["images"] = new { Logos = new[] { Extra($"{t.Id}-logo.png") }.OfType<string>().Select(l => new { FilePath = l, Iso_639_1 = "en", Width = 1100, Height = 360, VoteAverage = 5, VoteCount = 4 }) };
-        var cast = t.Cast.Select((n, i) => new { Id = PersonId(n), Name = n, Order = i, Roles = new[] { new { Character = "" } } });
+        var cast = t.Cast.Select((n, i) => new { Id = PersonId(n), Name = n, Order = i, ProfilePath = Face(n), Roles = new[] { new { Character = "" } } });
         if (t.Kind is TitleKind.Movie)
         {
             whole["runtime"] = t.Minutes;
             whole["status"] = t.Out is null ? "Released" : "Post Production";
-            whole["credits"] = new { Cast = cast, Crew = Makers(t).Select(m => new { Id = PersonId(m), Name = m, Job = "Director" }) };
+            whole["credits"] = new { Cast = cast, Crew = Makers(t).Select(m => new { Id = PersonId(m), Name = m, Job = "Director", ProfilePath = Face(m) }) };
             return whole;
         }
 
@@ -143,7 +145,7 @@ public sealed class Movies(TimeProvider clock)
         // "To Be Determined" is Bluey, and nobody can follow that one in the prototype
         whole["status"] = t.Status == "Running" ? "Returning Series" : "Ended";
         whole["seasons"] = t.Seasons.Select((s, i) => new { SeasonNumber = i + 1, EpisodeCount = s.Count, AirDate = s[0].Date, Name = $"Season {i + 1}" });
-        whole["created_by"] = Makers(t).Select(m => new { Id = PersonId(m), Name = m });
+        whole["created_by"] = Makers(t).Select(m => new { Id = PersonId(m), Name = m, ProfilePath = Face(m) });
         whole["last_air_date"] = all.Last(e => string.CompareOrdinal(e.Date, today) <= 0).Date;
         whole["last_episode_to_air"] = all.Last(e => string.CompareOrdinal(e.Date, today) <= 0) is var last ? Episode(t, last.Season, last.Number) : null;
         whole["next_episode_to_air"] = all.FirstOrDefault(e => string.CompareOrdinal(e.Date, today) > 0) is { Season: > 0 } next ? Episode(t, next.Season, next.Number) : null;

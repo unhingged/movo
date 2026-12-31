@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Movo.Contracts;
 
 // Watching in movo itself. Seconds are numbers with a fraction, such as 3842.5.
@@ -16,7 +18,11 @@ public sealed record ScreenSound(string Codec, int Channels);
 /// What a screen says it can play. Containers: mp4, mov, mkv, webm, ts, hls. Hdr: hdr10, hdr10Plus, dolbyVision, hlg. Most is the largest picture and sound it wants, in
 /// kbit a second, and null is no limit.
 /// </summary>
-public sealed record PlayScreen(ScreenKind Kind, IReadOnlyList<string> Containers, IReadOnlyList<ScreenVideo> Video, IReadOnlyList<string> Hdr, IReadOnlyList<ScreenSound> Sound, int? Most = null);
+public sealed record PlayScreen(ScreenKind Kind, IReadOnlyList<string> Containers, IReadOnlyList<ScreenVideo> Video, IReadOnlyList<string> Hdr, IReadOnlyList<ScreenSound> Sound, int? Most = null)
+{
+    /// <summary>It has no HDR, but makes a normal picture of it by itself, as long as picture and sound come in one list. Then movo needn't convert the film.</summary>
+    [Newer] public bool Calms { get; init; }
+}
 
 // ---------- Playing ----------
 
@@ -84,6 +90,8 @@ public sealed record PlayStart(
     public EpisodeRef? Waits { get; init; }
     /// <summary>Null as long as they aren't made. movo tells the live topic "play/now" when they are there, and GET /play/{id} says it all again.</summary>
     public PlayStrip? Strip { get; init; }
+    /// <summary>Only the chosen sound is in what movo sends. Another one comes from another address, and the old one ends at once, as with another picture. Only said when it is so.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OneSound { get; init; }
     /// <summary>Those this person reads come first. Null when movo doesn't look for subtitles, or when this person may not ask.</summary>
     public IReadOnlyList<PlayFind>? Finds { get; init; }
 }

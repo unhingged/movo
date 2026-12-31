@@ -118,6 +118,16 @@ public class HostTests
     }
 
     [Fact]
+    public async Task An_app_hears_whether_there_are_sharp_pictures_of_episodes()
+    {
+        foreach (var (settings, makes) in new (string[], bool)[] { ([], true), (["--Pictures:Smaller=false"], false) })
+        {
+            await using var app = await TestApp.Start([], null, settings);
+            Assert.Equal(makes, (await (await app.SignIn("Nora")).Send("GET", "/api/me").Read<Me>()).SharpStills);
+        }
+    }
+
+    [Fact]
     public async Task Other_pages_cannot_act_and_problems_are_plain()
     {
         await using var app = await TestApp.Start([new Part()]);

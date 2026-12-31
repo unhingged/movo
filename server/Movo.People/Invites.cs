@@ -135,7 +135,7 @@ static class Invites
 
         async Task<JoinedView> In(Person who, bool isNew) =>
             form.Device is not { } device ? new(await door.LetIn(c, who, cancel), isNew) : App(await door.LetIn(who, device, cancel), isNew);
-        static JoinedView App(SignedInView app, bool isNew) => new(app.Person, isNew) { Token = app.Token };
+        static JoinedView App(SignedInView app, bool isNew) => new(app.Person, isNew) { Token = app.Token, Key = app.Key };
     }
 
     static async Task<JellyfinPerson> AskJellyfin(IPlayer player, JoinForm form, CancellationToken cancel)

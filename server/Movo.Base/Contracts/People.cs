@@ -36,7 +36,11 @@ public sealed record AppDevice(ScreenKind Kind, string Name);
 public sealed record SignInForm(string Name, string Password, AppDevice? Device = null);
 
 /// <summary>What an app gets. A browser gets the person alone, and a cookie.</summary>
-public sealed record SignedInView(PersonView Person, string Token);
+public sealed record SignedInView(PersonView Person, string Token)
+{
+    /// <summary>As in Me.</summary>
+    [Newer] public ServerKey? Key { get; init; }
+}
 
 // ---------- An account and its devices ----------
 
@@ -115,6 +119,8 @@ public sealed record JoinedView(PersonView Person, bool New)
     /// <summary>Only there for an app.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Token { get; init; }
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ServerKey? Key { get; init; }
 }
 
 // ---------- A new password ----------

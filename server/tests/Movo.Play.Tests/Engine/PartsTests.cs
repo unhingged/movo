@@ -11,8 +11,8 @@ public sealed class PartsTests(Clips clips)
         var film = await movo.Start(clips.Film, Projector.Chrome);
         Assert.Equal(Contracts.PlayHow.Repack, film.How);
         var lengths = Projector.Lengths(await movo.Text(film, "picture.m3u8"));
-        // Cut at 0, 5, 10, 15 and 20 seconds, because places to cut are 2.5 seconds apart
-        Assert.Equal([5, 5, 5, 5, 4], lengths.Select(l => Math.Round(l, 2)));
+        // Cut wherever it can be cut, because those places are 2.5 seconds apart
+        Assert.Equal([.. Enumerable.Repeat(2.5, 9), 1.5], lengths.Select(l => Math.Round(l, 2)));
         var at = 10d;
         for (var n = 0; n < lengths.Count; n++)
         {
@@ -31,11 +31,12 @@ public sealed class PartsTests(Clips clips)
     {
         await using var movo = await Projector.Open();
         var film = await movo.Start(clips.Film, Projector.Chrome);
-        var straight = Projector.Times(await movo.Put(film, lane, clips, 0, 1, 2, 3, 4));
+        var count = Projector.Lengths(await movo.Text(film, lane + ".m3u8")).Count;
+        var straight = Projector.Times(await movo.Put(film, lane, clips, [.. Enumerable.Range(0, count)]));
         await movo.Engine.End("one");
         // Somebody begins near the end and goes back
         var other = await movo.Start(clips.Film, Projector.Chrome, from: 21, id: "two");
-        var last = Projector.Times(await movo.Put(other, lane, clips, 4));
+        var last = Projector.Times(await movo.Put(other, lane, clips, count - 1));
         var second = Projector.Times(await movo.Put(other, lane, clips, 1));
         Assert.Equal(last[0], straight[^last.Count], 0.0015);
         Assert.Contains(straight, t => Math.Abs(t - second[0]) < 0.0015);
@@ -73,13 +74,13 @@ public sealed class PartsTests(Clips clips)
         var film = await movo.Start(path, Projector.Chrome, from: 11, most: most);
         Assert.Equal(most is null ? Contracts.PlayHow.Repack : Contracts.PlayHow.Convert, film.How);
         Assert.Equal(24, film.Length, 0.2);
-        var lengths = Projector.Lengths(await movo.Text(film, "picture.m3u8"));
-        foreach (var n in new[] { 2, 0 })
+        var (lengths, sounds) = (Projector.Lengths(await movo.Text(film, "picture.m3u8")), Projector.Lengths(await movo.Text(film, "in-2.m3u8")));
+        foreach (var n in new[] { 4, 0 })
         {
             var times = Projector.Times(await movo.Put(film, "picture", clips, n));
             Assert.Equal(10 + lengths.Take(n).Sum(), times[0], 0.02);
             Assert.Equal((int)Math.Round(lengths[n] * 24), times.Count);
-            Assert.Equal(10 + n * 4, Projector.Times(await movo.Put(film, "in-2", clips, n))[0], 0.06);
+            Assert.Equal(10 + sounds.Take(n).Sum(), Projector.Times(await movo.Put(film, "in-2", clips, n))[0], 0.06);
         }
     }
 
@@ -101,10 +102,10 @@ public sealed class PartsTests(Clips clips)
     {
         await using var movo = await Projector.Open();
         var film = await movo.Start(clips.Film, Projector.Chrome);
-        var picture = await movo.Put(film, "picture", clips, 0, 1, 2, 3, 4);
+        var picture = await movo.Put(film, "picture", clips, [.. Enumerable.Range(0, 10)]);
         var (code, trouble) = Clips.Run("ffmpeg", ["-v", "error", "-xerror", "-i", picture, "-f", "null", "-"], out _);
         Assert.True(code == 0 && trouble.Length == 0, trouble);
-        var sound = await movo.Put(film, "in-2", clips, 0, 1, 2, 3, 4);
+        var sound = await movo.Put(film, "in-2", clips, [.. Enumerable.Range(0, 12)]);
         (code, trouble) = Clips.Run("ffmpeg", ["-v", "error", "-xerror", "-i", sound, "-f", "null", "-"], out _);
         Assert.True(code == 0 && trouble.Length == 0, trouble);
     }

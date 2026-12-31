@@ -24,6 +24,8 @@ public sealed record Playing(
     public int Rate { get; init; }
     /// <summary>Null as long as they aren't made.</summary>
     public PlayStrip? Strip { get; init; }
+    /// <summary>Another sound needs another address.</summary>
+    public bool OneSound { get; init; }
 }
 
 /// <summary>How many films may be converted at the same time. The engine reads it whenever somebody starts or changes something, and what runs already goes on.</summary>

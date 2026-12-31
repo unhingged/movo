@@ -27,6 +27,26 @@ public sealed class ChoiceTests
 
     static string Path(Theatre home, PlayStart start) => home.Engine.Open[start.Id].Path;
 
+    /// <summary>Apps that are older than this field neither send it nor hear of it.</summary>
+    [Fact]
+    public async Task A_screen_can_say_that_it_makes_normal_colours_by_itself()
+    {
+        var (home, nora) = await Two();
+        await using var _ = home;
+        async Task<string> Ask(string more)
+        {
+            var ask = $$"""{"titleId":"{{Film}}","screen":{"kind":"appleTv","containers":["mp4"],"video":[{"codec":"hevc","bits":10,"height":2160}],"hdr":[],"sound":[{"codec":"eac3","channels":8}]{{more}} } }""";
+            using var answer = await nora.PostAsync("/api/play", new StringContent(ask, System.Text.Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            return await answer.Content.ReadAsStringAsync();
+        }
+
+        Assert.DoesNotContain("oneSound", await Ask(""), StringComparison.Ordinal);
+        Assert.False(home.Engine.Screen!.Calms);
+        Assert.Contains("\"oneSound\":true", await Ask(",\"calms\":true"), StringComparison.Ordinal);
+        Assert.True(home.Engine.Screen!.Calms);
+    }
+
     [Fact]
     public async Task The_copy_with_the_least_work_plays_and_the_best_picture_among_those()
     {

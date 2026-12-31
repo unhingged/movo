@@ -19,6 +19,7 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
 {
     readonly ConcurrentDictionary<string, Film> known = new(StringComparer.Ordinal);
     readonly SemaphoreSlim looking = new(3);
+    readonly List<(string Path, long Size, long Time, Task<Contents?> Film)> watched = [];
 
     /// <summary>Facts is null for a file that isn't a video.</summary>
     sealed record Film(long Size, long ChangedAt, Facts? Facts);
@@ -82,7 +83,7 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
         if (row?.Cuts is { } cuts) keys = [.. cuts.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(c => long.Parse(c, System.Globalization.CultureInfo.InvariantCulture) / 1000d)];
         else
         {
-            var all = await Keys.Of(path, facts, programs, cancel);
+            var all = await Keys.Of(path, facts, facts.Form is "matroska" ? await Contents(path) : null, programs, cancel);
             keys = all is null ? [] : [.. all.Select(k => Math.Round(k - facts.Start, 3)).Where(k => k > -0.02)];
             var text = string.Join(' ', keys.Select(k => ((long)Math.Round(k * 1000)).ToString(System.Globalization.CultureInfo.InvariantCulture)));
             // Not when the file has changed since then
@@ -91,6 +92,39 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
 
         if (known.TryGetValue(path, out var film) && film.Facts is { } f) known.TryUpdate(path, film with { Facts = f with { Keys = keys } }, film);
         return keys;
+    }
+
+    /// <summary>What a Matroska file says about itself, so that movo can give it to ffmpeg. Kept for the last few that somebody watched. Null when movo can't do that with this file.</summary>
+    public async Task<Contents?> Contents(string path)
+    {
+        if (Now(path) is not var (size, time)) return null;
+        Task<Contents?> film;
+        lock (watched)
+        {
+            var at = watched.FindIndex(w => w.Path == path && w.Size == size && w.Time == time);
+            var one = at >= 0 ? watched[at] : (Path: path, Size: size, Time: time, Film: Task.Run(Look));
+            film = one.Film;
+            if (at >= 0) watched.RemoveAt(at);
+            watched.RemoveAll(w => w.Path == path);
+            watched.Insert(0, one);
+            if (watched.Count > 8) watched.RemoveAt(8);
+        }
+
+        return await film;
+
+        Contents? Look()
+        {
+            try
+            {
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+                return Play.Contents.Of(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or OverflowException or ArgumentException or IndexOutOfRangeException)
+            {
+                log.LogDebug("The head of a film can't be read: {Kind}", e.GetType().Name);
+                return null;
+            }
+        }
     }
 
     static Facts? Read(string text)

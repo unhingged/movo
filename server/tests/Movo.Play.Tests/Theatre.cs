@@ -52,13 +52,14 @@ public sealed class FakeEngine : IEngine
     Playing Say(string id, string path, Wish wish)
     {
         var look = Inside(path)!;
-        return new(PlayHow.AsIs, [], $"/api/play/s/token-{id}/film.mp4", false, wish.From, look.Length, look.Facts, [.. look.Sounds.Select(s => s with { On = wish.Sound is null ? s.On : s.Id == wish.Sound })], Subtitles, look.Chapters);
+        return new(PlayHow.AsIs, [], $"/api/play/s/token-{id}/film.mp4", false, wish.From, look.Length, look.Facts, [.. look.Sounds.Select(s => s with { On = wish.Sound is null ? s.On : s.Id == wish.Sound })], Subtitles, look.Chapters) { OneSound = Screen?.Calms is true };
     }
 
     public Task<Playing> Start(string id, string path, PlayScreen screen, Wish wish, CancellationToken cancel = default)
     {
         if (Refuses is not null) throw Refuses;
         Open[id] = (path, wish);
+        Screen = screen;
         return Task.FromResult(Say(id, path, wish));
     }
 
@@ -70,6 +71,8 @@ public sealed class FakeEngine : IEngine
     }
 
     public PlayStrip? Strip { get; set; }
+    /// <summary>What the last one who began said about their screen.</summary>
+    public PlayScreen? Screen { get; private set; }
     public event Action<string>? Drawn;
 
     /// <summary>The small pictures of what plays are ready.</summary>

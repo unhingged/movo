@@ -6,7 +6,7 @@ using Movo.Contracts;
 namespace Movo.Catalogue;
 
 /// <summary>Puts together what the screens show: titles from TMDB, with where each one stands in this household.</summary>
-public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, TimeProvider clock)
+public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, Live live, TimeProvider clock, IGlimpses? glimpses = null)
 {
     DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
@@ -30,7 +30,8 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
         return [.. cards.Select(c => had.TryGetValue(c.Id, out var f) ? Lasts(c, f) : c)];
     }
 
-    public static TitleCard Card(Known k, Standing standing) => new(k.Id, k.Kind, k.Name, k.Year, k.Overview, k.Rating, k.Genres, standing) { HasPoster = k.Poster is not null, HasBackdrop = k.Backdrop is not null };
+    /// <summary>Every card in movo is made here. Whether there is a short piece of the film is known without a look at the disk or into the database, because a library can show 200 at once.</summary>
+    TitleCard Card(Known k, Standing standing) => new(k.Id, k.Kind, k.Name, k.Year, k.Overview, k.Rating, k.Genres, standing) { HasPoster = k.Poster is not null, HasBackdrop = k.Backdrop is not null, Glimpse = glimpses?.Has(k.Id) is true };
 
     public async Task<Dictionary<string, Standing>> Standings(IReadOnlyCollection<string> ids, Caller who, CancellationToken cancel)
     {
@@ -50,7 +51,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
 
     // ---------- Discover ----------
 
-    public async Task<DiscoverView> Discover(Caller who, string language, CancellationToken cancel)
+    public async Task<DiscoverView> Discover(Caller who, CancellationToken cancel)
     {
         var region = await tmdb.Region(cancel);
         // From Monday on, so the answer is one for the whole week and there is something to show when TMDB is away
@@ -80,12 +81,13 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
             try
             {
                 var f = (await tmdb.About(k.Id, cancel)).Value;
-                return Lasts(cards[k.Id], f) with { HasLettering = f.Lettering(language) is not null };
+                return Lasts(cards[k.Id], f) with { HasLettering = f.Lettering(Tmdb.Ours) is not null };
             }
             catch (Problem) { return cards[k.Id]; }
         }));
-        return new(leads, [.. rows.Select(r => new DiscoverRow(r.Key, r.Name, [.. r.Titles.DistinctBy(k => k.Id).Select(k => cards[k.Id])]))], Enumerable.Range(0, 4).Select(i => Got(i)?.OldSince).Min())
-        { Popular = [.. trending.DistinctBy(k => k.Id).Select(k => cards[k.Id])] };
+        var top = await Top([.. lead.Concat(fresh).Select(k => k.Id).Distinct()], cancel);
+        return new([.. leads.Select(top)], [.. rows.Select(r => new DiscoverRow(r.Key, r.Name, [.. r.Titles.DistinctBy(k => k.Id).Select(k => top(cards[k.Id]))]))], Enumerable.Range(0, 4).Select(i => Got(i)?.OldSince).Min())
+        { Popular = [.. trending.DistinctBy(k => k.Id).Select(k => top(cards[k.Id]))] };
     }
 
     /// <summary>
@@ -213,7 +215,37 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
     public async Task<MakerTitles> Maker(int id, Caller who, CancellationToken cancel)
     {
         var (maker, _) = await tmdb.Maker(id, cancel);
-        return new(id, maker.Name ?? "", await Cards(maker.Titles().Select(i => i.Known(null)!), who, cancel));
+        return new(id, maker.Name ?? "", await Cards(maker.Titles().Select(i => i.Known(null)!), who, cancel)) { HasPicture = (await tmdb.Faces([id], cancel)).Count > 0, Does = maker.Does, Parts = maker.Parts ?? [] };
+    }
+
+    /// <summary>Everybody in a title. When movo asked about it before it wanted to know them and nobody answers now, it is the few it has.</summary>
+    public async Task<Everybody> People(string id, CancellationToken cancel)
+    {
+        var kind = Tmdb.Read(id).Kind;
+        if (await tmdb.Everybody(id, cancel) is not { } all)
+        {
+            var full = (await tmdb.About(id, cancel)).Value;
+            if (await tmdb.Everybody(id, cancel) is null && await Newer(id, full, TimeSpan.FromSeconds(10), cancel) is { } newer) full = newer;
+            all = await tmdb.Everybody(id, cancel) ?? Folk.Of(full, kind).All!;
+        }
+
+        var faces = await tmdb.Faces([.. all.Cast.Concat(all.Crew).Select(p => p.Id).Distinct()], cancel);
+        return new(Credits(all.Cast, faces), Credits(all.Crew, faces));
+    }
+
+    static IReadOnlyList<Credit> Credits(IEnumerable<Somebody> some, IReadOnlyDictionary<int, string> faces) => [.. some.Select(p => new Credit(p.Id, p.Name, p.As) { HasPicture = faces.ContainsKey(p.Id) })];
+
+    /// <summary>What movo knew before it wanted to know the people is asked for once more. The page doesn't wait long for that: it shows what is there, and hears when there is more.</summary>
+    async Task<Full> Newer(string id, Full had, TimeSpan patience, CancellationToken cancel)
+    {
+        var again = tmdb.Again(id);
+        try { return await again.WaitAsync(patience, cancel); }
+        catch (Problem) { return had; }
+        catch (TimeoutException)
+        {
+            _ = again.ContinueWith(t => t.IsCompletedSuccessfully && t.Result.Everybody is not null ? live.Changed("titles") : Task.CompletedTask, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            return had;
+        }
     }
 
     /// <summary>Titles of both kinds that share the most genres with this one, and among those the best known first.</summary>
@@ -237,6 +269,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
     public async Task<TitleView> Title(string id, Caller who, string language, CancellationToken cancel)
     {
         var (full, old) = await tmdb.About(id, cancel, whole: true);
+        if (full.Everybody is null) full = await Newer(id, full, TimeSpan.FromMilliseconds(700), cancel);
         var (worth, credit, awards) = await scores.Of(id, full, cancel);
         var (kind, now) = (Tmdb.Read(id).Kind, clock.GetUtcNow());
         var files = await library.Rows(id, cancel);
@@ -248,19 +281,21 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
         var here = files.SelectMany(f => f.Episodes).ToHashSet();
         var seasons = kind is TitleKind.Movie ? [] : Titles.Seasons(full).Where(s => s.SeasonNumber > 0 || here.Any(e => e.Season == 0)).ToList();
         var known = full.Known(kind);
-        var credits = full.AggregateCredits ?? full.Credits;
+        var row = Folk.Shown(full, kind);
+        var (by, cast) = (Folk.Makers(full, kind).ToList(), ((full.AggregateCredits ?? full.Credits)?.Cast ?? []).Where(p => p.Name is not null).Take(6).ToList());
+        var faces = await tmdb.Faces([.. row.Select(p => p.Id).Concat(by.Concat(cast).Select(p => p.Id)).Distinct()], cancel);
         var spoken = Languages.GetValueOrDefault(full.OriginalLanguage ?? "en") ?? "Its own language";
         return new(
             id, kind, full.Shown, full.Original, known.Overview, known.Year, Dates.Of(full.LastAirDate)?.Year, full.Released, full.Running, Titles.Minutes(full), known.Rating, known.Genres, spoken,
-            [.. (kind is TitleKind.Movie ? full.Credits?.Crew ?? [] : full.CreatedBy ?? []).Where(p => p.Name is not null).DistinctBy(p => p.Id).Take(3).Select(p => new Credit(p.Id, p.Name!, null))],
-            [.. (credits?.Cast ?? []).Where(p => p.Name is not null).Take(6).Select(p => new Credit(p.Id, p.Name!, p.Character ?? p.Roles?.FirstOrDefault()?.Character))],
+            Credits(by.Select(p => new Somebody(p.Id, p.Name!, null)), faces), Credits(cast.Select(p => new Somebody(p.Id, p.Name!, Folk.Part(p))), faces),
             Playable(full).Where(v => v.Language is null or "en").Select(v => v.Key).FirstOrDefault() is { } trailer ? $"https://www.youtube.com/watch?v={trailer}" : null,
             [.. seasons.Select(s => new SeasonView(s.SeasonNumber, s.EpisodeCount, Dates.Of(s.AirDate), Marks(full, s, here, open, now)))],
             full.NextEpisodeToAir is { } n && Dates.Of(n.AirDate) > Today ? new(n.SeasonNumber, n.EpisodeNumber, Name(n), Dates.Of(n.AirDate), n.Runtime, false, EpisodeMark.Soon) : null,
             Stand(held is { GoneAt: null } ? held : null, open, who), open is null ? null : Seen(open, who), Copy(files, open, spoken), who.RunsMovo ? [.. files.Select(f => new TitleFile(Disc.Shown(f.Path), f.Size, f.SetId, f.Episodes, f.Facts))] : null,
             held?.AddedAt, held?.GoneAt, owners, known.Poster is not null, old)
         {
-            Frees = who.RunsMovo && files.Count > 0 ? await Frees(id, cancel) : null, Scores = worth, ScoreCredits = credit, Awards = awards, HasBackdrop = known.Backdrop is not null, HasLettering = full.Lettering(language) is not null,
+            People = Credits(row, faces), Everybody = full.Everybody,
+            Frees = who.RunsMovo && files.Count > 0 ? await Frees(id, cancel) : null, Scores = worth, ScoreCredits = credit, Awards = awards, HasBackdrop = known.Backdrop is not null, HasLettering = full.Lettering(Tmdb.Ours) is not null, Glimpse = glimpses?.Has(id) is true,
             Trailers = [.. Playable(full).OrderBy(v => v.Language == language ? 0 : v.Language is null or "en" ? 1 : v.Language == full.OriginalLanguage ? 2 : 3).Take(3).Select(v => new TrailerView(v.Key!, v.Name is { Length: > 0 } called ? called : "Trailer", v.Language, v.Official))],
             Tagline = full.Tagline is { Length: > 0 } line ? line : null, Status = Status(full.Status), Age = full.Age is { } age ? new(age.Label, age.Country) : null,
             Countries = Names(full.ProductionCountries), Studios = Names(full.ProductionCompanies), Networks = Names(full.Networks), Collection = full.BelongsToCollection is { } saga ? await Part(saga, id, cancel) : null,
@@ -351,8 +386,8 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
         await using var scope = scopes.CreateAsyncScope();
         var open = (await scope.ServiceProvider.GetRequiredService<IRequests>().Open([id], cancel)).GetValueOrDefault(id);
         var marks = Marks(full, season, [.. files.SelectMany(f => f.Episodes)], open, clock.GetUtcNow());
-        var told = ((await tmdb.Season(id, number, cancel))?.Value.Episodes ?? []).DistinctBy(e => e.EpisodeNumber).ToDictionary(e => e.EpisodeNumber);
-        return [.. marks.Select((mark, i) => told.GetValueOrDefault(i + 1) is { } e ? new EpisodeView(number, i + 1, Name(e), Dates.Of(e.AirDate), e.Runtime is > 0 ? e.Runtime : null, e.StillPath is not null, mark) : new(number, i + 1, $"Episode {i + 1}", null, null, false, mark))];
+        var told = ((await tmdb.Season(id, number, cancel, words: true))?.Value.Episodes ?? []).DistinctBy(e => e.EpisodeNumber).ToDictionary(e => e.EpisodeNumber);
+        return [.. marks.Select((mark, i) => told.GetValueOrDefault(i + 1) is { } e ? new EpisodeView(number, i + 1, Name(e), Dates.Of(e.AirDate), e.Runtime is > 0 ? e.Runtime : null, e.StillPath is not null, mark) { Overview = e.Overview } : new(number, i + 1, $"Episode {i + 1}", null, null, false, mark))];
     }
 
     public async Task<PlayView> Play(string id, CancellationToken cancel)

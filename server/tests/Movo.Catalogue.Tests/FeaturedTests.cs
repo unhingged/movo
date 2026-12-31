@@ -26,13 +26,13 @@ public class FeaturedTests
     }
 
     [Theory]
-    [InlineData("m-103", "hu-HU,hu;q=0.9,en;q=0.8", "original-l-103-hu.png")]
-    [InlineData("m-103", "en;q=0.5,hu", "original-l-103-hu.png")]
+    [InlineData("m-103", "hu-HU,hu;q=0.9,en;q=0.8", "original-l-103-en.png")]
+    [InlineData("m-103", "en;q=0.5,hu", "original-l-103-en.png")]
     [InlineData("m-103", "de-DE,de", "original-l-103-en.png")]
     [InlineData("m-103", null, "original-l-103-en.png")]
-    [InlineData("m-108", "ja", "original-l-108-ja.png")]
+    [InlineData("m-108", "ja", "original-l-108-en.png")]
     [InlineData("m-110", "en-GB", "w500-l-110-en-drawn.png")]
-    public async Task Lettering_comes_in_the_persons_language_then_English_and_as_a_png(string title, string? language, string mark)
+    public async Task Lettering_comes_in_English_whatever_the_device_speaks_and_as_a_png(string title, string? language, string mark)
     {
         await using var home = await Home.Start();
         var aron = await home.App.SignIn("Aron");

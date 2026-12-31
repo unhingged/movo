@@ -12,14 +12,21 @@ import { B } from './B';
 import { Bar } from './Bar';
 import { film, thread, type Reel, type Trouble } from './film';
 import { I } from './icons';
-import { nextSmaller, PicturePanel, SoundPanel, type Size } from './Panels';
+import { About, Chapters, Episodes, Shelf, wordsOf, type LowName } from './Low';
+import { Menu, MENUS, nextSmaller, SoundMenu, SpeedMenu, SubsMenu, type MenuName, type Size } from './Menu';
+import { Missing, NextOne } from './Next';
 import { Said } from './Said';
 import { screen } from './screen';
+import { useSought } from './sought';
+import { useTall } from './tall';
 import type { PlayAsk, PlayChange, PlayStart } from '../../api/types';
+import { steer } from './steer';
 import { clamp, ends, time } from './words';
 import { fault, Wrong, type Fault } from './Wrong';
 
 export interface Spot { titleId: string; season?: number; episode?: number; from?: number }
+/** The keys of what can be opened. */
+const OWN: Record<string, MenuName | LowName | undefined> = { s: 'subs', a: 'sound', i: 'info', e: 'eps' };
 interface Like { size: Size; vol: number; mute: boolean }
 const like = (): Like => { try { return { size: 'normal', vol: 1, mute: false, ...JSON.parse(recall('movo.play') ?? '{}') as Partial<Like> }; } catch { return { size: 'normal', vol: 1, mute: false }; } };
 /* A smaller picture and another speed count until the page is closed: nobody wants the picture for the train at home */
@@ -34,8 +41,8 @@ const phoneFull = (v: HTMLVideoElement) => v as HTMLVideoElement & { webkitEnter
 export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boolean) => void; onNext: (e: { season: number; episode: number }) => void }) {
   const me = usePerson(), v = film(), box = useRef<HTMLElement>(null), picture = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState<PlayStart | null>(null), [wrong, setWrong] = useState<Fault | null>(null), [waits, setWaits] = useState(true), [on, setOn] = useState(true), [at, setAt] = useState(of.from ?? 0), [had, setHad] = useState(0), [pull, setPull] = useState<number | null>(null);
-  const [panel, setPanel] = useState<'' | 'sound' | 'picture'>(''), [ui, setUi] = useState(true), [silent, setSilent] = useState(false), [full, setFull] = useState(false), [small, setSmall] = useState(false), [jumped, setJumped] = useState<{ n: number; by: number } | null>(null);
-  const [sub, setSub] = useState(''), [most, setMost] = useState(lately.most), [rate, setRate] = useState(lately.rate), [mine, setMine] = useState(like), [stay, setStay] = useState(false), [left, setLeft] = useState(10);
+  const [panel, setPanel] = useState<'' | MenuName | LowName>(''), [ui, setUi] = useState(true), [silent, setSilent] = useState(false), [full, setFull] = useState(false), [small, setSmall] = useState(false), [jumped, setJumped] = useState<{ n: number; by: number; lent: boolean } | null>(null);
+  const [sub, setSub] = useState(''), [most, setMost] = useState(lately.most), [rate, setRate] = useState(lately.rate), [mine, setMine] = useState(like), [stay, setStay] = useState(false), [left, setLeft] = useState(10), [shift, setShift] = useState(0), [all, setAll] = useState(false), [lent, setLent] = useState(0);
   /** Counts each time the video gets another address. */
   const [load, setLoad] = useState(0);
   const { titleId, season, episode } = of, more = useMore(titleId, now?.waits?.season);
@@ -77,7 +84,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
   useEffect(() => {
     place.current = { at: of.from ?? 0, sure: false };
     plain.current = false;
-    setStay(false); setLeft(10); setPanel(''); setOn(true); setAt(of.from ?? 0);
+    setStay(false); setLeft(10); setPanel(''); setShift(0); setLent(0); setOn(true); setAt(of.from ?? 0);
     void begin(of.from);
     return () => { turn.current++; };
   }, [begin]);
@@ -217,6 +224,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
   }, [wrong]);
 
   // ---------- What somebody does ----------
+  const words = now ? wordsOf(now) : [];
   const length = now?.length ?? 0, seek = (to: number) => {
     const s = clamp(to, 0, Math.max(0, length - 0.5));
     if (!now || !ready.current) return;
@@ -224,27 +232,32 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
     place.current = { at: s, sure: true };
     setAt(s); wake();
   };
-  const jump = (by: number) => { seek(v.currentTime + by); setJumped({ n: (jumped?.n ?? 0) + 1, by }); };
+  // What did they say? Going back without subtitles brings them until one is there again
+  const spoken = now?.sounds.find((s) => s.on)?.language, could = !sub && spoken ? now?.subtitles.find((s) => s.language === spoken && !s.forced && !s.picture) : undefined;
+  const jump = (by: number) => { const lend = by < 0 && !!could && ready.current; if (lend) setLent(Math.max(at < lent ? lent : 0, v.currentTime)); seek(v.currentTime + by); setJumped({ n: (jumped?.n ?? 0) + 1, by, lent: lend }); };
   const toggle = () => { if (wrong) return; if (on) { setOn(false); if (ready.current) v.pause(); } else { setOn(true); if (now) go(); } wake(); };
   const setVol = (vol: number) => setMine((m) => ({ ...m, vol: clamp(vol, 0, 1), mute: vol <= 0 }));
   const mute = () => setMine((m) => (m.mute ? { ...m, mute: false, vol: m.vol || 0.5 } : { ...m, mute: true }));
-  const open = (p: 'sound' | 'picture') => (panel === p ? shut() : now && setPanel(p));
+  const open = (p: MenuName | LowName) => { if (panel === p) shut(); else if (now && (p !== 'eps' || words.some(([k]) => k === 'eps'))) setPanel(p); };
   const shut = () => { const was = panel; setPanel(''); if (was) requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`.wp-p${was}`)?.focus({ preventScroll: true })); };
-  const choose = (s: string) => {
-    if (!now || s === sub) return;
-    const to = now.subtitles.find((x) => x.id === s), from = now.subtitles.find((x) => x.id === sub);
+  const choose = (s: string, of = now) => {
+    if (!of || s === sub) return;
+    const to = of.subtitles.find((x) => x.id === s), from = of.subtitles.find((x) => x.id === sub);
     setSub(s);
     if (sub) lastSub.current = sub;
     if (to?.picture) void change({ burn: s }); else if (from?.picture) void change({ burn: '', subtitle: s });
-    else void api('PUT', `/play/${encodeURIComponent(now.id)}`, { subtitle: s }).catch(() => undefined);
+    else void api('PUT', `/play/${encodeURIComponent(of.id)}`, { subtitle: s }).catch(() => undefined);
   };
-  const words = () => { const l = now?.subtitles.filter((s) => !s.picture) ?? []; choose(sub ? '' : l.find((s) => s.id === lastSub.current)?.id ?? l.find((s) => !s.forced)?.id ?? l[0]?.id ?? ''); };
+  const onOff = () => { const l = now?.subtitles.filter((s) => !s.picture) ?? []; choose(sub ? '' : l.find((s) => s.id === lastSub.current)?.id ?? l.find((s) => !s.forced)?.id ?? l[0]?.id ?? ''); };
+  const find = useSought(now, setNow, choose);
   const less = nextSmaller(most, now?.rate), smaller = (m: number) => { lately.most = m; setMost(m); setPanel(''); void change({ most: m }); };
   const pip = 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled, canFull = document.fullscreenEnabled || !!phoneFull(v).webkitEnterFullscreen;
   const window_ = () => void (document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => undefined);
   const wide = () => { if (document.fullscreenElement) void document.exitFullscreen(); else if (document.fullscreenEnabled) void box.current!.requestFullscreen().catch(() => undefined); else phoneFull(v).webkitEnterFullscreen?.(); };
   const leave = (done?: boolean) => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined); onLeave(done); };
   const next = () => { if (now?.next) onNext(now.next); };
+  /** To a chapter, or to the beginning: what was open closes, and the keys go to the film again. */
+  const leap = (to: number) => { setPanel(''); seek(to); box.current!.focus({ preventScroll: true }); };
 
   // ---------- The next episode ----------
   const mark = !now ? Infinity : now.next ? now.credits ?? length - 10 : now.waits ? now.credits ?? length - 30 : Infinity, near = at >= mark && !panel && !wrong && pull === null, goesOn = near && !!now?.next, lacks = near && !!now?.waits && !stay;
@@ -294,12 +307,13 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
     if (k === 'Escape') { run(() => (panel ? shut() : leave())); return; }
     if (wrong) return;
     if ((k === ' ' && !button) || k === 'k') run(toggle);
-    else if (panel && k.startsWith('Arrow')) return;
+    else if (OWN[k]) run(() => open(OWN[k]!));
+    else if (panel && k.startsWith('Arrow')) run(() => steer(box.current!, panel, k));
     else if (t.matches('input[type="range"]') && /^(Arrow|Home|End)/.test(k)) wake();
     else if (k === 'ArrowLeft' || k === 'ArrowRight') run(() => jump(k === 'ArrowLeft' ? -10 : 10));
     else if (k === 'ArrowUp' || k === 'ArrowDown') run(() => { setVol((mine.mute ? 0 : mine.vol) + (k === 'ArrowUp' ? 0.1 : -0.1)); wake(); });
     else if ((k === 'Home' || k === 'End') && t.closest('.wp-bar')) run(() => seek(k === 'Home' ? 0 : length - 15));
-    else if (k === 'f' && canFull) run(wide); else if (k === 'm') run(() => { mute(); wake(); }); else if (k === 'c') run(() => { words(); wake(); }); else if (k === 'p' && pip) run(window_); else if (k === 'n' && now?.next) run(next); else if (k === 's') run(() => open('sound'));
+    else if (k === 'f' && canFull) run(wide); else if (k === 'm') run(() => { mute(); wake(); }); else if (k === 'c') run(() => { onOff(); wake(); }); else if (k === 'p' && pip) run(window_); else if (k === 'n' && now?.next) run(next);
   };
   useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
 
@@ -315,52 +329,65 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
 
   // It didn't begin: there is no place to show, and only its page knows the name
   const none = !now && !!wrong, about = useQuery({ ...titleQuery(of.titleId), enabled: none }).data;
-  const see = pull ?? at, name = now?.name ?? about?.name ?? '', level = mine.mute ? 0 : Math.round(mine.vol * 100), plays = on && !wrong && !waits, chosen = now?.subtitles.find((s) => s.id === sub), intro = now?.intro, asked = more.request && !['ready', 'declined'].includes(more.request.state) ? more.request : null;
+  const see = pull ?? at, name = now?.name ?? about?.name ?? '', level = mine.mute ? 0 : Math.round(mine.vol * 100), plays = on && !wrong && !waits, chosen = now?.subtitles.find((s) => s.id === sub), helps = !chosen && at < lent ? could : undefined, intro = now?.intro, skips = !!intro && at >= intro.from && at < intro.to - 3 && !wrong && !panel;
+  const menu = MENUS.find(([k]) => k === panel)?.[0], low = panel === 'info' || panel === 'eps' ? panel : '', lastMenu = useRef<MenuName>('subs'), seen = useRef({ info: false, eps: false });
+  // What was open stays in the page, so it can fade
+  if (menu) lastMenu.current = menu;
+  if (low) seen.current[low] = true;
+  useTall(box, wrong ? '' : low, `${!!now} ${goesOn} ${lacks} ${skips} ${low}`);
+  // The three large buttons go while the small window is open, so the keyboard goes to the way back, and from there to the middle again
+  useLayoutEffect(() => {
+    const f = document.activeElement, far = box.current!.querySelector('.wp-apart'), mid = box.current!.querySelector('.wp-mid');
+    if (small && mid?.contains(f)) far?.querySelector<HTMLElement>('.b')?.focus({ preventScroll: true });
+    else if (!small && f === document.body) mid?.querySelector<HTMLElement>('.wp-play')?.focus({ preventScroll: true });
+  }, [small]);
   return createPortal(
     <section
-      ref={box} className="wp" tabIndex={-1} role="region" aria-label={name ? `${name}, playing` : 'Player'} data-ui={ui || !on || wrong || waits || panel ? 'on' : 'off'} data-state={plays ? 'on' : 'off'} data-panel={wrong ? '' : panel} data-wait={(waits && !wrong) || undefined} data-next={goesOn || lacks || undefined} data-none={none || undefined}
+      ref={box} className="wp wn wn-web" tabIndex={-1} role="region" aria-label={name ? `${name}, playing` : 'Player'} data-ui={ui || !on || wrong || waits || panel ? 'on' : 'off'} data-state={plays ? 'on' : 'off'} data-panel={wrong ? '' : panel} data-menu={(!!menu && !wrong) || undefined} data-low={(!!low && !wrong) || undefined} data-wait={(waits && !wrong) || undefined} data-next={goesOn || lacks || undefined} data-none={none || undefined} data-lent={!!helps || undefined}
       onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }} onPointerDownCapture={feel} onPointerLeave={() => wake(900)} onFocus={(e) => { if (e.target.closest('.wp-ui')) wake(); }}
     >
       <div ref={picture} className="wp-picture" style={small ? { visibility: 'hidden' } : undefined} />
-      <Said film={v} of={wrong || small ? undefined : chosen} size={mine.size} />
+      <Said film={v} of={wrong || small ? undefined : chosen ?? helps} size={mine.size} shift={shift} />
       {/* A press here leaves the focus where it is, or a tap would count as moving around */}
       <button type="button" className="wp-press" tabIndex={-1} aria-hidden="true" onMouseDown={(e) => e.preventDefault()} onClick={press} />
       {small && <div className="wp-apart"><I name="small" /><b>It plays in the small window</b><p>You can go on with something else meanwhile.</p><Button main onClick={window_}>Bring it back</Button></div>}
       <div className="wp-ui">
         <div className="wp-shade" />
-        <header><B name="Back" sign="back" cap="Esc" onClick={() => leave()} /><div className="wp-title"><b>{name}</b><small>{now?.season != null && <span>{`Season ${now.season}, episode ${now.episode}.${now.episodeName ? ` ${now.episodeName}` : ''}`}</span>}{now && <span className="wp-ends">{`Ends at ${ends((length - see) / rate)}`}</span>}</small></div></header>
-        <div className="wp-foot">
-          <div className="wp-time"><span className="wp-t">{time(see)}</span><Bar at={see} had={had} length={length} chapters={now?.chapters ?? []} series={now?.season != null} onPull={setPull} onSeek={seek} /><span className="wp-t">{`-${time(length - see)}`}</span></div>
-          <div className="wp-left"><B name={mine.mute ? 'Sound on' : 'Sound off'} sign={mine.mute ? 'mute' : 'sound'} cap="M" press="m" className="wp-mute" onClick={mute} /><span className="wp-vol"><input type="range" min={0} max={100} aria-label="Volume" value={level} style={{ '--v': `${level}%` } as React.CSSProperties} onChange={(e) => setVol(Number(e.target.value) / 100)} /></span></div>
-          <div className="wp-mid">
-            <B name="Ten seconds back" sign="back10" cap="←" press="ArrowLeft" className="wp-ten" onClick={() => jump(-10)} /><B name={on ? 'Pause' : 'Play'} sign={on ? 'pause' : 'play'} cap="Space" press="Space" className="wp-play" onClick={toggle} /><B name="Ten seconds on" sign="on10" cap="→" press="ArrowRight" className="wp-ten" onClick={() => jump(10)} />
+        <header>
+          <B name="Close" sign="close" cap="Esc" className="wn-glass" onClick={() => leave()} />{pip && <B name="Small window" sign="small" cap="P" press="p" className="wn-glass" onClick={window_} />}<span className="ww-gap" />
+          <span className="ww-loud wn-glass"><B name={mine.mute ? 'Sound on' : 'Sound off'} sign={mine.mute ? 'mute' : 'sound'} cap="M" press="m" className="wp-mute" onClick={mute} /><span className="wp-vol"><input type="range" min={0} max={100} aria-label="Volume" value={level} style={{ '--v': `${level}%` } as React.CSSProperties} onChange={(e) => setVol(Number(e.target.value) / 100)} /></span></span>
+          {canFull && <B name={full ? 'Leave full screen' : 'Full screen'} sign={full ? 'unfull' : 'full'} cap="F" press="f" className="wp-full wp-end-r wn-glass" onClick={wide} />}
+        </header>
+        <div className="wp-mid">
+          <B name="Ten seconds back" sign="back10" cap="←" press="ArrowLeft" className="wp-ten wn-glass" onClick={() => jump(-10)} /><B name={on ? 'Pause' : 'Play'} sign={on ? 'pause' : 'play'} cap="Space" press="Space" className="wp-play wn-glass" onClick={toggle} /><B name="Ten seconds on" sign="on10" cap="→" press="ArrowRight" className="wp-ten wn-glass" onClick={() => jump(10)} />
+        </div>
+        <div className="ww-low">
+          <div className="ww-head">
+            <div className="ww-top">
+              <div className="wp-title"><b>{name}</b><small>{now?.season != null && <span>{`S${now.season} E${now.episode}${now.episodeName ? ` · ${now.episodeName}` : ''}`}</span>}{now && <span className="wp-ends">{`Ends at ${ends((length - see) / rate)}`}</span>}</small></div>
+              <div className="wn-pill wn-glass" role="group" aria-label="Speed, sound and subtitles">{MENUS.map(([k, sign, says, key]) => <B key={k} name={says} sign={sign} cap={key} press={key?.toLowerCase()} className={`wp-p${k} wp-end-r`} aria-haspopup="dialog" aria-expanded={panel === k} onClick={() => open(k)} />)}</div>
+            </div>
+            <div className="wp-time"><span className="wp-t">{time(see)}</span><Bar at={see} had={had} length={length} chapters={now?.chapters ?? []} strip={now?.strip ?? null} series={now?.season != null} onPull={setPull} onSeek={seek} /><span className="wp-t">{`-${time(length - see)}`}</span></div>
+            <div className="wn-words">{words.map(([k, says, key]) => <button key={k} type="button" className={`wn-word wn-glass wp-p${k}`} data-word={k} aria-keyshortcuts={key.toLowerCase()} aria-expanded={k === 'next' ? undefined : panel === k} onClick={() => (k === 'next' ? next() : open(k))}>{says}<i className="wp-tip" aria-hidden="true">{says}<kbd>{key}</kbd></i></button>)}</div>
           </div>
-          <div className="wp-right">
-            {now?.next && <B name="Next episode" sign="skip" cap="N" press="n" onClick={next} />}
-            <B name="Sound and subtitles" sign="words" cap="S" press="s" className="wp-psound" aria-haspopup="dialog" aria-expanded={panel === 'sound'} onClick={() => open('sound')} /><B name="Picture and speed" sign="dials" className="wp-ppicture wp-end-r" aria-haspopup="dialog" aria-expanded={panel === 'picture'} onClick={() => open('picture')} />
-            {pip && <B name="Small window" sign="small" cap="P" press="p" className="wp-end-r" onClick={window_} />}{canFull && <B name={full ? 'Leave full screen' : 'Full screen'} sign={full ? 'unfull' : 'full'} cap="F" press="f" className="wp-full wp-end-r" onClick={wide} />}
-          </div>
+          {now && seen.current.eps ? <Shelf open={low === 'eps'}>{now.season !== null ? <Episodes of={now} at={at} onEpisode={onNext} /> : <Chapters of={now} at={at} onPart={leap} />}</Shelf> : <div className="ww-shelf" />}
+          {now && seen.current.info ? <About of={now} open={low === 'info'} onFirst={() => leap(0)} /> : <div className="wn-about" />}
         </div>
       </div>
-      {intro && at >= intro.from && at < intro.to - 3 && !wrong && !panel && <Button className="wp-skip" onClick={() => { seek(intro.to); box.current!.focus({ preventScroll: true }); }}>Skip the intro</Button>}
-      {goesOn && now?.next && (
-        <div className="wp-next" role="group" aria-label="The next episode" data-still={stay || undefined}>
-          <span className="wp-shot"><img src={`/api/art/${encodeURIComponent(titleId)}/${now.next.hasStill ? `${now.next.season}/${now.next.episode}` : 'backdrop'}`} alt="" /></span>
-          <div><small className="wp-count">{stay ? 'Next episode' : `Next episode in ${Math.max(1, left)} second${left > 1 ? 's' : ''}`}</small><b>{now.next.name ?? `Episode ${now.next.episode}`}</b><div className="acts"><Button main icon="play" onClick={next}>Watch now</Button>{!stay && <Button label="Wait. Don't start the next episode by itself" onClick={() => { setStay(true); box.current!.focus({ preventScroll: true }); }}>Wait</Button>}</div></div>
-        </div>
+      {now && (
+        <Menu key={lastMenu.current} kind={lastMenu.current} open={!!menu && !wrong}>
+          {lastMenu.current === 'sound' ? <SoundMenu of={now} onSound={(s) => { if (!now.sounds.find((x) => x.id === s)?.on) void change({ sound: s }); }} onClose={shut} />
+            : lastMenu.current === 'speed' ? <SpeedMenu of={now} most={most} rate={rate} onMost={(m) => { if (m !== most) smaller(m); }} onRate={setRate} />
+            : <SubsMenu of={now} sub={sub} size={mine.size} shift={shift} all={all} onSub={(s) => choose(s)} onSize={(size) => setMine((m) => ({ ...m, size }))} onShift={(by) => setShift((n) => clamp(n + by, -10, 10))} onFind={find} onAll={() => setAll(true)} />}
+        </Menu>
       )}
-      {lacks && now?.waits && (
-        <div className="wp-next" role="group" aria-label="The next episode">
-          <div><small>{`Season ${now.waits.season}, episode ${now.waits.number}`}</small><b>{asked || more.ask.isSuccess ? (asked && asked.state !== 'asked' ? 'It is on its way' : 'You asked for it') : "The next one isn't here yet"}</b>{more.ask.error && <small role="alert">{more.ask.error.message}</small>}
-            <div className="acts">{more.may && !asked && !more.ask.isSuccess ? <><Button main icon="plus" busy={more.ask.isPending} onClick={() => more.ask.mutate()}>{`Ask for season ${now.waits.season}`}</Button><Button onClick={() => setStay(true)}>Not now</Button></> : <Button main onClick={() => setStay(true)}>All right</Button>}</div></div>
-        </div>
-      )}
-      {jumped && <span key={jumped.n} className="wp-jump go" data-side={jumped.by < 0 ? 'l' : 'r'} aria-hidden="true">{jumped.by < 0 ? '10 seconds back' : '10 seconds on'}</span>}
-      <div className="wp-say" role="status">{silent && !wrong && <><I name="wifioff" /><span>No connection to movo. What is here already plays on.</span></>}</div>
+      {skips && <Button className="wp-skip wn-glass" onClick={() => { seek(intro.to); box.current!.focus({ preventScroll: true }); }}>Skip the intro</Button>}
+      {goesOn && now?.next && <NextOne of={now.next} titleId={titleId} left={left} stay={stay} onGo={next} onStay={() => { setStay(true); box.current!.focus({ preventScroll: true }); }} />}
+      {lacks && now?.waits && <Missing of={now.waits} more={more} onStay={() => setStay(true)} />}
+      {jumped && <span key={jumped.n} className="wp-jump wn-glass go" data-side={jumped.by < 0 ? 'l' : 'r'} aria-hidden="true">{jumped.by < 0 ? `10 seconds back${jumped.lent ? ', with subtitles' : ''}` : '10 seconds on'}</span>}
+      <div className="wp-say wn-glass" role="status">{silent && !wrong && <><I name="wifioff" /><span>No connection to movo. What is here already plays on.</span></>}</div>
       <div className="wp-more">
         {wrong ? <Wrong of={wrong} titleId={titleId} how={now?.how} at={place.current.at} onRetry={() => (wrong.kind === 'slow' ? setWrong(null) : retry())} onLess={less === undefined ? undefined : () => smaller(less)} onLeave={() => leave()} />
-          : panel === 'sound' && now ? <SoundPanel of={now} sub={sub} size={mine.size} onSound={(s) => { if (!now.sounds.find((x) => x.id === s)?.on) void change({ sound: s }); }} onSub={choose} onSize={(size) => setMine((m) => ({ ...m, size }))} onClose={shut} />
-          : panel === 'picture' && now ? <PicturePanel of={now} most={most} rate={rate} onMost={(m) => { if (m !== most) smaller(m); }} onRate={setRate} onClose={shut} />
           : waits ? <Slow convert={now?.how === 'convert'} /> : null}
       </div>
     </section>,

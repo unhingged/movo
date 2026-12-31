@@ -605,7 +605,7 @@
   "why": "One press plays, and goes on where somebody stopped. Sound, subtitles, size and speed change while it plays, and the next episode comes by itself. What a browser can't play is converted.",
   "files": ["server/Movo.Play/PlayModule.cs", "server/Movo.Play/Engine/Engine.cs", "web/src/slices/play/Player.tsx", "web/src/slices/play/Parts.tsx", "web/src/slices/play/Bar.tsx"],
   "tests": ["PlacesTests.A_film_goes_on_ten_seconds_before_the_place", "SeriesTests.A_series_goes_on_with_its_next_episode_by_itself", "ChoiceTests.What_somebody_chose_last_counts_for_a_title_they_have_not_chosen_for"],
-  "cases": ["pl-carry", "pl-film", "pl-sound", "pl-next", "pl-waits", "pl-seen", "pl-tv", "pl-busy", "pl-gone", "pl-full"],
+  "cases": ["pl-carry", "pl-film", "pl-sound", "pl-find", "pl-next", "pl-waits", "pl-seen", "pl-tv", "pl-busy", "pl-gone", "pl-full"],
   "browser": []
  },
  {

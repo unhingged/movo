@@ -1,26 +1,30 @@
 // Another sound, other subtitles, their size, a smaller picture and the speed. movo keeps the languages
-import { plays, start, wake } from './_play.mjs';
+import { key, plays, start, wake } from './_play.mjs';
 
-const chosen = (t, group) => t.page.evaluate(([s, g]) => { const all = [...document.querySelector(s).querySelectorAll('.wp-panel [role=radiogroup]')][g]; return all.querySelector('[aria-checked=true] b')?.innerText; }, [t.scope, group]);
+const chosen = (t, group = 0) => t.page.evaluate(([s, g]) => { const all = [...document.querySelector(s).querySelectorAll('.wn-menu:not([hidden]) [role=radiogroup]')][g]; return all.querySelector('[aria-checked=true] b')?.innerText; }, [t.scope, group]);
 export default async (t) => {
-  if (t.real) { await start(t); await plays(t); await t.press('Sound and subtitles'); }
-  await t.see('Dolby TrueHD 5.1'); await t.see('Dolby Digital stereo, commentary'); await t.see('English, describes sounds');
-  await t.look('sound and subtitles');
-  await t.press('Hungarian'); await t.page.waitForTimeout(300); t.is(await chosen(t, 0), 'Hungarian', 'the sound');
-  await t.press('Hungarian', { n: 1 }); await t.page.waitForTimeout(300); t.is(await chosen(t, 1), 'Hungarian', 'the subtitles');
+  if (t.real) { await start(t); await plays(t); await wake(t); await t.press('Sound'); }
+  await t.see('Dolby TrueHD 5.1'); await t.see('Dolby Digital stereo, commentary');
+  await t.look('sound');
+  await t.press('Hungarian'); await t.page.waitForTimeout(300); t.is(await chosen(t), 'Hungarian', 'the sound');
+  await t.press('Subtitles'); await t.see('English, describes sounds'); await t.gone('Dolby TrueHD 5.1');
+  await t.look('subtitles');
+  await t.press('Hungarian'); await t.page.waitForTimeout(300); t.is(await chosen(t), 'Hungarian', 'the subtitles');
   await t.press('Large');
-  await t.press('None'); await t.gone('Large');
-  await t.press('Hungarian', { n: 1 }); await t.see('Large');
-  await t.press('Close'); await t.gone('describes sounds');
+  // Half a second at a time, and back again
+  await t.see('As they are'); await t.press('Later'); await t.press('Later'); await t.see('1 s later'); await t.press('Earlier'); await t.press('Earlier'); await t.press('Earlier'); await t.see('0.5 s earlier'); await t.press('Later'); await t.see('As they are');
+  await t.press('None'); await t.gone('Large'); await t.gone('When they come');
+  await t.press('Hungarian'); await t.see('Large');
+  await key(t, 'Escape'); await t.gone('describes sounds');
 
-  await wake(t); await t.press('Picture and speed');
+  await wake(t); await t.press('Speed and picture');
   await t.see('4K, HDR10. 18.0 GB an hour'); await t.see('480p, for a bad line. 0.7 GB an hour');
   await t.look('picture and speed');
   await t.press('1.25');
   await t.press('Small 720p'); await t.gone('480p, for a bad line');
   await plays(t);
-  await wake(t); await t.press('Picture and speed'); await t.see('Converted.');
-  await t.press('Close'); await wake(t); await t.press('Back');
+  await wake(t); await t.press('Speed and picture'); await t.see('Converted.');
+  await key(t, 'Escape'); await wake(t); await t.press('Close');
 
   // The next time it begins with the same language
   await t.see('Your copy');
@@ -34,6 +38,6 @@ export default async (t) => {
     const until = Date.now() + 9000, there = () => t.page.evaluate(() => [...document.querySelector('.wp video').textTracks].some((l) => l.label === 'Subtitles' && l.cues?.length > 0));
     while (!await there()) { if (Date.now() > until) throw new Error('they never came'); await t.page.waitForTimeout(150); }
   }
-  await wake(t); await t.press('Sound and subtitles');
-  await t.see('Dolby TrueHD 5.1'); t.is(await chosen(t, 1), 'Hungarian', 'the subtitles the next time');
+  await wake(t); await t.press('Subtitles');
+  t.is(await chosen(t), 'Hungarian', 'the subtitles the next time');
 };

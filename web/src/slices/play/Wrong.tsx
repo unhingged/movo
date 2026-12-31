@@ -35,7 +35,7 @@ export function Wrong({ of: { kind, says }, titleId, how, at, onRetry, onLess, o
   return (
     <>
       <div className="wp-dark" />
-      <div ref={box} className={`wp-wrong ${said.fail ? 'fail' : ''}`} role="alertdialog" aria-label={said.head} aria-describedby="wp-why" tabIndex={-1}>
+      <div ref={box} className={`wp-wrong wn-glass thick ${said.fail ? 'fail' : ''}`} role="alertdialog" aria-label={said.head} aria-describedby="wp-why" tabIndex={-1}>
         <I name={said.sign} /><h2>{said.head}</h2><div id="wp-why">{said.text.map((t) => <p key={t}>{t}</p>)}</div>
         <div className="acts">
           {kind === 'slow' ? <>{onLess && <Button main onClick={onLess}>Take the small picture</Button>}<Button main={!onLess} onClick={onRetry}>Keep waiting</Button></>

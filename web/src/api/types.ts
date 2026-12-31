@@ -349,6 +349,7 @@ export interface Credit {
   id: number;
   name: string;
   as: string | null;
+  hasPicture?: boolean;
 }
 
 export interface DeclineRequest {
@@ -455,6 +456,12 @@ export interface EpisodeView {
   minutes: number | null;
   picture: boolean;
   mark: EpisodeMark;
+  overview?: string | null;
+}
+
+export interface Everybody {
+  cast: Credit[];
+  crew: Credit[];
 }
 
 export interface ExampleTitle {
@@ -796,6 +803,7 @@ export interface JoinedView {
   person: PersonView;
   new: boolean;
   token: string | null;
+  key?: ServerKey | null;
 }
 
 export interface KeptFile {
@@ -915,6 +923,9 @@ export interface MakerTitles {
   id: number;
   name: string;
   titles: TitleCard[];
+  hasPicture?: boolean;
+  does?: string | null;
+  parts?: Record<string, string>;
 }
 
 export interface MakerView {
@@ -929,6 +940,8 @@ export interface Me {
   setupDone: boolean;
   serverName: string;
   version: string;
+  key?: ServerKey | null;
+  sharpStills?: boolean;
 }
 
 export interface MovoAddress {
@@ -1345,6 +1358,7 @@ export interface PlayScreen {
   hdr: string[];
   sound: ScreenSound[];
   most: number | null;
+  calms?: boolean;
 }
 
 export interface PlaySettings {
@@ -1389,6 +1403,7 @@ export interface PlayStart {
   credits: number | null;
   waits: EpisodeRef | null;
   strip: PlayStrip | null;
+  oneSound?: boolean;
   finds: PlayFind[] | null;
 }
 
@@ -2060,6 +2075,11 @@ export interface SentView {
   why: string | null;
 }
 
+export interface ServerKey {
+  n: string;
+  e: string;
+}
+
 export interface ServerNameForm {
   name: string;
 }
@@ -2131,6 +2151,7 @@ export interface SignedInDevice {
 export interface SignedInView {
   person: PersonView;
   token: string;
+  key?: ServerKey | null;
 }
 
 export type SiteAccess = 'open' | 'free' | 'members';
@@ -2658,6 +2679,8 @@ export interface TitleCard {
   minutes: number | null;
   seasons: number | null;
   comes: string | null;
+  glimpse?: boolean;
+  news?: string | null;
 }
 
 export interface TitleFile {
@@ -2754,6 +2777,7 @@ export interface TitleView {
   frees: number | null;
   hasBackdrop: boolean;
   hasLettering: boolean;
+  glimpse?: boolean;
   scores: Score[];
   scoreCredits: string[];
   awards: string | null;
@@ -2766,6 +2790,8 @@ export interface TitleView {
   networks: string[];
   collection: CollectionPart | null;
   streaming: StreamingView | null;
+  people?: Credit[];
+  everybody?: number | null;
 }
 
 export interface TitleWith {
@@ -2855,6 +2881,15 @@ export interface WatchedForm {
   on: boolean;
   season: number | null;
   episode: number | null;
+}
+
+export interface WhoForm {
+  address: string;
+  nonce: string;
+}
+
+export interface WhoView {
+  signature: string;
 }
 
 export interface WordSpan {

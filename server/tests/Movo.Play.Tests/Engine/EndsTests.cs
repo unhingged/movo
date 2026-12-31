@@ -14,8 +14,12 @@ public sealed class EndsTests(Clips clips)
         return path;
     }
 
-    /// <summary>Those that have this film open, seen from outside of movo.</summary>
-    static int Left(string path) => Process.GetProcessesByName("ffmpeg").Count(p => { using (p) return Clips.Run("ps", ["-o", "command=", "-p", $"{p.Id}"], out var said).Code == 0 && said.Contains(path, StringComparison.Ordinal); });
+    /// <summary>Those that have this film open or get one from here, seen from outside of movo.</summary>
+    static int Left(string path) => Process.GetProcessesByName("ffmpeg").Count(p =>
+    {
+        using (p) return Clips.Run("ps", ["-o", "ppid=,command=", "-p", $"{p.Id}"], out var said).Code == 0
+            && (said.Contains(path, StringComparison.Ordinal) || said.TrimStart().StartsWith($"{Environment.ProcessId} ", StringComparison.Ordinal) && said.Contains("pipe:0", StringComparison.Ordinal));
+    });
 
     [Fact]
     public async Task When_the_film_ends()
@@ -67,7 +71,8 @@ public sealed class EndsTests(Clips clips)
         await movo.Bytes(film, "picture-0.m4s");
         await Task.Delay(1500);
         var ready = Directory.GetFiles(movo.Shelf.Folder, "picture-*.m4s", SearchOption.AllDirectories).Length;
-        Assert.InRange(ready, 5, 12);
+        // About 36 seconds, in parts of two
+        Assert.InRange(ready, 10, 21);
     }
 
     [Fact]

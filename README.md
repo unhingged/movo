@@ -295,7 +295,11 @@ None of these is needed. They go under `environment`, as in [Your own time zone]
 | `Play__Folder: /parts` | Where movo keeps the parts of a film while somebody watches it. Without it, that is in movo's own folder. The folder needs a line under `volumes` too. movo makes `movo-parts` in it, and empties only that one. |
 | `Play__Room: "5000000000"` | How large that may get, in bytes. Without it 10 GB, and never more than a quarter of what is free. |
 | `Play__StripRoom: "2000000000"` | How large the small pictures may get that people see while they look for a place in a film, in bytes. Without it 5 GB, enough for 350 films in 4K or 700 in 1080p. With `"0"` movo makes none. |
+| `Play__GlimpseRoom: "500000000"` | How large the short pieces of film may get that run at the top of Home on a TV, in bytes. movo makes them itself from your films while nobody watches: 20 seconds without sound, about 4 MB each. Without it 2 GB, enough for 400 to 500 titles. When it is full, those go that nobody saw for the longest time. With `"0"` movo makes none, deletes those it has at the next start, and the picture stays. |
 | `Play__Ffmpeg: /tools/ffmpeg` and `Play__Ffprobe: /tools/ffprobe` | Another ffmpeg in place of the one in the image. |
+| `Play__ReadsFilms: "false"` | ffmpeg reads every film by itself. Without it, movo reads MKV films and gives ffmpeg only what it needs, so that a jump to another place takes a moment also on a slow disk or a network drive. Where movo can't read a film, ffmpeg does it by itself anyway. |
+| `Pictures__Smaller: "false"` | movo keeps covers and other pictures exactly as they come from TMDB. Without it, it makes them smaller while nobody watches, so that they need about half the space and arrive faster, and fetches sharper pictures of the episodes somebody looks at. Older apps and browsers get the ones from TMDB. |
+| `Pictures__MegaBytes: "500"` | How much room the pictures may take, in megabytes. Without it 1000. When it is full, those go that nobody looked at for the longest time. |
 
 ## Where it looks for films
 
@@ -337,7 +341,7 @@ With a proxy of your own, movo has to know its address, because it believes nobo
     command: ["--proxy", "192.168.1.5"]
 ```
 
-The proxy has to say who is calling and that they used https. Caddy does that by itself. nginx needs to be told:
+The proxy has to say who is calling, that they used https, and which address they typed. movo's apps check that address before they send a sign-in. Caddy does all of that by itself. nginx needs to be told:
 
 ```nginx
 location / {
