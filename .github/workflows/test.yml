@@ -300,6 +300,7 @@ jobs:
         env:
           MOVO_FILE: ${{ matrix.file }}
         run: |
+          command -v setfacl > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq acl > /dev/null; }
           docker tag movo:try movo-install-test:0.1.0
           docker compose -f "install/docker/$MOVO_FILE" pull -q qbittorrent sabnzbd jellyfin
           install/test/as-1000.sh node install/test/bundle.mjs /tmp/movo-bundle

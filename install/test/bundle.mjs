@@ -3,7 +3,7 @@
 //   MOVO_FILE=windows.yaml node install/test/bundle.mjs <scratch folder>    the file for Windows, which keeps the settings in Docker's own storage
 // Needs the image movo-install-test:0.1.0 (docker.mjs with MOVO_KEEP=1, or another name in MOVO_IMAGE), the three images of the bundle (docker compose pull), MOVO_PLAYWRIGHT, dotnet, 3 GB of room and 1 GB of memory for Docker.
 // Nobody gets out: the three programs have a network without internet. Torrents and Usenet are made up (outside.py). movo's pages run in a browser. The settings of the other programs are made by the calls their own pages make.
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { get } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { answers, base, count, docker, free, made, ok, outside, root, until, wait } from './container.mjs';
@@ -24,6 +24,8 @@ const fine = (r, what) => { if (r.status < 200 || r.status > 299) throw new Erro
 for (const n of ['movo', 'qbittorrent', 'sabnzbd', 'jellyfin']) if (docker('ps', '-aq', '--filter', `name=^${n}$`).out) { console.log(`There is a container called ${n} on this computer already. Nothing was done.`); process.exit(1); }
 free(); for (const d of [`${at}/media/Movies`, `${at}/media/Series`, pics]) mkdirSync(d, { recursive: true });
 const file = readFileSync(`${root}install/docker/${process.env.MOVO_FILE ?? 'bundle.yaml'}`, 'utf8'), folders = file.includes('- ./movo:/config'), image = (name) => file.match(new RegExp(`image: (\\S*${name}\\S*)`))[1];
+// In a folder of Windows every program may write, whoever it runs as, and the file for Windows counts on that. On Linux the folder has to be told
+if (!folders && process.platform === 'linux') execFileSync('setfacl', ['-R', '-m', ['u', 'g', 'o', 'd:u', 'd:g', 'd:o'].map((w) => `${w}::rwX`).join(), `${at}/media`]);
 let b, fake;
 try {
   for (const [name, seconds] of [['film', 6600], ['episode', 3000]]) if (!existsSync(`${reel}/${name}.mkv`)) { const r = docker('run', '--rm', '--network', 'none', '--name', 'movo-install-film', '-v', `${reel}:/w`, '--entrypoint', 'ffmpeg', ours, '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=1,noise=alls=70:allf=t', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', `${seconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '900k', '-maxrate', '1200k', '-bufsize', '4M', '-g', '300', '-c:a', 'libopus', '-b:a', '32k', '-metadata:s:a:0', 'language=eng', '/w/part.mkv'); if (r.code !== 0) throw new Error(r.out); renameSync(`${reel}/part.mkv`, `${reel}/${name}.mkv`); }

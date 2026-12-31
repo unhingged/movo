@@ -1,4 +1,5 @@
 // From the top of Discover to a title and back. The picture is the same one, so it stays
+import { youtube } from '../../tools/youtube.mjs';
 import { part, tidy } from './_title.mjs';
 
 const PIC = '.me-wide.on > img, .ti-wide > img', LETTERS = '.me-logo > img, .ti-logo > img';
@@ -10,6 +11,9 @@ export default async (t) => {
 
   // With movements: the picture glides, and never fades. Everything is looked at in the first moments
   if (t.real) {
+    // While a test answers for YouTube, the browser keeps no pictures and has to fetch this one a second time. Nobody's browser does that at home, so for this moment nothing is answered.
+    // Nobody is asked either: cases.mjs lets its browser find only this computer
+    const home = t.page.context(); if (!t.safari) await home.unrouteAll();
     await t.page.evaluate(() => { document.documentElement.dataset.motion = 'on'; });
     const seen = t.page.evaluate((q) => new Promise((done) => {
       const said = [], end = performance.now() + 2500;
@@ -19,14 +23,14 @@ export default async (t) => {
       look();
     }), PIC);
     await t.press('Read more');
-    const { said: l, left } = await seen;
+    const { said: l, left } = await seen; if (!t.safari) t.youtube = await youtube(home);
     t.is([l.length > 5, l.every((x) => x[0] && x[1] === 1 && !x[2]), left], [true, true, true], 'the picture is there at once, never fades, and the old words leave over it');
   } else await t.press('Read more');
-  await t.see('More like this'); await t.page.waitForTimeout(700); await wait(LETTERS);
+  await t.see('More like this'); await t.see("What you'd get"); await t.page.waitForTimeout(700); await wait(LETTERS);
   t.is(await name(), before, 'the picture on the page of the title');
   await t.look('title'); await tidy(t);
   await t.press('Back');
-  await t.see('Coming soon');
+  await t.see('Coming soon'); await wait(PIC);
   t.is(await name(), before, 'the picture after Back');
   await t.look('back');
 

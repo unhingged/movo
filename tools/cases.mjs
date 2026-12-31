@@ -135,7 +135,8 @@ class Walk {
   is(value, wanted, what = 'value') { if (JSON.stringify(value) !== JSON.stringify(wanted)) throw new Error(`${what}: ${JSON.stringify(value)} instead of ${JSON.stringify(wanted)}`); }
 }
 
-const browser = await pw.chromium.launch({ executablePath: shell }), other = safari ? await pw.webkit.launch() : browser;
+// This browser finds this computer and nothing else, also in a moment when no test answers for the outside
+const browser = await pw.chromium.launch({ executablePath: shell, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), other = safari ? await pw.webkit.launch() : browser;
 // Each test has a world of its own in the stage, and this cookie names it. When too many are open, the stage gives the oldest to somebody else
 const world = async (ctx) => (await ctx.cookies()).find((c) => c.name === 'stage')?.value;
 async function go(id, real, at, again = 0) {
