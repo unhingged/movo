@@ -373,7 +373,7 @@ public sealed class Fill(World w)
         var art = w.Host.Services.GetRequiredService<Art>();
         var wall = new JsonArray();
         foreach (var t in order.Select(Worlds.Title))
-            wall.Add(new JsonObject { ["id"] = t.MovoId, ["name"] = t.Name, ["file"] = (await art.Get($"/{t.Id}.jpg", Art.Poster, default) ?? throw new InvalidOperationException($"There is no poster of {t.Name}.")).Mark });
+            wall.Add(new JsonObject { ["id"] = t.MovoId, ["name"] = t.Name, ["file"] = (await art.Get($"/{t.Id}.jpg", Art.Poster, default, default) ?? throw new InvalidOperationException($"There is no poster of {t.Name}.")).Mark });
         await w.Use<Db>(async db =>
         {
             (await db.Set<Answer>().FirstAsync(a => a.Key == "door")).Json = wall.ToJsonString();

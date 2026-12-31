@@ -1,0 +1,910 @@
+{
+"tables": {
+"CatalogueAnswers": [
+{"Key":"answer-key-0","Json":"json","At":1767225600000},
+{"Key":"answer-key-1"},
+{"Key":"answer-key-10"},
+{"Key":"answer-key-11"},
+{"Key":"answer-key-12"},
+{"Key":"answer-key-13"},
+{"Key":"answer-key-2"},
+{"Key":"answer-key-3"},
+{"Key":"answer-key-4"},
+{"Key":"answer-key-5"},
+{"Key":"answer-key-6"},
+{"Key":"answer-key-7"},
+{"Key":"answer-key-8"},
+{"Key":"answer-key-9"}
+],
+"CatalogueFaces": [
+{"Id":1,"Path":"path","At":1767225600000},
+{"Id":2},
+{"Id":3},
+{"Id":4},
+{"Id":5},
+{"Id":6},
+{"Id":7},
+{"Id":8},
+{"Id":9},
+{"Id":10},
+{"Id":11},
+{"Id":12},
+{"Id":13},
+{"Id":14}
+],
+"CatalogueFiles": [
+{"Id":1,"FolderId":"folder-id-0","Path":"heldrow-path-0","SetId":"setid","Size":5000000000,"ChangedAt":1767225600000,"AddedAt":1767225600000,"State":"New","TitleId":"titleid","Facts":"{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]}","Episodes":"[{\"season\":3,\"number\":3}]","Subtitles":"[\"subtitles\"]","Lies":"lies"},
+{"Id":2,"FolderId":"folder-id-1","Path":"heldrow-path-1"},
+{"Id":3,"FolderId":"folder-id-2","Path":"heldrow-path-2","Size":0,"TitleId":null,"Facts":"{\"title\":null,\"year\":null,\"resolution\":null,\"source\":null,\"codec\":null,\"hdr\":false,\"dolbyVision\":false,\"audio\":null,\"languages\":[],\"seasons\":[],\"episodes\":[],\"group\":null,\"proper\":false,\"aired\":null,\"subtitles\":[]}","Episodes":"[]","Subtitles":"[]","Lies":null},
+{"Id":4,"FolderId":"folder-id-3","Path":"heldrow-path-3","State":"Held"},
+{"Id":5,"FolderId":"folder-id-4","Path":"heldrow-path-4","State":"Unsure"},
+{"Id":6,"FolderId":"folder-id-5","Path":"heldrow-path-5","State":"Out"},
+{"Id":7,"FolderId":"folder-id-6","Path":"heldrow-path-6"},
+{"Id":8,"FolderId":"folder-id-7","Path":"heldrow-path-7","State":"Held"},
+{"Id":9,"FolderId":"folder-id-8","Path":"heldrow-path-8","State":"Unsure"},
+{"Id":10,"FolderId":"folder-id-9","Path":"heldrow-path-9","State":"Out"},
+{"Id":11,"FolderId":"folder-id-10","Path":"heldrow-path-10"},
+{"Id":12,"FolderId":"folder-id-11","Path":"heldrow-path-11","State":"Held"},
+{"Id":13,"FolderId":"folder-id-12","Path":"heldrow-path-12","State":"Unsure"},
+{"Id":14,"FolderId":"folder-id-13","Path":"heldrow-path-13","State":"Out"}
+],
+"CatalogueFolders": [
+{"Id":"folder-id-0","Path":"folder-path-0","Kind":"Movie","QualityId":"qualityid","Tag":"tag","AddedAt":1767225600000,"ReadAt":1767225600000,"State":"Waiting","DiskSize":5000000000,"Vanished":3},
+{"Id":"folder-id-1","Path":"folder-path-1"},
+{"Id":"folder-id-10","Path":"folder-path-10","State":"Reading"},
+{"Id":"folder-id-11","Path":"folder-path-11","Kind":"Series","State":"Fine"},
+{"Id":"folder-id-12","Path":"folder-path-12","State":"Gone"},
+{"Id":"folder-id-13","Path":"folder-path-13","Kind":"Series","State":"Emptied"},
+{"Id":"folder-id-2","Path":"folder-path-2","QualityId":null,"Tag":null,"ReadAt":null,"DiskSize":null,"Vanished":0},
+{"Id":"folder-id-3","Path":"folder-path-3","Kind":"Series","State":"Reading"},
+{"Id":"folder-id-4","Path":"folder-path-4","State":"Fine"},
+{"Id":"folder-id-5","Path":"folder-path-5","Kind":"Series","State":"Gone"},
+{"Id":"folder-id-6","Path":"folder-path-6","State":"Emptied"},
+{"Id":"folder-id-7","Path":"folder-path-7","Kind":"Series","State":"NoRead"},
+{"Id":"folder-id-8","Path":"folder-path-8","State":"NoWrite"},
+{"Id":"folder-id-9","Path":"folder-path-9","Kind":"Series"}
+],
+"CatalogueKnown": [
+{"Id":"known-id-0","Kind":"Movie","Name":"name","Year":3,"Overview":"overview","Rating":1.5,"Genres":"[\"genres\"]","Poster":"poster","Backdrop":"backdrop","At":1767225600000},
+{"Id":"known-id-1"},
+{"Id":"known-id-10"},
+{"Id":"known-id-11","Kind":"Series"},
+{"Id":"known-id-12"},
+{"Id":"known-id-13","Kind":"Series"},
+{"Id":"known-id-2","Year":null,"Rating":null,"Genres":"[]","Poster":null,"Backdrop":null},
+{"Id":"known-id-3","Kind":"Series"},
+{"Id":"known-id-4"},
+{"Id":"known-id-5","Kind":"Series"},
+{"Id":"known-id-6"},
+{"Id":"known-id-7","Kind":"Series"},
+{"Id":"known-id-8"},
+{"Id":"known-id-9","Kind":"Series"}
+],
+"CatalogueSets": [
+{"Id":"fileset-id-0","FolderId":"folderid","Guesses":"[\"guesses\"]","Read":"read","Said":1,"TitleId":"titleid"},
+{"Id":"fileset-id-1"},
+{"Id":"fileset-id-10"},
+{"Id":"fileset-id-11"},
+{"Id":"fileset-id-12"},
+{"Id":"fileset-id-13"},
+{"Id":"fileset-id-2","Guesses":"[]","Said":0,"TitleId":null},
+{"Id":"fileset-id-3"},
+{"Id":"fileset-id-4"},
+{"Id":"fileset-id-5"},
+{"Id":"fileset-id-6"},
+{"Id":"fileset-id-7"},
+{"Id":"fileset-id-8"},
+{"Id":"fileset-id-9"}
+],
+"CatalogueTitles": [
+{"TitleId":"heldtitle-titleid-0","Kind":"Movie","Name":"name","AddedAt":1767225600000,"FoundAt":1767225600000,"Size":5000000000,"Resolution":3,"SeasonsHere":3,"SeasonsMissing":3,"EpisodesMissing":3,"GoneAt":1767225600000},
+{"TitleId":"heldtitle-titleid-1"},
+{"TitleId":"heldtitle-titleid-10"},
+{"TitleId":"heldtitle-titleid-11","Kind":"Series"},
+{"TitleId":"heldtitle-titleid-12"},
+{"TitleId":"heldtitle-titleid-13","Kind":"Series"},
+{"TitleId":"heldtitle-titleid-2","Size":0,"Resolution":null,"SeasonsHere":0,"SeasonsMissing":0,"EpisodesMissing":0,"GoneAt":null},
+{"TitleId":"heldtitle-titleid-3","Kind":"Series"},
+{"TitleId":"heldtitle-titleid-4"},
+{"TitleId":"heldtitle-titleid-5","Kind":"Series"},
+{"TitleId":"heldtitle-titleid-6"},
+{"TitleId":"heldtitle-titleid-7","Kind":"Series"},
+{"TitleId":"heldtitle-titleid-8"},
+{"TitleId":"heldtitle-titleid-9","Kind":"Series"}
+],
+"Correction": [
+{"TitleId":"correction-titleid-0","Tags":"{\"key\":true}"},
+{"TitleId":"correction-titleid-1"},
+{"TitleId":"correction-titleid-10"},
+{"TitleId":"correction-titleid-11"},
+{"TitleId":"correction-titleid-12"},
+{"TitleId":"correction-titleid-13"},
+{"TitleId":"correction-titleid-2","Tags":"{}"},
+{"TitleId":"correction-titleid-3"},
+{"TitleId":"correction-titleid-4"},
+{"TitleId":"correction-titleid-5"},
+{"TitleId":"correction-titleid-6"},
+{"TitleId":"correction-titleid-7"},
+{"TitleId":"correction-titleid-8"},
+{"TitleId":"correction-titleid-9"}
+],
+"Downloads": [
+{"Id":"job-id-0","RequestId":"requestid","From":"from","Name":"name","Title":"{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Seasons":"[3]","Episodes":"[{\"season\":3,\"number\":3}]","FolderId":"folderid","Protocol":"Torrent","File":{"bytes":"010203"},"Magnet":"magnet","ShareRatio":1.5,"ShareMinutes":5000000000,"App":"QBittorrent","AppId":"appid","InApp":1,"Direct":1,"Stage":"Sending","At":1767225600000,"MovedAt":1767225600000,"EndedAt":1767225600000,"Percent":1.5,"Size":5000000000,"Speed":5000000000,"SecondsLeft":3,"Paused":1,"Held":1,"Detail":"detail","Stuck":"Nothing","Trouble":"trouble","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Tags":"[\"tags\"]","Doubt":"{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]}","Instead":"{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Film":"film","CheckedBy":"checkedby","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Before":"before","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"sending\",\"instead\":{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"unsure\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}","Stayed":"stayed","Replaced":1,"Old":"{\"film\":{\"path\":\"path\",\"size\":5000000000,\"changedAt\":\"2026-01-01T00:00:00+00:00\",\"stamp\":\"stamp\",\"by\":\"by\"},\"over\":true,\"stays\":\"stays\",\"told\":true}","Say":"[\"say\"]"},
+{"Id":"job-id-1"},
+{"Id":"job-id-10","Stage":"Removed","Stuck":"Client","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"removed\",\"instead\":{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"never\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-11","Title":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Protocol":"Usenet","App":"Sabnzbd","Stuck":"Space","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Instead":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"sending\",\"instead\":{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"unsure\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-12","Stage":"Downloading","Stuck":"Check","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"downloading\",\"instead\":{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"always\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-13","Title":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Protocol":"Usenet","App":"Sabnzbd","Stage":"Finished","Stuck":"Sites","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Instead":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"finished\",\"instead\":{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"never\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-2","From":null,"Title":"{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":null,\"otherNames\":[],\"seasons\":[],\"originalLanguage\":\"originallanguage\",\"imdbId\":null,\"tvdbId\":null,\"minutes\":null,\"released\":null,\"genres\":[],\"overview\":\"overview\",\"running\":false}","Seasons":"[]","Episodes":"[]","FolderId":null,"File":null,"Magnet":null,"ShareRatio":null,"ShareMinutes":null,"App":null,"AppId":null,"InApp":0,"Direct":0,"EndedAt":null,"Percent":0,"Size":0,"Speed":0,"SecondsLeft":null,"Paused":0,"Held":null,"Stuck":null,"Trouble":null,"Files":"[]","Tags":"[]","Doubt":null,"Instead":null,"Film":null,"CheckedBy":null,"Plan":"[]","Before":null,"Back":null,"Stayed":null,"Replaced":0,"Old":null,"Say":"[]"},
+{"Id":"job-id-3","Title":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Protocol":"Usenet","App":"Sabnzbd","Stage":"Downloading","Stuck":"Stalled","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Instead":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"downloading\",\"instead\":{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"always\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"subtitles\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-4","Stage":"Finished","Stuck":"Client","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"finished\",\"instead\":{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"never\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"extra\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-5","Title":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Protocol":"Usenet","App":"Sabnzbd","Stage":"Checking","Stuck":"Space","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Instead":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"checking\",\"instead\":{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"unsure\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"program\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-6","Stage":"Placing","Stuck":"Check","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"placing\",\"instead\":{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"always\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"archive\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-7","Title":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Protocol":"Usenet","App":"Sabnzbd","Stage":"Placed","Stuck":"Sites","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"junk\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Instead":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"junk\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"placed\",\"instead\":{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"move\",\"size\":5000000000,\"kind\":\"junk\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"never\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"junk\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-8","Stage":"Landed","Files":"[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"disc\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}]","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"disc\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"landed\",\"instead\":{\"id\":\"id\",\"kind\":\"movie\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"link\",\"size\":5000000000,\"kind\":\"disc\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"unsure\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"disc\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"},
+{"Id":"job-id-9","Title":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Protocol":"Usenet","App":"Sabnzbd","Stage":"Failed","Stuck":"Stalled","Instead":"{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true}","Plan":"[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}]","Back":"{\"until\":\"2026-01-01T00:00:00+00:00\",\"stage\":\"failed\",\"instead\":{\"id\":\"id\",\"kind\":\"series\",\"name\":\"name\",\"originalName\":\"originalname\",\"year\":3,\"otherNames\":[\"othernames\"],\"seasons\":[{\"number\":3,\"episodes\":3,\"airs\":\"2026-01-01\"}],\"originalLanguage\":\"originallanguage\",\"imdbId\":\"imdbid\",\"tvdbId\":3,\"minutes\":3,\"released\":\"2026-01-01\",\"genres\":[\"genres\"],\"overview\":\"overview\",\"running\":true},\"folderId\":\"folderid\",\"film\":\"film\",\"tags\":[\"tags\"],\"plan\":[{\"from\":\"from\",\"to\":\"to\",\"how\":\"copy\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"takes\":[\"takes\"],\"was\":\"was\",\"stamp\":\"stamp\",\"done\":true,\"trouble\":\"trouble\"}],\"doubt\":{\"code\":\"code\",\"why\":\"why\",\"sure\":true,\"clues\":[{\"ok\":true,\"text\":\"text\"}]},\"learned\":\"learned\",\"wasLearned\":{\"key\":true},\"rules\":{\"upperWins\":true,\"ask\":\"always\",\"order\":[\"order\"]},\"endedAt\":\"2026-01-01T00:00:00+00:00\",\"files\":[{\"root\":\"root\",\"path\":\"path\",\"size\":5000000000,\"kind\":\"video\",\"episodes\":[{\"season\":3,\"number\":3}],\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"minutes\":1.5,\"sound\":[\"sound\"],\"cut\":true,\"stamp\":\"stamp\"}],\"shown\":true,\"taking\":true}"}
+],
+"FeedItem": [
+{"Id":"feeditem-id-0","IndexerId":"indexerid","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"torrent\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}","Link":"link","At":1767225600000},
+{"Id":"feeditem-id-1"},
+{"Id":"feeditem-id-10"},
+{"Id":"feeditem-id-11","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"usenet\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}"},
+{"Id":"feeditem-id-12"},
+{"Id":"feeditem-id-13","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"usenet\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}"},
+{"Id":"feeditem-id-2","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":0,\"seeds\":null,\"at\":null,\"sure\":false,\"hash\":null,\"rule\":null,\"facts\":null,\"protocol\":null,\"sound\":null,\"subtitles\":null}"},
+{"Id":"feeditem-id-3","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"usenet\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}"},
+{"Id":"feeditem-id-4"},
+{"Id":"feeditem-id-5","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"usenet\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}"},
+{"Id":"feeditem-id-6"},
+{"Id":"feeditem-id-7","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"usenet\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}"},
+{"Id":"feeditem-id-8"},
+{"Id":"feeditem-id-9","Hit":"{\"name\":\"name\",\"link\":\"link\",\"size\":5000000000,\"seeds\":3,\"at\":\"2026-01-01T00:00:00+00:00\",\"sure\":true,\"hash\":\"hash\",\"rule\":{\"ratio\":1.5,\"days\":1.5},\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"protocol\":\"usenet\",\"sound\":[\"sound\"],\"subtitles\":[\"subtitles\"]}"}
+],
+"Filed": [
+{"Path":"filed-path-0","TitleId":"titleid","JobId":"jobid","Stamp":"stamp","Size":5000000000,"Kind":"Video","Episodes":"[{\"season\":3,\"number\":3}]","At":1767225600000},
+{"Path":"filed-path-1"},
+{"Path":"filed-path-10","Kind":"Subtitles"},
+{"Path":"filed-path-11","Kind":"Extra"},
+{"Path":"filed-path-12","Kind":"Program"},
+{"Path":"filed-path-13","Kind":"Archive"},
+{"Path":"filed-path-2","Size":0,"Episodes":"[]"},
+{"Path":"filed-path-3","Kind":"Subtitles"},
+{"Path":"filed-path-4","Kind":"Extra"},
+{"Path":"filed-path-5","Kind":"Program"},
+{"Path":"filed-path-6","Kind":"Archive"},
+{"Path":"filed-path-7","Kind":"Junk"},
+{"Path":"filed-path-8","Kind":"Disc"},
+{"Path":"filed-path-9"}
+],
+"Happening": [
+{"Id":"happening-id-0","At":1767225600000,"Title":"title","Text":"text","Problem":1},
+{"Id":"happening-id-1"},
+{"Id":"happening-id-10"},
+{"Id":"happening-id-11"},
+{"Id":"happening-id-12"},
+{"Id":"happening-id-13"},
+{"Id":"happening-id-2","Problem":0},
+{"Id":"happening-id-3"},
+{"Id":"happening-id-4"},
+{"Id":"happening-id-5"},
+{"Id":"happening-id-6"},
+{"Id":"happening-id-7"},
+{"Id":"happening-id-8"},
+{"Id":"happening-id-9"}
+],
+"Indexer": [
+{"Id":"indexer-id-0","Site":"site","Name":"name","Address":"https://example.org","ListId":"listid","File":"file","Protocol":"Torrent","Secret":"secret","User":"user","ByCookie":1,"Helper":"helper","Proxy":"{\"kind\":\"http\",\"address\":\"https://example.org\",\"user\":\"user\"}","SecretAt":1767225600000,"AddedAt":1767225600000,"On":1,"Movies":1,"Series":1,"When":"First","LeastSeeds":3,"Share":"Site","Own":"{\"ratio\":1.5,\"days\":1.5}","Cap":3,"SiteCap":3,"OthersAsked":3,"OthersAskedAt":1767225600000,"Skipped":"[3]","EveryMinutes":3,"Caps":"{\"most\":3,\"movie\":[\"movie\"],\"series\":[\"series\"],\"movies\":true,\"hasSeries\":true}","Milliseconds":3,"ReadAt":1767225600000,"Trouble":"Key","TroubleAt":1767225600000,"Note":"note","MovedTo":"movedto","Until":1767225600000,"Failures":3},
+{"Id":"indexer-id-1"},
+{"Id":"indexer-id-10","When":"Last","Share":"Own","Trouble":"Down"},
+{"Id":"indexer-id-11","Protocol":"Usenet","Proxy":"{\"kind\":\"socks5\",\"address\":\"https://example.org\",\"user\":\"user\"}"},
+{"Id":"indexer-id-12","When":"Normal","Share":"Longer","Trouble":"Cookie"},
+{"Id":"indexer-id-13","Protocol":"Usenet","Proxy":"{\"kind\":\"socks5\",\"address\":\"https://example.org\",\"user\":\"user\"}","When":"Last","Share":"Own","Trouble":"SignIn"},
+{"Id":"indexer-id-2","ListId":null,"File":null,"Secret":null,"User":null,"ByCookie":0,"Helper":null,"Proxy":null,"SecretAt":null,"On":0,"Movies":0,"Series":0,"LeastSeeds":0,"Own":null,"Cap":null,"SiteCap":null,"OthersAsked":null,"OthersAskedAt":null,"Skipped":"[]","EveryMinutes":0,"Caps":null,"Milliseconds":null,"ReadAt":null,"Trouble":null,"TroubleAt":null,"Note":null,"MovedTo":null,"Until":null,"Failures":0},
+{"Id":"indexer-id-3","Protocol":"Usenet","Proxy":"{\"kind\":\"socks5\",\"address\":\"https://example.org\",\"user\":\"user\"}","When":"Normal","Share":"Longer","Trouble":"Cookie"},
+{"Id":"indexer-id-4","When":"Last","Share":"Own","Trouble":"SignIn"},
+{"Id":"indexer-id-5","Protocol":"Usenet","Proxy":"{\"kind\":\"socks5\",\"address\":\"https://example.org\",\"user\":\"user\"}","Trouble":"Code"},
+{"Id":"indexer-id-6","When":"Normal","Share":"Longer","Trouble":"Locked"},
+{"Id":"indexer-id-7","Protocol":"Usenet","Proxy":"{\"kind\":\"socks5\",\"address\":\"https://example.org\",\"user\":\"user\"}","When":"Last","Share":"Own","Trouble":"Moved"},
+{"Id":"indexer-id-8","Trouble":"Page"},
+{"Id":"indexer-id-9","Protocol":"Usenet","Proxy":"{\"kind\":\"socks5\",\"address\":\"https://example.org\",\"user\":\"user\"}","When":"Normal","Share":"Longer","Trouble":"Limit"}
+],
+"IndexerCount": [
+{"IndexerId":"indexercount-indexerid-0","Day":"2026-01-01","Asked":3,"Found":3,"Taken":3},
+{"IndexerId":"indexercount-indexerid-1"},
+{"IndexerId":"indexercount-indexerid-10"},
+{"IndexerId":"indexercount-indexerid-11"},
+{"IndexerId":"indexercount-indexerid-12"},
+{"IndexerId":"indexercount-indexerid-13"},
+{"IndexerId":"indexercount-indexerid-2","Asked":0,"Found":0,"Taken":0},
+{"IndexerId":"indexercount-indexerid-3"},
+{"IndexerId":"indexercount-indexerid-4"},
+{"IndexerId":"indexercount-indexerid-5"},
+{"IndexerId":"indexercount-indexerid-6"},
+{"IndexerId":"indexercount-indexerid-7"},
+{"IndexerId":"indexercount-indexerid-8"},
+{"IndexerId":"indexercount-indexerid-9"}
+],
+"Invite": [
+{"Id":"invite-id-0","SecretHash":"invite-secrethash-0","Locked":"locked","ById":"byid","Role":"Owner","Limit":"{\"count\":3,\"per\":\"week\"}","SkipsApproval":1,"Times":3,"Used":3,"MadeAt":1767225600000,"EndsAt":1767225600000,"SentTo":"sentto","Withdrawn":1},
+{"Id":"invite-id-1","SecretHash":"invite-secrethash-1"},
+{"Id":"invite-id-10","SecretHash":"invite-secrethash-10"},
+{"Id":"invite-id-11","SecretHash":"invite-secrethash-11","Role":"Admin","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"invite-id-12","SecretHash":"invite-secrethash-12","Role":"Member"},
+{"Id":"invite-id-13","SecretHash":"invite-secrethash-13","Role":"Viewer","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"invite-id-2","SecretHash":"invite-secrethash-2","Locked":null,"Limit":null,"SkipsApproval":0,"Times":0,"Used":0,"SentTo":null,"Withdrawn":0},
+{"Id":"invite-id-3","SecretHash":"invite-secrethash-3","Role":"Admin","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"invite-id-4","SecretHash":"invite-secrethash-4","Role":"Member"},
+{"Id":"invite-id-5","SecretHash":"invite-secrethash-5","Role":"Viewer","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"invite-id-6","SecretHash":"invite-secrethash-6"},
+{"Id":"invite-id-7","SecretHash":"invite-secrethash-7","Role":"Admin","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"invite-id-8","SecretHash":"invite-secrethash-8","Role":"Member"},
+{"Id":"invite-id-9","SecretHash":"invite-secrethash-9","Role":"Viewer","Limit":"{\"count\":3,\"per\":\"month\"}"}
+],
+"KeptOffer": [
+{"Id":"keptoffer-id-0","IndexerId":"indexerid","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"torrent\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","Link":"link","Rule":"{\"ratio\":1.5,\"days\":1.5}","At":1767225600000},
+{"Id":"keptoffer-id-1"},
+{"Id":"keptoffer-id-10"},
+{"Id":"keptoffer-id-11","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}"},
+{"Id":"keptoffer-id-12"},
+{"Id":"keptoffer-id-13","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}"},
+{"Id":"keptoffer-id-2","IndexerId":null,"Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"torrent\",\"size\":0,\"seeds\":null,\"publishedAt\":null,\"facts\":{\"title\":null,\"year\":null,\"resolution\":null,\"source\":null,\"codec\":null,\"hdr\":false,\"dolbyVision\":false,\"audio\":null,\"languages\":[],\"seasons\":[],\"episodes\":[],\"group\":null,\"proper\":false,\"aired\":null,\"subtitles\":[]},\"fits\":false,\"score\":0,\"why\":[],\"whyNot\":[]}","Rule":null},
+{"Id":"keptoffer-id-3","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}"},
+{"Id":"keptoffer-id-4"},
+{"Id":"keptoffer-id-5","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}"},
+{"Id":"keptoffer-id-6"},
+{"Id":"keptoffer-id-7","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}"},
+{"Id":"keptoffer-id-8"},
+{"Id":"keptoffer-id-9","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}"}
+],
+"KnownDevice": [
+{"PersonId":"person-id-0","Device":"knowndevice-device-0"},
+{"PersonId":"person-id-1","Device":"knowndevice-device-1"},
+{"PersonId":"person-id-10","Device":"knowndevice-device-10"},
+{"PersonId":"person-id-11","Device":"knowndevice-device-11"},
+{"PersonId":"person-id-12","Device":"knowndevice-device-12"},
+{"PersonId":"person-id-13","Device":"knowndevice-device-13"},
+{"PersonId":"person-id-2","Device":"knowndevice-device-2"},
+{"PersonId":"person-id-3","Device":"knowndevice-device-3"},
+{"PersonId":"person-id-4","Device":"knowndevice-device-4"},
+{"PersonId":"person-id-5","Device":"knowndevice-device-5"},
+{"PersonId":"person-id-6","Device":"knowndevice-device-6"},
+{"PersonId":"person-id-7","Device":"knowndevice-device-7"},
+{"PersonId":"person-id-8","Device":"knowndevice-device-8"},
+{"PersonId":"person-id-9","Device":"knowndevice-device-9"}
+],
+"Missed": [
+{"PersonId":"person-id-0","At":1767225600000},
+{"PersonId":"person-id-1"},
+{"PersonId":"person-id-10"},
+{"PersonId":"person-id-11"},
+{"PersonId":"person-id-12"},
+{"PersonId":"person-id-13"},
+{"PersonId":"person-id-2"},
+{"PersonId":"person-id-3"},
+{"PersonId":"person-id-4"},
+{"PersonId":"person-id-5"},
+{"PersonId":"person-id-6"},
+{"PersonId":"person-id-7"},
+{"PersonId":"person-id-8"},
+{"PersonId":"person-id-9"}
+],
+"NoteRow": [
+{"Id":"noterow-id-0","PersonId":"person-id-0","Kind":"Asked","Text":"text","TitleId":"titleid","Link":"link","At":1767225600000,"ReadAt":1767225600000},
+{"Id":"noterow-id-1","PersonId":"person-id-1"},
+{"Id":"noterow-id-10","PersonId":"person-id-10","Kind":"Problem"},
+{"Id":"noterow-id-11","PersonId":"person-id-11","Kind":"Joined"},
+{"Id":"noterow-id-12","PersonId":"person-id-12","Kind":"System"},
+{"Id":"noterow-id-13","PersonId":"person-id-13","Kind":"SignIn"},
+{"Id":"noterow-id-2","PersonId":"person-id-2","TitleId":null,"Link":null,"ReadAt":null},
+{"Id":"noterow-id-3","PersonId":"person-id-3","Kind":"Approved"},
+{"Id":"noterow-id-4","PersonId":"person-id-4","Kind":"Declined"},
+{"Id":"noterow-id-5","PersonId":"person-id-5","Kind":"Ready"},
+{"Id":"noterow-id-6","PersonId":"person-id-6","Kind":"Stuck"},
+{"Id":"noterow-id-7","PersonId":"person-id-7","Kind":"Check"},
+{"Id":"noterow-id-8","PersonId":"person-id-8","Kind":"Question"},
+{"Id":"noterow-id-9","PersonId":"person-id-9","Kind":"Answer"}
+],
+"Once": [
+{"Hash":"once-hash-0","PersonId":"personid","RequestId":"requestid","Wants":"wants","Message":"message","Approve":1,"Until":1767225600000},
+{"Hash":"once-hash-1"},
+{"Hash":"once-hash-10"},
+{"Hash":"once-hash-11"},
+{"Hash":"once-hash-12"},
+{"Hash":"once-hash-13"},
+{"Hash":"once-hash-2","RequestId":null,"Wants":null,"Message":null,"Approve":0},
+{"Hash":"once-hash-3"},
+{"Hash":"once-hash-4"},
+{"Hash":"once-hash-5"},
+{"Hash":"once-hash-6"},
+{"Hash":"once-hash-7"},
+{"Hash":"once-hash-8"},
+{"Hash":"once-hash-9"}
+],
+"Outgoing": [
+{"Id":"outgoing-id-0","Way":"Email","Kind":"News","PersonId":"personid","To":"to","Payload":"payload","Subject":"subject","About":"about","At":1767225600000,"Until":1767225600000,"NextAt":1767225600000,"Tries":3,"UnsureSince":1767225600000,"SentAt":1767225600000,"FailedAt":1767225600000,"Why":"why"},
+{"Id":"outgoing-id-1"},
+{"Id":"outgoing-id-10","Kind":"NewPassword"},
+{"Id":"outgoing-id-11","Way":"Phone","Kind":"PasswordChanged"},
+{"Id":"outgoing-id-12","Kind":"Test"},
+{"Id":"outgoing-id-13","Way":"Phone","Kind":"Mine"},
+{"Id":"outgoing-id-2","PersonId":null,"Payload":null,"Subject":null,"About":null,"Tries":0,"UnsureSince":null,"SentAt":null,"FailedAt":null,"Why":null},
+{"Id":"outgoing-id-3","Way":"Phone","Kind":"Invite"},
+{"Id":"outgoing-id-4","Kind":"NewPassword"},
+{"Id":"outgoing-id-5","Way":"Phone","Kind":"PasswordChanged"},
+{"Id":"outgoing-id-6","Kind":"Test"},
+{"Id":"outgoing-id-7","Way":"Phone","Kind":"Mine"},
+{"Id":"outgoing-id-8"},
+{"Id":"outgoing-id-9","Way":"Phone","Kind":"Invite"}
+],
+"PasswordReset": [
+{"Id":"passwordreset-id-0","SecretHash":"passwordreset-secrethash-0","CodeHash":"codehash","ByHand":1,"PersonId":"person-id-0","MadeAt":1767225600000,"EndsAt":1767225600000,"Wrong":3,"Used":1},
+{"Id":"passwordreset-id-1","SecretHash":"passwordreset-secrethash-1","PersonId":"person-id-1"},
+{"Id":"passwordreset-id-10","SecretHash":"passwordreset-secrethash-10","PersonId":"person-id-10"},
+{"Id":"passwordreset-id-11","SecretHash":"passwordreset-secrethash-11","PersonId":"person-id-11"},
+{"Id":"passwordreset-id-12","SecretHash":"passwordreset-secrethash-12","PersonId":"person-id-12"},
+{"Id":"passwordreset-id-13","SecretHash":"passwordreset-secrethash-13","PersonId":"person-id-13"},
+{"Id":"passwordreset-id-2","SecretHash":"passwordreset-secrethash-2","CodeHash":null,"ByHand":0,"PersonId":"person-id-2","Wrong":0,"Used":0},
+{"Id":"passwordreset-id-3","SecretHash":"passwordreset-secrethash-3","PersonId":"person-id-3"},
+{"Id":"passwordreset-id-4","SecretHash":"passwordreset-secrethash-4","PersonId":"person-id-4"},
+{"Id":"passwordreset-id-5","SecretHash":"passwordreset-secrethash-5","PersonId":"person-id-5"},
+{"Id":"passwordreset-id-6","SecretHash":"passwordreset-secrethash-6","PersonId":"person-id-6"},
+{"Id":"passwordreset-id-7","SecretHash":"passwordreset-secrethash-7","PersonId":"person-id-7"},
+{"Id":"passwordreset-id-8","SecretHash":"passwordreset-secrethash-8","PersonId":"person-id-8"},
+{"Id":"passwordreset-id-9","SecretHash":"passwordreset-secrethash-9","PersonId":"person-id-9"}
+],
+"People": [
+{"Id":"person-id-0","Name":"person-name-0","Email":"email","Picture":"person-picture-0","Role":"Owner","SkipsApproval":1,"Limit":"{\"count\":3,\"per\":\"week\"}","PasswordHash":"passwordhash","JellyfinId":"jellyfinid","JoinedAt":1767225600000,"SeenAt":1767225600000},
+{"Id":"person-id-1","Name":"person-name-1","Picture":"person-picture-1"},
+{"Id":"person-id-10","Name":"person-name-10","Picture":"person-picture-10"},
+{"Id":"person-id-11","Name":"person-name-11","Picture":"person-picture-11","Role":"Admin","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"person-id-12","Name":"person-name-12","Picture":"person-picture-12","Role":"Member"},
+{"Id":"person-id-13","Name":"person-name-13","Picture":"person-picture-13","Role":"Viewer","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"person-id-2","Name":"person-name-2","Email":null,"Picture":null,"SkipsApproval":0,"Limit":null,"PasswordHash":null,"JellyfinId":null,"SeenAt":null},
+{"Id":"person-id-3","Name":"person-name-3","Picture":"person-picture-3","Role":"Admin","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"person-id-4","Name":"person-name-4","Picture":"person-picture-4","Role":"Member"},
+{"Id":"person-id-5","Name":"person-name-5","Picture":"person-picture-5","Role":"Viewer","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"person-id-6","Name":"person-name-6","Picture":"person-picture-6"},
+{"Id":"person-id-7","Name":"person-name-7","Picture":"person-picture-7","Role":"Admin","Limit":"{\"count\":3,\"per\":\"month\"}"},
+{"Id":"person-id-8","Name":"person-name-8","Picture":"person-picture-8","Role":"Member"},
+{"Id":"person-id-9","Name":"person-name-9","Picture":"person-picture-9","Role":"Viewer","Limit":"{\"count\":3,\"per\":\"month\"}"}
+],
+"PlayChoices": [
+{"PersonId":"person-id-0","TitleId":"choicerow-titleid-0","Sound":"sound","Subtitle":"subtitle","Sounds":1},
+{"PersonId":"person-id-1","TitleId":"choicerow-titleid-1"},
+{"PersonId":"person-id-10","TitleId":"choicerow-titleid-10"},
+{"PersonId":"person-id-11","TitleId":"choicerow-titleid-11"},
+{"PersonId":"person-id-12","TitleId":"choicerow-titleid-12"},
+{"PersonId":"person-id-13","TitleId":"choicerow-titleid-13"},
+{"PersonId":"person-id-2","TitleId":"choicerow-titleid-2","Sound":null,"Subtitle":null,"Sounds":0},
+{"PersonId":"person-id-3","TitleId":"choicerow-titleid-3"},
+{"PersonId":"person-id-4","TitleId":"choicerow-titleid-4"},
+{"PersonId":"person-id-5","TitleId":"choicerow-titleid-5"},
+{"PersonId":"person-id-6","TitleId":"choicerow-titleid-6"},
+{"PersonId":"person-id-7","TitleId":"choicerow-titleid-7"},
+{"PersonId":"person-id-8","TitleId":"choicerow-titleid-8"},
+{"PersonId":"person-id-9","TitleId":"choicerow-titleid-9"}
+],
+"PlayFilms": [
+{"Path":"filmrow-path-0","Size":5000000000,"ChangedAt":5000000000,"Facts":"facts","Cuts":"cuts"},
+{"Path":"filmrow-path-1"},
+{"Path":"filmrow-path-10"},
+{"Path":"filmrow-path-11"},
+{"Path":"filmrow-path-12"},
+{"Path":"filmrow-path-13"},
+{"Path":"filmrow-path-2","Size":0,"ChangedAt":0,"Cuts":null},
+{"Path":"filmrow-path-3"},
+{"Path":"filmrow-path-4"},
+{"Path":"filmrow-path-5"},
+{"Path":"filmrow-path-6"},
+{"Path":"filmrow-path-7"},
+{"Path":"filmrow-path-8"},
+{"Path":"filmrow-path-9"}
+],
+"PlayPlaces": [
+{"PersonId":"person-id-0","TitleId":"placerow-titleid-0","Season":1,"Episode":1,"At":1.5,"Length":1.5,"Times":3,"WatchedAt":1767225600000,"PlayedAt":1767225600000},
+{"PersonId":"person-id-1","TitleId":"placerow-titleid-1","Season":2,"Episode":2},
+{"PersonId":"person-id-10","TitleId":"placerow-titleid-10","Season":11,"Episode":11},
+{"PersonId":"person-id-11","TitleId":"placerow-titleid-11","Season":12,"Episode":12},
+{"PersonId":"person-id-12","TitleId":"placerow-titleid-12","Season":13,"Episode":13},
+{"PersonId":"person-id-13","TitleId":"placerow-titleid-13","Season":14,"Episode":14},
+{"PersonId":"person-id-2","TitleId":"placerow-titleid-2","Season":3,"Episode":3,"At":null,"Length":null,"Times":0,"WatchedAt":null,"PlayedAt":null},
+{"PersonId":"person-id-3","TitleId":"placerow-titleid-3","Season":4,"Episode":4},
+{"PersonId":"person-id-4","TitleId":"placerow-titleid-4","Season":5,"Episode":5},
+{"PersonId":"person-id-5","TitleId":"placerow-titleid-5","Season":6,"Episode":6},
+{"PersonId":"person-id-6","TitleId":"placerow-titleid-6","Season":7,"Episode":7},
+{"PersonId":"person-id-7","TitleId":"placerow-titleid-7","Season":8,"Episode":8},
+{"PersonId":"person-id-8","TitleId":"placerow-titleid-8","Season":9,"Episode":9},
+{"PersonId":"person-id-9","TitleId":"placerow-titleid-9","Season":10,"Episode":10}
+],
+"PlayTakenOut": [
+{"PersonId":"person-id-0","TitleId":"takenoutrow-titleid-0","At":1767225600000},
+{"PersonId":"person-id-1","TitleId":"takenoutrow-titleid-1"},
+{"PersonId":"person-id-10","TitleId":"takenoutrow-titleid-10"},
+{"PersonId":"person-id-11","TitleId":"takenoutrow-titleid-11"},
+{"PersonId":"person-id-12","TitleId":"takenoutrow-titleid-12"},
+{"PersonId":"person-id-13","TitleId":"takenoutrow-titleid-13"},
+{"PersonId":"person-id-2","TitleId":"takenoutrow-titleid-2"},
+{"PersonId":"person-id-3","TitleId":"takenoutrow-titleid-3"},
+{"PersonId":"person-id-4","TitleId":"takenoutrow-titleid-4"},
+{"PersonId":"person-id-5","TitleId":"takenoutrow-titleid-5"},
+{"PersonId":"person-id-6","TitleId":"takenoutrow-titleid-6"},
+{"PersonId":"person-id-7","TitleId":"takenoutrow-titleid-7"},
+{"PersonId":"person-id-8","TitleId":"takenoutrow-titleid-8"},
+{"PersonId":"person-id-9","TitleId":"takenoutrow-titleid-9"}
+],
+"Reaches": [
+{"PersonId":"person-id-0","PhoneOn":1,"Own":1,"Topic":"topic","Choices":"[{\"topic\":\"asked\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-1"},
+{"PersonId":"person-id-10","Choices":"[{\"topic\":\"stuck\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-11","Choices":"[{\"topic\":\"joined\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-12","Choices":"[{\"topic\":\"approved\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-13","Choices":"[{\"topic\":\"ready\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-2","PhoneOn":0,"Own":0,"Topic":null,"Choices":"[]"},
+{"PersonId":"person-id-3","Choices":"[{\"topic\":\"stuck\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-4","Choices":"[{\"topic\":\"joined\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-5","Choices":"[{\"topic\":\"approved\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-6","Choices":"[{\"topic\":\"ready\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-7","Choices":"[{\"topic\":\"signIn\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-8","Choices":"[{\"topic\":\"password\",\"movo\":true,\"phone\":true,\"email\":true,\"always\":true}]"},
+{"PersonId":"person-id-9"}
+],
+"RequestAskers": [
+{"RequestId":"request-id-0","PersonId":"asker-personid-0","At":1767225600000},
+{"RequestId":"request-id-1","PersonId":"asker-personid-1"},
+{"RequestId":"request-id-10","PersonId":"asker-personid-10"},
+{"RequestId":"request-id-11","PersonId":"asker-personid-11"},
+{"RequestId":"request-id-12","PersonId":"asker-personid-12"},
+{"RequestId":"request-id-13","PersonId":"asker-personid-13"},
+{"RequestId":"request-id-2","PersonId":"asker-personid-2"},
+{"RequestId":"request-id-3","PersonId":"asker-personid-3"},
+{"RequestId":"request-id-4","PersonId":"asker-personid-4"},
+{"RequestId":"request-id-5","PersonId":"asker-personid-5"},
+{"RequestId":"request-id-6","PersonId":"asker-personid-6"},
+{"RequestId":"request-id-7","PersonId":"asker-personid-7"},
+{"RequestId":"request-id-8","PersonId":"asker-personid-8"},
+{"RequestId":"request-id-9","PersonId":"asker-personid-9"}
+],
+"RequestFetches": [
+{"Id":"fetch-id-0","RequestId":"request-id-0","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"torrent\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","Brings":"[{\"season\":3,\"number\":3}]","State":"Picked","ByHand":1,"Grab":"grab","File":"file","Old":"{\"path\":\"path\",\"size\":5000000000,\"changedAt\":\"2026-01-01T00:00:00+00:00\",\"stamp\":\"stamp\",\"by\":\"by\"}","DownloadId":"downloadid","Percent":1.5,"BytesPerSecond":5000000000,"SecondsLeft":3,"Paused":1,"PauseWanted":1,"PauseSentAt":1767225600000,"Stuck":"{\"code\":\"nothing\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","CheckId":"checkid","StalledAt":1767225600000,"TryAt":1767225600000,"Tries":3,"At":1767225600000,"LeaveAt":1767225600000},
+{"Id":"fetch-id-1","RequestId":"request-id-1"},
+{"Id":"fetch-id-10","RequestId":"request-id-10","State":"Handing","Stuck":"{\"code\":\"client\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-11","RequestId":"request-id-11","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","State":"Downloading","Stuck":"{\"code\":\"space\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-12","RequestId":"request-id-12","State":"Importing","Stuck":"{\"code\":\"check\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-13","RequestId":"request-id-13","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","State":"Landed","Stuck":"{\"code\":\"sites\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-2","RequestId":"request-id-2","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"torrent\",\"size\":0,\"seeds\":null,\"publishedAt\":null,\"facts\":{\"title\":null,\"year\":null,\"resolution\":null,\"source\":null,\"codec\":null,\"hdr\":false,\"dolbyVision\":false,\"audio\":null,\"languages\":[],\"seasons\":[],\"episodes\":[],\"group\":null,\"proper\":false,\"aired\":null,\"subtitles\":[]},\"fits\":false,\"score\":0,\"why\":[],\"whyNot\":[]}","Brings":"[]","ByHand":0,"Grab":null,"File":null,"Old":null,"DownloadId":null,"Percent":0,"BytesPerSecond":0,"SecondsLeft":null,"Paused":0,"PauseWanted":null,"PauseSentAt":null,"Stuck":null,"CheckId":null,"StalledAt":null,"TryAt":null,"Tries":0,"LeaveAt":null},
+{"Id":"fetch-id-3","RequestId":"request-id-3","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","State":"Held","Stuck":"{\"code\":\"stalled\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-4","RequestId":"request-id-4","State":"Handing","Stuck":"{\"code\":\"client\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-5","RequestId":"request-id-5","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","State":"Downloading","Stuck":"{\"code\":\"space\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-6","RequestId":"request-id-6","State":"Importing","Stuck":"{\"code\":\"check\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-7","RequestId":"request-id-7","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","State":"Landed","Stuck":"{\"code\":\"sites\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"},
+{"Id":"fetch-id-8","RequestId":"request-id-8"},
+{"Id":"fetch-id-9","RequestId":"request-id-9","Offer":"{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}","State":"Held","Stuck":"{\"code\":\"stalled\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}"}
+],
+"RequestFollows": [
+{"TitleId":"follow-titleid-0","Get":1,"Since":"2026-01-01","Tell":"[\"tell\"]","LookAt":1767225600000},
+{"TitleId":"follow-titleid-1"},
+{"TitleId":"follow-titleid-10"},
+{"TitleId":"follow-titleid-11"},
+{"TitleId":"follow-titleid-12"},
+{"TitleId":"follow-titleid-13"},
+{"TitleId":"follow-titleid-2","Get":0,"Tell":"[]","LookAt":null},
+{"TitleId":"follow-titleid-3"},
+{"TitleId":"follow-titleid-4"},
+{"TitleId":"follow-titleid-5"},
+{"TitleId":"follow-titleid-6"},
+{"TitleId":"follow-titleid-7"},
+{"TitleId":"follow-titleid-8"},
+{"TitleId":"follow-titleid-9"}
+],
+"RequestLooks": [
+{"TitleId":"look-titleid-0","At":1767225600000,"Scopes":"[\"scopes\"]","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"torrent\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]","Asked":3,"Answered":3},
+{"TitleId":"look-titleid-1"},
+{"TitleId":"look-titleid-10"},
+{"TitleId":"look-titleid-11","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]"},
+{"TitleId":"look-titleid-12"},
+{"TitleId":"look-titleid-13","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]"},
+{"TitleId":"look-titleid-2","Scopes":"[]","Offers":"[]","Asked":0,"Answered":0},
+{"TitleId":"look-titleid-3","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]"},
+{"TitleId":"look-titleid-4"},
+{"TitleId":"look-titleid-5","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]"},
+{"TitleId":"look-titleid-6"},
+{"TitleId":"look-titleid-7","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]"},
+{"TitleId":"look-titleid-8"},
+{"TitleId":"look-titleid-9","Offers":"[{\"id\":\"id\",\"name\":\"name\",\"indexerId\":\"indexerid\",\"indexerName\":\"indexername\",\"protocol\":\"usenet\",\"size\":5000000000,\"seeds\":3,\"publishedAt\":\"2026-01-01T00:00:00+00:00\",\"facts\":{\"title\":\"title\",\"year\":3,\"resolution\":3,\"source\":\"source\",\"codec\":\"codec\",\"hdr\":true,\"dolbyVision\":true,\"audio\":\"audio\",\"languages\":[\"languages\"],\"seasons\":[3],\"episodes\":[3],\"group\":\"group\",\"proper\":true,\"aired\":\"2026-01-01\",\"subtitles\":[\"subtitles\"]},\"fits\":true,\"score\":3,\"why\":[\"why\"],\"whyNot\":[\"whynot\"]}]"}
+],
+"RequestQuestions": [
+{"Id":"question-id-0","RequestId":"request-id-0","FromId":"fromid","ToId":"toid","Kind":"FirstSeason","Text":"text","Yes":"yes","Answer":1,"At":1767225600000},
+{"Id":"question-id-1","RequestId":"request-id-1"},
+{"Id":"question-id-10","RequestId":"request-id-10"},
+{"Id":"question-id-11","RequestId":"request-id-11","Kind":"SmallerFile"},
+{"Id":"question-id-12","RequestId":"request-id-12","Kind":"English"},
+{"Id":"question-id-13","RequestId":"request-id-13","Kind":"StillWanted"},
+{"Id":"question-id-2","RequestId":"request-id-2","Answer":null},
+{"Id":"question-id-3","RequestId":"request-id-3","Kind":"SmallerFile"},
+{"Id":"question-id-4","RequestId":"request-id-4","Kind":"English"},
+{"Id":"question-id-5","RequestId":"request-id-5","Kind":"StillWanted"},
+{"Id":"question-id-6","RequestId":"request-id-6"},
+{"Id":"question-id-7","RequestId":"request-id-7","Kind":"SmallerFile"},
+{"Id":"question-id-8","RequestId":"request-id-8","Kind":"English"},
+{"Id":"question-id-9","RequestId":"request-id-9","Kind":"StillWanted"}
+],
+"RequestRefusals": [
+{"TitleId":"refusal-titleid-0","Key":"refusal-key-0","At":1767225600000},
+{"TitleId":"refusal-titleid-1","Key":"refusal-key-1"},
+{"TitleId":"refusal-titleid-10","Key":"refusal-key-10"},
+{"TitleId":"refusal-titleid-11","Key":"refusal-key-11"},
+{"TitleId":"refusal-titleid-12","Key":"refusal-key-12"},
+{"TitleId":"refusal-titleid-13","Key":"refusal-key-13"},
+{"TitleId":"refusal-titleid-2","Key":"refusal-key-2"},
+{"TitleId":"refusal-titleid-3","Key":"refusal-key-3"},
+{"TitleId":"refusal-titleid-4","Key":"refusal-key-4"},
+{"TitleId":"refusal-titleid-5","Key":"refusal-key-5"},
+{"TitleId":"refusal-titleid-6","Key":"refusal-key-6"},
+{"TitleId":"refusal-titleid-7","Key":"refusal-key-7"},
+{"TitleId":"refusal-titleid-8","Key":"refusal-key-8"},
+{"TitleId":"refusal-titleid-9","Key":"refusal-key-9"}
+],
+"RequestSteps": [
+{"Id":1,"RequestId":"request-id-0","At":1767225600000,"Text":"text","Plain":"plain"},
+{"Id":2,"RequestId":"request-id-1"},
+{"Id":3,"RequestId":"request-id-2","Plain":null},
+{"Id":4,"RequestId":"request-id-3"},
+{"Id":5,"RequestId":"request-id-4"},
+{"Id":6,"RequestId":"request-id-5"},
+{"Id":7,"RequestId":"request-id-6"},
+{"Id":8,"RequestId":"request-id-7"},
+{"Id":9,"RequestId":"request-id-8"},
+{"Id":10,"RequestId":"request-id-9"},
+{"Id":11,"RequestId":"request-id-10"},
+{"Id":12,"RequestId":"request-id-11"},
+{"Id":13,"RequestId":"request-id-12"},
+{"Id":14,"RequestId":"request-id-13"}
+],
+"RequestTellings": [
+{"Id":1,"RequestId":"requestid","Note":"{\"kind\":\"asked\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}","At":1767225600000,"After":1767225600000,"Grown":"{\"since\":\"2026-01-01T00:00:00+00:00\",\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"told\":true,\"by\":[\"by\"],\"from\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":2},
+{"Id":3,"RequestId":null,"Note":"{\"kind\":\"asked\",\"to\":[],\"text\":\"text\",\"titleId\":null,\"requestId\":null,\"link\":null,\"key\":null,\"more\":null,\"short\":null,\"about\":null,\"since\":null}","Grown":null},
+{"Id":4,"Note":"{\"kind\":\"approved\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":5,"Note":"{\"kind\":\"declined\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":6,"Note":"{\"kind\":\"ready\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":7,"Note":"{\"kind\":\"stuck\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":8,"Note":"{\"kind\":\"check\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":9,"Note":"{\"kind\":\"question\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":10,"Note":"{\"kind\":\"answer\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":11,"Note":"{\"kind\":\"problem\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":12,"Note":"{\"kind\":\"joined\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":13,"Note":"{\"kind\":\"system\",\"to\":[\"to\"],\"text\":\"text\",\"titleId\":\"titleid\",\"requestId\":\"requestid\",\"link\":\"link\",\"key\":\"key\",\"more\":\"more\",\"short\":\"short\",\"about\":\"about\",\"since\":\"2026-01-01T00:00:00+00:00\"}"},
+{"Id":14}
+],
+"RequestWrongs": [
+{"Id":"wrong-id-0","TitleId":"titleid","TitleName":"titlename","PersonId":"personid","Kind":"Language","At":1767225600000,"DoneAt":1767225600000},
+{"Id":"wrong-id-1"},
+{"Id":"wrong-id-10"},
+{"Id":"wrong-id-11","Kind":"Subtitles"},
+{"Id":"wrong-id-12","Kind":"Picture"},
+{"Id":"wrong-id-13","Kind":"Other"},
+{"Id":"wrong-id-2","DoneAt":null},
+{"Id":"wrong-id-3","Kind":"Subtitles"},
+{"Id":"wrong-id-4","Kind":"Picture"},
+{"Id":"wrong-id-5","Kind":"Other"},
+{"Id":"wrong-id-6"},
+{"Id":"wrong-id-7","Kind":"Subtitles"},
+{"Id":"wrong-id-8","Kind":"Picture"},
+{"Id":"wrong-id-9","Kind":"Other"}
+],
+"Requests": [
+{"Id":"request-id-0","TitleId":"titleid","Kind":"Movie","TitleName":"titlename","Year":3,"OpenFor":"request-openfor-0","AskedBy":"askedby","AskedAt":1767225600000,"State":"Asked","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Pieces":"[{\"season\":3,\"number\":3}]","More":"{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"}","Swap":1,"Followed":1,"HoldUntil":1767225600000,"Paused":1,"Stuck":"{\"code\":\"nothing\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Looking":1,"LookAt":1767225600000,"Looks":3,"DeclinedBecause":"declinedbecause","FileProblem":"fileproblem","Both":"both","Note":"note","DoneAt":1767225600000,"GoneAt":1767225600000,"Rest":"2026-01-01","Turn":3,"Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"asked\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"nothing\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}","UndoUntil":1767225600000,"UndoBy":"undoby","CompareAt":1767225600000,"DueAt":1767225600000},
+{"Id":"request-id-1","OpenFor":"request-openfor-1"},
+{"Id":"request-id-10","OpenFor":"request-openfor-10","State":"Declined","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"client\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"declined\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"client\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-11","Kind":"Series","OpenFor":"request-openfor-11","Stuck":"{\"code\":\"space\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"asked\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"space\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-12","OpenFor":"request-openfor-12","State":"Approved","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"check\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"approved\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"check\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-13","Kind":"Series","OpenFor":"request-openfor-13","State":"Searching","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"sites\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"searching\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"sites\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-2","Year":null,"OpenFor":null,"AskedBy":null,"Wish":"{\"seasons\":[],\"episodes\":[],\"qualityId\":null,\"languages\":[],\"start\":\"now\",\"startAt\":null,\"folderId\":null}","Was":null,"Pieces":"[]","More":null,"Swap":0,"Followed":0,"HoldUntil":null,"Paused":0,"Stuck":null,"Looking":0,"LookAt":null,"Looks":0,"DeclinedBecause":null,"FileProblem":null,"Both":null,"Note":null,"DoneAt":null,"GoneAt":null,"Rest":null,"Turn":0,"Before":null,"UndoUntil":null,"UndoBy":null,"CompareAt":null,"DueAt":null},
+{"Id":"request-id-3","Kind":"Series","OpenFor":"request-openfor-3","State":"Approved","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"stalled\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"approved\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"stalled\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-4","OpenFor":"request-openfor-4","State":"Searching","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"client\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"searching\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"client\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-5","Kind":"Series","OpenFor":"request-openfor-5","State":"Nothing","Stuck":"{\"code\":\"space\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"nothing\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"space\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-6","OpenFor":"request-openfor-6","State":"Found","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"check\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"found\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"check\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-7","Kind":"Series","OpenFor":"request-openfor-7","State":"Downloading","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"sites\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"downloading\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"at\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"sites\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-8","OpenFor":"request-openfor-8","State":"Importing","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"importing\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"now\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"nothing\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"},
+{"Id":"request-id-9","Kind":"Series","OpenFor":"request-openfor-9","State":"Ready","Wish":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Was":"{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"}","Stuck":"{\"code\":\"stalled\",\"text\":\"text\",\"unfinished\":true,\"missing\":true}","Before":"{\"existed\":true,\"openFor\":\"openfor\",\"askers\":[{\"personId\":\"personid\",\"at\":\"2026-01-01T00:00:00+00:00\"}],\"askedBy\":\"askedby\",\"state\":\"ready\",\"wish\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"was\":{\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"qualityId\":\"qualityid\",\"languages\":[\"languages\"],\"start\":\"tonight\",\"startAt\":\"2026-01-01T00:00:00+00:00\",\"folderId\":\"folderid\"},\"pieces\":[{\"season\":3,\"number\":3}],\"more\":{\"by\":[\"by\"],\"seasons\":[3],\"episodes\":[{\"season\":3,\"number\":3}],\"at\":\"2026-01-01T00:00:00+00:00\"},\"swap\":true,\"holdUntil\":\"2026-01-01T00:00:00+00:00\",\"paused\":true,\"stuck\":{\"code\":\"stalled\",\"text\":\"text\",\"unfinished\":true,\"missing\":true},\"looking\":true,\"lookAt\":\"2026-01-01T00:00:00+00:00\",\"looks\":3,\"declinedBecause\":\"declinedbecause\",\"doneAt\":\"2026-01-01T00:00:00+00:00\",\"goneAt\":\"2026-01-01T00:00:00+00:00\",\"staying\":[\"staying\"],\"fetches\":[\"fetches\"],\"lastStep\":3,\"both\":\"both\"}"}
+],
+"Sessions": [
+{"Id":"session-id-0","PersonId":"person-id-0","TokenHash":"session-tokenhash-0","Device":"device","StartedAt":1767225600000,"SeenAt":1767225600000},
+{"Id":"session-id-1","PersonId":"person-id-1","TokenHash":"session-tokenhash-1"},
+{"Id":"session-id-10","PersonId":"person-id-10","TokenHash":"session-tokenhash-10"},
+{"Id":"session-id-11","PersonId":"person-id-11","TokenHash":"session-tokenhash-11"},
+{"Id":"session-id-12","PersonId":"person-id-12","TokenHash":"session-tokenhash-12"},
+{"Id":"session-id-13","PersonId":"person-id-13","TokenHash":"session-tokenhash-13"},
+{"Id":"session-id-2","PersonId":"person-id-2","TokenHash":"session-tokenhash-2"},
+{"Id":"session-id-3","PersonId":"person-id-3","TokenHash":"session-tokenhash-3"},
+{"Id":"session-id-4","PersonId":"person-id-4","TokenHash":"session-tokenhash-4"},
+{"Id":"session-id-5","PersonId":"person-id-5","TokenHash":"session-tokenhash-5"},
+{"Id":"session-id-6","PersonId":"person-id-6","TokenHash":"session-tokenhash-6"},
+{"Id":"session-id-7","PersonId":"person-id-7","TokenHash":"session-tokenhash-7"},
+{"Id":"session-id-8","PersonId":"person-id-8","TokenHash":"session-tokenhash-8"},
+{"Id":"session-id-9","PersonId":"person-id-9","TokenHash":"session-tokenhash-9"}
+],
+"Settings": [
+{"Key":"setting-key-0","Json":"json"},
+{"Key":"setting-key-1"},
+{"Key":"setting-key-10"},
+{"Key":"setting-key-11"},
+{"Key":"setting-key-12"},
+{"Key":"setting-key-13"},
+{"Key":"setting-key-2"},
+{"Key":"setting-key-3"},
+{"Key":"setting-key-4"},
+{"Key":"setting-key-5"},
+{"Key":"setting-key-6"},
+{"Key":"setting-key-7"},
+{"Key":"setting-key-8"},
+{"Key":"setting-key-9"}
+],
+"ToldKey": [
+{"Key":"toldkey-key-0","At":1767225600000},
+{"Key":"toldkey-key-1"},
+{"Key":"toldkey-key-10"},
+{"Key":"toldkey-key-11"},
+{"Key":"toldkey-key-12"},
+{"Key":"toldkey-key-13"},
+{"Key":"toldkey-key-2"},
+{"Key":"toldkey-key-3"},
+{"Key":"toldkey-key-4"},
+{"Key":"toldkey-key-5"},
+{"Key":"toldkey-key-6"},
+{"Key":"toldkey-key-7"},
+{"Key":"toldkey-key-8"},
+{"Key":"toldkey-key-9"}
+]
+},
+"others": {
+"Movo.Care+Note": [
+{"version":"version","move":"none"},
+{"version":"version","move":"out"},
+{"version":"version","move":"in"}
+],
+"Movo.Catalogue.CatalogueSettings": [
+{"key":"key","region":"region"},
+{"key":null,"region":"region"}
+],
+"Movo.Catalogue.FindAnswer": [
+{"movie_results":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}],"tv_results":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}]},
+{}
+],
+"Movo.Catalogue.Full": [
+{"id":3,"title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","original_language":"originallanguage","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","last_air_date":"lastairdate","runtime":3,"episode_run_time":[3],"genres":[{"id":3,"name":"name"}],"vote_average":1.5,"vote_count":3,"status":"status","poster_path":"posterpath","backdrop_path":"backdroppath","seasons":[{"season_number":3,"episode_count":3,"air_date":"airdate"}],"created_by":[{"id":3,"name":"name","character":"character","job":"job","order":3,"roles":[{"character":"character","episode_count":3}],"profile_path":"profilepath","jobs":[{"job":"job","episode_count":3}]}],"next_episode_to_air":{"season_number":3,"episode_number":3,"name":"name","air_date":"airdate","runtime":3,"still_path":"stillpath","overview":"overview"},"last_episode_to_air":{"season_number":3,"episode_number":3,"name":"name","air_date":"airdate","runtime":3,"still_path":"stillpath","overview":"overview"},"credits":{"cast":[{"id":3,"name":"name","character":"character","job":"job","order":3,"roles":[{"character":"character","episode_count":3}],"profile_path":"profilepath","jobs":[{"job":"job","episode_count":3}]}],"crew":[{"id":3,"name":"name","character":"character","job":"job","order":3,"roles":[{"character":"character","episode_count":3}],"profile_path":"profilepath","jobs":[{"job":"job","episode_count":3}]}]},"aggregate_credits":{"cast":[{"id":3,"name":"name","character":"character","job":"job","order":3,"roles":[{"character":"character","episode_count":3}],"profile_path":"profilepath","jobs":[{"job":"job","episode_count":3}]}],"crew":[{"id":3,"name":"name","character":"character","job":"job","order":3,"roles":[{"character":"character","episode_count":3}],"profile_path":"profilepath","jobs":[{"job":"job","episode_count":3}]}]},"videos":{"results":[{"site":"site","type":"type","key":"key","official":true,"name":"name","iso_639_1":"language"}]},"external_ids":{"imdb_id":"imdbid","tvdb_id":3},"alternative_titles":{"titles":[{"title":"title"}],"results":[{"title":"title"}]},"translations":{"translations":[{"data":{"title":"title","name":"name"}}]},"images":{"logos":[{"file_path":"filepath","iso_639_1":"language","width":3,"vote_average":1.5,"vote_count":3}]},"tagline":"tagline","production_countries":[{"name":"name"}],"production_companies":[{"name":"name"}],"networks":[{"name":"name"}],"belongs_to_collection":{"id":3,"name":"name","parts":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}]},"release_dates":{"results":[{"iso_3166_1":"country","release_dates":[{"certification":"certification","type":3}],"rating":"rating"}]},"content_ratings":{"results":[{"iso_3166_1":"country","release_dates":[{"certification":"certification","type":3}],"rating":"rating"}]},"watch/providers":{"results":{"key":{"flatrate":[{"provider_id":3,"provider_name":"providername","display_priority":3}],"free":[{"provider_id":3,"provider_name":"providername","display_priority":3}],"ads":[{"provider_id":3,"provider_name":"providername","display_priority":3}]}}},"region":"region","age":{"label":"label","country":"country"},"streams":[{"provider_id":3,"provider_name":"providername","display_priority":3}],"everybody":3},
+{"id":0}
+],
+"Movo.Catalogue.LeftOut": [
+{"folders":[{"id":"id","folderId":"folderid","path":"path"}]},
+{"folders":[]}
+],
+"Movo.Catalogue.LibraryRules": [
+{"passed":3},
+{"passed":0}
+],
+"Movo.Catalogue.MakerAnswer": [
+{"id":3,"name":"name","combined_credits":{"cast":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}],"crew":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}]},"profile_path":"profilepath","known_for_department":"knownfordepartment","parts":{"key":"parts"},"does":"does"},
+{"id":0}
+],
+"Movo.Catalogue.Omdb+Said": [
+{"imdb":1.5,"imdbVotes":3,"tomatoes":3,"tomatoesPage":"tomatoespage","metacritic":3,"awards":"awards"},
+{"imdb":null,"imdbVotes":null,"tomatoes":null,"tomatoesPage":null,"metacritic":null,"awards":null}
+],
+"Movo.Catalogue.OmdbUse": [
+{"day":"2026-01-01","asked":3,"refused":true,"usedUp":true},
+{"day":"2026-01-01","asked":0,"refused":false,"usedUp":false}
+],
+"Movo.Catalogue.PageAnswer": [
+{"page":3,"total_pages":3,"total_results":3,"results":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}]},
+{"page":0,"total_pages":0,"total_results":0}
+],
+"Movo.Catalogue.Saga": [
+{"id":3,"name":"name","parts":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"media_type":"mediatype","title":"title","name":"name","original_title":"originaltitle","original_name":"originalname","overview":"overview","release_date":"releasedate","first_air_date":"firstairdate","vote_average":1.5,"vote_count":3,"popularity":1.5,"genre_ids":[3],"poster_path":"posterpath","backdrop_path":"backdroppath","adult":true,"known_for":[{"id":3,"adult":true}],"order":3,"character":"character","job":"job"}],"order":3,"character":"character","job":"job"}]},
+{"id":0}
+],
+"Movo.Catalogue.ScoreSettings": [
+{"imdb":true,"omdb":true,"key":"key"},
+{"imdb":false,"omdb":false,"key":null}
+],
+"Movo.Catalogue.SeasonAnswer": [
+{"episodes":[{"season_number":3,"episode_number":3,"name":"name","air_date":"airdate","runtime":3,"still_path":"stillpath","overview":"overview"}],"said":true},
+{"said":false}
+],
+"Movo.Catalogue.ServicesAnswer": [
+{"results":[{"provider_id":3,"provider_name":"providername","display_priority":3}]},
+{}
+],
+"Movo.Downloads.DiskMemory": [
+{"names":{"key":"names"}},
+{"names":{}}
+],
+"Movo.Downloads.Jellyfin+Addresses": [
+{"home":"home"},
+{"home":null}
+],
+"Movo.Downloads.Places": [
+{"temp":true,"unfinished":"unfinished","theirUnfinished":"theirunfinished","finished":"finished","skipFull":true,"after":"auto","usenetSoon":"usenetsoon","usenetSoonOurs":"usenetsoonours"},
+{"temp":false,"unfinished":null,"theirUnfinished":null,"finished":null,"skipFull":false,"after":"auto","usenetSoon":null,"usenetSoonOurs":null},
+{"temp":true,"unfinished":"unfinished","theirUnfinished":"theirunfinished","finished":"finished","skipFull":true,"after":"link","usenetSoon":"usenetsoon","usenetSoonOurs":"usenetsoonours"},
+{"temp":true,"unfinished":"unfinished","theirUnfinished":"theirunfinished","finished":"finished","skipFull":true,"after":"copy","usenetSoon":"usenetsoon","usenetSoonOurs":"usenetsoonours"},
+{"temp":true,"unfinished":"unfinished","theirUnfinished":"theirunfinished","finished":"finished","skipFull":true,"after":"move","usenetSoon":"usenetsoon","usenetSoonOurs":"usenetsoonours"}
+],
+"Movo.Downloads.PlayerNews": [
+{"here":["here"],"gone":["gone"]},
+{"here":[],"gone":[]}
+],
+"Movo.Downloads.Rewound": [
+{"at":"2026-01-01T00:00:00+00:00"},
+{"at":null}
+],
+"Movo.Downloads.SavedApps": [
+{"all":[{"kind":"qBittorrent","address":"https://example.org","user":"user","lockedPassword":"lockedpassword","lockedKey":"lockedkey","version":"version","theirs":"theirs","ours":"ours","before":[{"theirs":"theirs","ours":"ours"}]}]},
+{"all":[]},
+{"all":[{"kind":"sabnzbd","address":"https://example.org","user":"user","lockedPassword":"lockedpassword","lockedKey":"lockedkey","version":"version","theirs":"theirs","ours":"ours","before":[{"theirs":"theirs","ours":"ours"}]}]}
+],
+"Movo.Downloads.SavedPlayer": [
+{"address":"https://example.org","opensAt":"opensat","lockedKey":"lockedkey","name":"name","serverId":"serverid","version":"version","libraries":["libraries"]},
+{"address":null,"opensAt":null,"lockedKey":null,"name":"name","serverId":"serverid","version":null,"libraries":[]}
+],
+"Movo.Downloads.Stillness": [
+{"on":true},
+{"on":false}
+],
+"Movo.Downloads.TagRules": [
+{"upperWins":true,"ask":"unsure","order":["order"]},
+{"upperWins":false,"ask":"unsure","order":[]},
+{"upperWins":true,"ask":"always","order":["order"]},
+{"upperWins":true,"ask":"never","order":["order"]}
+],
+"Movo.Grab": [
+{"protocol":"torrent","name":"name","file":"AQID","magnet":"magnet","sharing":{"ratio":1.5,"time":"00:05:00"}},
+{"protocol":"torrent","name":"name","file":null,"magnet":null,"sharing":null},
+{"protocol":"usenet","name":"name","file":"AQID","magnet":"magnet","sharing":{"ratio":1.5,"time":"00:05:00"}}
+],
+"Movo.Indexers.LastCopy": [
+{"view":{"path":"path","results":3,"removed":3,"at":"2026-01-01T00:00:00+00:00"}},
+{"view":null}
+],
+"Movo.Indexers.NCore+Missed": [
+{"times":3,"last":"2026-01-01T00:00:00+00:00"},
+{"times":0,"last":"2026-01-01T00:00:00+00:00"}
+],
+"Movo.Indexers.Secret": [
+{"key":"key","user":"user","password":"password","cookie":"cookie","feed":"feed","session":{"key":"session"},"agent":"agent","proxyPassword":"proxypassword","coded":true,"fields":{"key":"fields"}},
+{"key":null,"user":null,"password":null,"cookie":null,"feed":null,"session":{},"agent":null,"proxyPassword":null,"coded":false,"fields":{}}
+],
+"Movo.Indexers.SiteList": [
+{"at":"2026-01-01T00:00:00+00:00","source":"source","version":"version","tag":"tag","archive":"archive","write":"write","report":"report","offer":"offer","from":{"name":"name","address":"https://example.org"},"sites":[{"id":"id","program":"program","file":"file","repaired":"2026-01-01T00:00:00+00:00"}],"names":["names"]},
+{"at":null,"source":null,"version":null,"tag":null,"archive":null,"write":null,"report":null,"offer":null,"from":null,"sites":[],"names":[]}
+],
+"Movo.Indexers.Taste": [
+{"movies":"movies","series":"series","languages":["languages"],"original":true,"own":[{"id":"id","name":"name","movieText":"movietext","episodeText":"episodetext","ready":true,"resolutions":[3],"wantsHdr":true,"movieBest":1.5,"movieMost":1.5,"episodeBest":1.5,"episodeMost":1.5}],"chosen":true},
+{"movies":"movies","series":"series","languages":[],"original":false,"own":[],"chosen":false}
+],
+"Movo.LastingKey": [
+{"locked":"locked"},
+{"locked":null}
+],
+"Movo.Notify.Addresses": [
+{"home":"home","outside":"outside","way":"tailscale"},
+{"home":null,"outside":null,"way":null},
+{"home":"home","outside":"outside","way":"domain"}
+],
+"Movo.Notify.BackupPlan": [
+{"every":"night","trouble":"trouble"},
+{"every":"night","trouble":null},
+{"every":"week","trouble":"trouble"},
+{"every":"never","trouble":"trouble"}
+],
+"Movo.Notify.Backups+Inside": [
+{"version":"version","madeAt":"2026-01-01T00:00:00+00:00","probe":"probe"}
+],
+"Movo.Notify.Backups+KeptKey": [
+{"key":"key","lock":{"rounds":3,"salt":"AQID","key":"AQID"}},
+{"key":"key","lock":null}
+],
+"Movo.Notify.EmailAccount": [
+{"from":"from","domain":"domain","key":"key"},
+{"from":null,"domain":null,"key":null}
+],
+"Movo.Notify.EmailDay": [
+{"day":"2026-01-01","used":3,"paid":true,"full":true,"ask":true,"refused":true,"trouble":"trouble"},
+{"day":"2026-01-01","used":0,"paid":false,"full":false,"ask":false,"refused":false,"trouble":null}
+],
+"Movo.Notify.EmailPlan": [
+{"started":true,"done":["account"],"domain":"domain","from":"from","key":"key"},
+{"started":false,"done":[],"domain":null,"from":null,"key":null},
+{"started":true,"done":["domain"],"domain":"domain","from":"from","key":"key"},
+{"started":true,"done":["records"],"domain":"domain","from":"from","key":"key"},
+{"started":true,"done":["key"],"domain":"domain","from":"from","key":"key"},
+{"started":true,"done":["from"],"domain":"domain","from":"from","key":"key"}
+],
+"Movo.Notify.EmailWas": [
+{"account":{"from":"from","domain":"domain","key":"key"},"at":"2026-01-01T00:00:00+00:00"},
+{"account":null,"at":"2026-01-01T00:00:00+00:00"}
+],
+"Movo.Notify.Mail": [
+{"subject":"subject","html":"html","text":"text","films":[{"id":"id","name":"name","series":true,"year":3,"about":"about"}],"row":true},
+{"subject":"subject","html":"html","text":"text","films":null,"row":false}
+],
+"Movo.Notify.NtfyPlan": [
+{"started":true,"done":["run"],"address":"https://example.org","key":"key"},
+{"started":false,"done":[],"address":null,"key":null},
+{"started":true,"done":["connect"],"address":"https://example.org","key":"key"},
+{"started":true,"done":["app"],"address":"https://example.org","key":"key"},
+{"started":true,"done":["topic"],"address":"https://example.org","key":"key"},
+{"started":true,"done":["test"],"address":"https://example.org","key":"key"}
+],
+"Movo.Notify.NtfyServer": [
+{"public":true,"publicDone":["run"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},
+{"public":false,"publicDone":[],"publicTrouble":null,"address":null,"key":null,"showTitles":false,"trouble":null},
+{"public":true,"publicDone":["connect"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},
+{"public":true,"publicDone":["app"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},
+{"public":true,"publicDone":["topic"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},
+{"public":true,"publicDone":["test"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"}
+],
+"Movo.Notify.NtfyWas": [
+{"server":{"public":true,"publicDone":["run"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},"at":"2026-01-01T00:00:00+00:00"},
+{"server":null,"at":"2026-01-01T00:00:00+00:00"},
+{"server":{"public":true,"publicDone":["connect"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},"at":"2026-01-01T00:00:00+00:00"},
+{"server":{"public":true,"publicDone":["app"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},"at":"2026-01-01T00:00:00+00:00"},
+{"server":{"public":true,"publicDone":["topic"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},"at":"2026-01-01T00:00:00+00:00"},
+{"server":{"public":true,"publicDone":["test"],"publicTrouble":"publictrouble","address":"https://example.org","key":"key","showTitles":true,"trouble":"trouble"},"at":"2026-01-01T00:00:00+00:00"}
+],
+"Movo.Notify.Push": [
+{"title":"title","body":"body","path":"path","kind":"asked","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":null,"requestId":null,"wants":null,"inPlaceOf":null},
+{"title":"title","body":"body","path":"path","kind":"approved","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"declined","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"ready","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"stuck","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"check","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"question","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"answer","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"problem","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"joined","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"system","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"},
+{"title":"title","body":"body","path":"path","kind":"signIn","requestId":"requestid","wants":"wants","inPlaceOf":"inplaceof"}
+],
+"Movo.Notify.QuietStart": [
+{"on":true},
+{"on":false}
+],
+"Movo.Notify.ToldBroken": [
+{"ids":["ids"]},
+{"ids":[]}
+],
+"Movo.Notify.Vault+Start": [
+{"about":{"version":"version","madeAt":"2026-01-01T00:00:00+00:00","people":3,"titles":3},"file":"AQID","check":"AQID","lock":{"rounds":3,"salt":"AQID","key":"AQID"}},
+{"about":{"version":"version","madeAt":"2026-01-01T00:00:00+00:00","people":0,"titles":0},"file":"AQID","check":"AQID","lock":null}
+],
+"Movo.People.CodeKey": [
+{"locked":"locked"},
+{"locked":null}
+],
+"Movo.People.SetupGuide": [
+{"at":"at","far":"far","skipped":["skipped"]},
+{"at":null,"far":null,"skipped":[]}
+],
+"Movo.Play.PlayKept": [
+{"atOnce":3},
+{"atOnce":null}
+],
+"Movo.Requests.Pace": [
+{"bytesPerSecond":5000000000},
+{"bytesPerSecond":0}
+],
+"Movo.Requests.Watches": [
+{"titles":{"key":{"season":3,"kind":"language","lookAt":"2026-01-01T00:00:00+00:00","until":"2026-01-01T00:00:00+00:00"}}},
+{"titles":{}},
+{"titles":{"key":{"season":3,"kind":"subtitles","lookAt":"2026-01-01T00:00:00+00:00","until":"2026-01-01T00:00:00+00:00"}}},
+{"titles":{"key":{"season":3,"kind":"picture","lookAt":"2026-01-01T00:00:00+00:00","until":"2026-01-01T00:00:00+00:00"}}},
+{"titles":{"key":{"season":3,"kind":"other","lookAt":"2026-01-01T00:00:00+00:00","until":"2026-01-01T00:00:00+00:00"}}}
+],
+"Movo.ServerInfo": [
+{"name":"name","setupDone":true,"address":"https://example.org"},
+{"name":"name","setupDone":false,"address":null}
+]
+}
+}
