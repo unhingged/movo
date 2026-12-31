@@ -122,7 +122,8 @@ class Walk {
   }
   async as(who, view, params) {
     this.step = `${who} looks`;
-    if (this.real) { await this.page.context().clearCookies({ name: /^(?!stage$)/ }); const r = await this.page.goto(`${this.at}/stage/as/${who}`); if (!r.ok()) throw new Error(`the stage can't sign ${who} in (${r.status()})`); } else await this.page.evaluate(([w, k]) => { Movo.stage.screens.find((s) => s.kind === k).v.as = w; }, [who, this.kind]);
+    // First away from the page: what it still asks for would come without a sign-in otherwise, and a refusal counts as a mistake
+    if (this.real) { await this.page.goto('about:blank'); await this.page.context().clearCookies({ name: /^(?!stage$)/ }); const r = await this.page.goto(`${this.at}/stage/as/${who}`); if (!r.ok()) throw new Error(`the stage can't sign ${who} in (${r.status()})`); } else await this.page.evaluate(([w, k]) => { Movo.stage.screens.find((s) => s.kind === k).v.as = w; }, [who, this.kind]);
     await this.go(view, params);
   }
   async time(steps = 1) { if (this.real) await this.page.request.post(`${this.at}/stage/time/${steps}`, { timeout: 120_000 }); else await this.page.evaluate((n) => { for (let i = 0; i < n; i++) Movo.tick(Movo.stage.world.W, true); Movo.stage.draw(); }, steps); await this.page.waitForTimeout(this.real ? 250 : 40); }
