@@ -127,7 +127,13 @@ class Walk {
   }
   async time(steps = 1) { if (this.real) await this.page.request.post(`${this.at}/stage/time/${steps}`, { timeout: 120_000 }); else await this.page.evaluate((n) => { for (let i = 0; i < n; i++) Movo.tick(Movo.stage.world.W, true); Movo.stage.draw(); }, steps); await this.page.waitForTimeout(this.real ? 250 : 40); }
   async until(text, most = 60) { for (let i = 0; i < most; i++) { if ((await this.words()).includes(flat(text))) return; await this.time(1); } this.step = `let time run until "${text}"`; throw new Error(`"${text}" never came`); }
-  async look(name) { this.step = `look "${name}"`; await this.page.waitForTimeout(this.real ? 500 : 350); this.looks[name] = await this.page.evaluate(outline, this.scope); this.shown[name] = await this.page.evaluate((sel) => { const t = document.querySelector(sel)?.querySelector('.toasts .toast'); return t && { text: t.querySelector('span')?.textContent ?? '', undo: !!t.querySelector('button') }; }, this.scope); if (!this.real && await this.page.evaluate((k) => !Movo.stage.screens.find((c) => c.kind === k).v.stack.length, this.kind)) this.first.add(name); if (out) await this.page.screenshot({ path: `${out}/${this.id}-${name}-${this.real ? 'real' : 'proto'}.png` }); }
+  // A slow computer may still be drawing. What counts is what stays: the same twice in a row, and not an empty page
+  async steady() {
+    let now = await this.page.evaluate(outline, this.scope), last;
+    for (let i = 0; i < 30 && (!now.length || String(now) !== last); i++) { last = String(now); await this.page.waitForTimeout(120); now = await this.page.evaluate(outline, this.scope); }
+    return now;
+  }
+  async look(name) { this.step = `look "${name}"`; await this.page.waitForTimeout(this.real ? 500 : 350); this.looks[name] = await this.steady(); this.shown[name] = await this.page.evaluate((sel) => { const t = document.querySelector(sel)?.querySelector('.toasts .toast'); return t && { text: t.querySelector('span')?.textContent ?? '', undo: !!t.querySelector('button') }; }, this.scope); if (!this.real && await this.page.evaluate((k) => !Movo.stage.screens.find((c) => c.kind === k).v.stack.length, this.kind)) this.first.add(name); if (out) await this.page.screenshot({ path: `${out}/${this.id}-${name}-${this.real ? 'real' : 'proto'}.png` }); }
   async api(method, path, body) { const r = await this.page.request.fetch(`${this.at}/api${path}`, { method, headers: { 'X-Movo': '1' }, data: body }); return r.headers()['content-type']?.includes('json') ? r.json() : r.text(); }
   // Right before a press that movo has to refuse, such as a wrong password. The browser writes that into its console by itself. Allows exactly one, and it has to come
   refused(status) { if (this.real) this.refusals.push(status); }
