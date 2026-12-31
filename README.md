@@ -355,7 +355,7 @@ While somebody watches a film, its address has a key in it, and whoever has that
 
 ## Work on it
 
-[install/README.md](install/README.md) how it is installed, started, updated and released. [server/README.md](server/README.md) and [web/README.md](web/README.md) the two halves. [prototype](prototype) what movo has to look like and do: open `prototype/try.html` in a browser.
+[install/README.md](install/README.md) how it is installed, started, updated and released. [server/README.md](server/README.md) and [web/README.md](web/README.md) the two halves. [prototype](prototype) what movo has to look like and do: open `prototype/try.html` in a browser. [docs/tests.md](docs/tests.md) every test, how to run it, and what GitHub does before a version is published.
 
 To build the image yourself, in this folder:
 

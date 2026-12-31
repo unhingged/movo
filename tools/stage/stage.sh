@@ -17,6 +17,8 @@ lock() {
   until mkdir "$C/lock" 2>/dev/null; do kill -0 "$(cat "$C/lock/by" 2>/dev/null || echo $$)" 2>/dev/null || { rm -rf "$C/lock"; continue; }; [ "${told:-}" ] || echo "Somebody else is building, this waits for it"; told=1; sleep 1; done
   echo $$ > "$C/lock/by"; trap 'rm -rf "$C/lock"' EXIT
 }
+# Linux and macOS ask for it in different ways
+clock() { date -r "$1" +%H:%M 2>/dev/null || date -d "@$1" +%H:%M; }
 running() { docker ps -a --filter label=movo-stage --format '{{.Names}}'; }
 
 # The new folder is in its place at once
@@ -83,7 +85,7 @@ spoken() { (cd "$1" && grep -hvE '^[[:space:]]*(//|$)' Movo.Base/Contracts/*.cs;
 # New pages send what an older server doesn't know, and it would drop that without a word
 fits() {
   [ ! -d "$C/good/Movo.Base" ] || [ "$(spoken "$root/server")" = "$(spoken "$C/good")" ] && return
-  echo "The pages can't go onto the stage alone: what they and the server say to each other has changed since the server was built at $(date -r "$(cat "$C/built")" +%H:%M), so they wait for the next stage.sh build."
+  echo "The pages can't go onto the stage alone: what they and the server say to each other has changed since the server was built at $(clock "$(cat "$C/built")"), so they wait for the next stage.sh build."
   return 1
 }
 
@@ -121,7 +123,8 @@ start() {
   local port=$1 worlds=$2
   while docker ps -aq --filter "name=^movo-stage-$port\$" | grep -q .; do docker rm -f "movo-stage-$port" >/dev/null 2>&1 || sleep 1; done
   # A world makes its own disks and its own network, and for that it needs these rights. It can reach nothing outside
-  docker run -d --name "movo-stage-$port" --label movo-stage --cap-add SYS_ADMIN --cap-add NET_ADMIN --tmpfs /run/stage -e STAGE_DATA=/var/stage/c/data -v "$C:/var/stage/c:ro" \
+  # Ubuntu forbids new disks in a container a second time, so there it needs one more
+  docker run -d --name "movo-stage-$port" --label movo-stage --cap-add SYS_ADMIN --cap-add NET_ADMIN $([ "$(uname)" = Linux ] && echo --security-opt apparmor=unconfined) --tmpfs /run/stage -e STAGE_DATA=/var/stage/c/data -v "$C:/var/stage/c:ro" \
     -p "127.0.0.1:$port:$port" -p "127.0.0.1:$((port + 1000)):$((port + 1000))" movo-stage "$port" "$worlds" >/dev/null
 }
 
@@ -141,7 +144,7 @@ case ${1:-} in
   check) check ;;
   # It replaces app, web and data in there, so never in a folder that isn't a copy already
   copy) for part in app web data; do [ ! -e "$2/$part" ] || [ -f "$2/app/list" ] || { echo "$2 has a $part of its own. Give a new folder."; exit 1; }; done
-    mkdir -p "$2" && rsync -a --delete --include='/app/***' --include='/web/***' --include='/data/***' --exclude='*' "$C/" "$2/" && echo "$2 has app, web and data of the build from $(date -r "$(cat "$C/built")" +%H:%M)" ;;
+    mkdir -p "$2" && rsync -a --delete --include='/app/***' --include='/web/***' --include='/data/***' --exclude='*' "$C/" "$2/" && echo "$2 has app, web and data of the build from $(clock "$(cat "$C/built")")" ;;
   log) docker logs -f --tail 200 "movo-stage-${2:-6700}" ;;
   *) sed -n '2,10p' "$0" ;;
 esac

@@ -1,0 +1,9 @@
+{
+  "name": "movo-tools-browser",
+  "description": "The browser that movo's tests run in, in one fixed version: npm ci --prefix tools/browser",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

@@ -1,0 +1,14 @@
+name: .NET
+description: The packages of the server and its tests. The computer that GitHub lends has .NET 10 already, and global.json says which one is good enough.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ hashFiles('Directory.Packages.props', 'global.json', 'server/**/*.csproj') }}
+        restore-keys: nuget-
+
+    - name: Packages
+      shell: bash
+      run: dotnet --version && dotnet restore movo.slnx

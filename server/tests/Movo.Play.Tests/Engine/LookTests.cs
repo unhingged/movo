@@ -29,7 +29,8 @@ public sealed class LookTests(Clips clips)
         var path = clips.In("names.mkv");
         Clips.Make("-i", clips.Film, "-i", clips.In("names.txt"), "-map", "0:v", "-map", "0:a:0", "-map_chapters", "1", "-c", "copy", path);
         await using var movo = await Projector.Open();
-        Assert.Equal([(0d, "Chapter 1"), (3d, "Chapter 2"), (6d, "The ring"), (9d, "Chapter 4"), (12d, "Chapter 5"), (15d, "Chapter 6"), (18d, "2001")], (await movo.Engine.Look(path))!.Chapters.Select(c => (c.At, c.Name)));
+        // ffmpeg 6 lets the picture of this copy begin 21 ms after the sound, and movo counts from the first picture. ffmpeg 8 doesn't
+        Assert.Equal([(0d, "Chapter 1"), (3d, "Chapter 2"), (6d, "The ring"), (9d, "Chapter 4"), (12d, "Chapter 5"), (15d, "Chapter 6"), (18d, "2001")], (await movo.Engine.Look(path))!.Chapters.Select(c => (Math.Round(c.At, 1), c.Name)));
     }
 
     [Fact]

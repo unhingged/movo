@@ -1,5 +1,5 @@
-# Builds movo's Docker image for Intel, AMD and ARM, and publishes it to ghcr.io/unhingged/movo.
-# A tag such as v0.1.0 makes the version 0.1.0 and moves "latest". Started by hand, it only tries whether the image builds and starts.
+# Publishes movo's Docker image for Intel, AMD and ARM to ghcr.io/unhingged/movo.
+# A tag such as v0.1.0 makes the version 0.1.0 and moves "latest", and only when every test in test.yml has passed. Started by hand, it runs the same tests and publishes nothing.
 name: Image
 
 on:
@@ -14,90 +14,85 @@ concurrency:
   group: image-${{ github.ref }}
 
 jobs:
-  image:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/unhingged/movo
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.version.outputs.number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Version
+      # Before anything else, because a wrong tag is easy to take back as long as nothing is out
+      - name: The tag and the repo name the same version
         id: version
+        if: github.ref_type == 'tag'
         env:
-          REF: ${{ github.ref }}
+          TAG: ${{ github.ref_name }}
         run: |
-          case "$REF" in
-            refs/tags/v*) v="${REF#refs/tags/v}" ;;
-            *) v="0.0.0" ;;
-          esac
-          echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "This tag isn't a version: $v"; exit 1; }
+          v="${TAG#v}"
+          echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "This tag isn't a version: $TAG"; exit 1; }
+          here=$(sed -n 's/.*<Version[^>]*>\([0-9.]*\)<.*/\1/p' Directory.Build.props)
+          [ "$v" = "$here" ] || { echo "The tag says $v, and Directory.Build.props says $here"; exit 1; }
           echo "number=$v" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+  test:
+    needs: version
+    uses: ./.github/workflows/test.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
 
-      - name: Build it for this machine
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+  # The same steps as below, at a registry that only lives as long as this job
+  try:
+    needs: test
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          context: .
-          file: install/docker/Dockerfile
-          build-args: VERSION=${{ steps.version.outputs.number }}
-          load: true
-          tags: movo:try
+          persist-credentials: false
 
-      # An image that doesn't start is never published. Ten fresh starts, because something that only sometimes stops a start is easy to miss
-      - name: See that it starts
-        run: |
-          slowest=0
-          for round in $(seq 1 10); do
-            docker run -d --name movo -p 127.0.0.1:6686:6686 movo:try > /dev/null
-            began=$(date +%s); ready=
-            while [ $(( $(date +%s) - began )) -lt 60 ]; do
-              curl -fsS -m 5 -o /dev/null http://127.0.0.1:6686/live/ready 2> /dev/null && curl -fsS -m 5 http://127.0.0.1:6686/ | grep -q '<div id=' && { ready=yes; break; }
-              sleep 0.2
-            done
-            took=$(( $(date +%s) - began ))
-            [ -n "$ready" ] || { echo "Start $round: no answer in $took s"; docker logs movo; exit 1; }
-            [ "$took" -le "$slowest" ] || slowest=$took
-            docker rm -f -v movo > /dev/null
-          done
-          echo "10 starts, the slowest answered after $slowest s"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: movo-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/images
 
-      # Without these two movo starts, but no film does. Each kind of computer has packages of its own, so both are tried before anything is published
-      - name: See that ffmpeg starts, for Intel, AMD and ARM
+      - name: Try to publish, on this computer only
         run: |
-          docker buildx build --platform linux/arm64 --load -f install/docker/Dockerfile --build-arg VERSION=${{ steps.version.outputs.number }} -t movo:try-arm64 .
-          for image in movo:try movo:try-arm64; do install/test/films.sh "$image"; done
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586 > /dev/null
+          for i in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:5000/v2/ 2> /dev/null && break; sleep 0.2; done
+          PLAIN=yes install/docker/publish.sh "$RUNNER_TEMP/images" localhost:5000/movo 0.0.0
+
+  # Nothing is built here. What was tested gets its name, byte for byte
+  publish:
+    needs: [version, test]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: movo-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/images
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.ref_type == 'tag'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build it for all and publish it
-        if: github.ref_type == 'tag'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: install/docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ steps.version.outputs.number }}
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.number }}
-            ${{ env.IMAGE }}:latest
-          labels: |
-            org.opencontainers.image.source=https://github.com/unhingged/movo
-            org.opencontainers.image.version=${{ steps.version.outputs.number }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.licenses=AGPL-3.0-only
-            org.opencontainers.image.title=movo
-            org.opencontainers.image.description=People at home ask for a movie or a series. movo finds it, downloads it and puts it in the right folder.
+      - name: Publish
+        env:
+          VERSION: ${{ needs.version.outputs.number }}
+        run: install/docker/publish.sh "$RUNNER_TEMP/images" ghcr.io/unhingged/movo "$VERSION"

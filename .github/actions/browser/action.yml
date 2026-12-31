@@ -1,0 +1,24 @@
+name: A browser for tests
+description: Node, and Chromium in the version that tools/browser names. Afterwards MOVO_PLAYWRIGHT says where it is, and every test of movo looks there.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: |
+          web/package-lock.json
+          tools/browser/package-lock.json
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: chromium-${{ hashFiles('tools/browser/package-lock.json') }}
+
+    - name: Chromium
+      shell: bash
+      run: |
+        npm ci --prefix tools/browser --no-audit --no-fund
+        node tools/browser/node_modules/playwright-core/cli.js install --only-shell chromium
+        echo "MOVO_PLAYWRIGHT=$PWD/tools/browser/node_modules/playwright-core" >> "$GITHUB_ENV"

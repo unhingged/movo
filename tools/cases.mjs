@@ -6,6 +6,7 @@
 //   node tools/cases.mjs --proto rq-series   only in the prototype, while writing a test
 //   --at http://localhost:6700,http://localhost:6710   stages to use, one test at a time on each
 //   --out folder                             pictures of every look() and of every failure
+//   --part 2/3                               only the second of three parts, each on a computer of its own. GitHub does it like that
 //   --webkit                                 the real app in Safari's engine. The prototype stays in Chromium
 //
 // A test:   export default async (t) => { await t.press('Approve'); await t.see('Approved'); await t.look('approved'); };
@@ -29,7 +30,7 @@ import { youtube } from './youtube.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), args = process.argv.slice(2);
 const take = (name, other) => { const i = args.indexOf(name); return i < 0 ? other : args.splice(i, 2)[1]; }, flag = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0; };
-const stages = take('--at', 'http://localhost:6700').split(','), out = take('--out', null), alone = flag('--proto'), safari = flag('--webkit');
+const stages = take('--at', 'http://localhost:6700').split(','), out = take('--out', null), [part, parts] = take('--part', '1/1').split('/').map(Number), alone = flag('--proto'), safari = flag('--webkit');
 const from = process.env.MOVO_PLAYWRIGHT || `${root}web/node_modules/playwright-core`, pw = createRequire(`${from}/package.json`)(from);
 const store = `${homedir()}/Library/Caches/ms-playwright`, shells = existsSync(store) ? readdirSync(store).filter((d) => d.startsWith('chromium_headless_shell-')).sort() : [];
 const shell = shells.length ? readdirSync(`${store}/${shells.at(-1)}`).map((d) => `${store}/${shells.at(-1)}/${d}/chrome-headless-shell`).find(existsSync) : undefined;
@@ -156,7 +157,7 @@ async function go(id, real, at, again = 0) {
 }
 
 // `first`: pages the prototype opened directly. It has no Back there, and the real app leads to the page above, because a link in an email opens it like that
-const all = readdirSync(`${root}tests/cases`).filter((f) => f.endsWith('.mjs') && !f.startsWith('_')).map((f) => f.slice(0, -4)).sort(), todo = args.length ? args : all, results = [];
+const all = readdirSync(`${root}tests/cases`).filter((f) => f.endsWith('.mjs') && !f.startsWith('_')).map((f) => f.slice(0, -4)).sort(), todo = (args.length ? args : all).filter((_, i) => i % parts === part - 1), results = [];
 // Parts that differ on purpose, with the reason: { "co-add/list": ["control: Check now: there is no public list yet"] }
 const known = existsSync(`${root}tests/cases/_known.json`) ? JSON.parse(readFileSync(`${root}tests/cases/_known.json`, 'utf8')) : {};
 let next = 0;
@@ -171,9 +172,9 @@ await Promise.all((alone ? ['', '', '', ''] : stages).map(async (at) => {
     results.push({ id, notes }); console.log(`${notes.length ? 'FAIL' : 'ok  '} ${id}${notes.map((n) => `\n       ${n}`).join('')}`);
   }
 }));
-// The app for phones isn't a page, so only use cases with a web screen have to have a test. _known.json can leave one out: { "without": { "si-check": "reason" } }
+// The app for phones and tablets isn't a page, so only use cases with a web screen have to have a test. _known.json can leave one out: { "without": { "si-check": "reason" } }
 const page = await browser.newPage(); await page.goto(`file://${root}prototype/try.html?still`);
-const web = await page.evaluate(() => Movo.cases.filter((c) => !c.proposal && c.screens.some((s) => s.kind === 'web')).map((c) => c.id)), without = known.without ?? {}, missing = web.filter((id) => !all.includes(id) && !without[id]);
+const web = await page.evaluate(() => Movo.cases.filter((c) => !c.proposal && c.screens.some((s) => s.kind === 'web' && !s.pad)).map((c) => c.id)), without = known.without ?? {}, missing = web.filter((id) => !all.includes(id) && !without[id]);
 await browser.close(); if (safari) await other.close();
 const bad = results.filter((r) => r.notes.length); if (out) writeFileSync(`${out}/result.json`, JSON.stringify(results, null, 1));
 console.log(`\n${results.length - bad.length} of ${results.length} use cases are the same${alone ? ' (prototype only)' : ''}`); if (!args.length) console.log(`${web.length - missing.length - Object.keys(without).length} of ${web.length} web use cases have a test${missing.length ? `. Without one: ${missing.join(' ')}` : ''}${Object.entries(without).map(([id, why]) => `\nleft out: ${id}: ${why}`).join('')}`); process.exit(bad.length || (!args.length && missing.length) ? 1 : 0);

@@ -132,6 +132,8 @@ sealed class Projector : IAsyncDisposable
 
     public static async Task<Projector> Open(params string[] settings)
     {
+        // movo draws no small pictures while a disk has less than 5 GB left. How full the disk of this computer is doesn't matter here
+        Drives.Least = 500_000_000_000;
         var (clock, log) = (new Later(), new Heard());
         return new(await TestApp.Start([new OnlyEngine()], s => s.AddSingleton<TimeProvider>(clock).AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(log), settings), clock, log);
     }

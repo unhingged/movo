@@ -1,0 +1,305 @@
+# Every test that a computer from GitHub can run, next to each other. A version is only published when all of them have passed: image.yml calls this file too.
+# docs/tests.md says what each one is, and how to run it on one's own computer.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: What the image says it is. Without it, one higher than the version in Directory.Build.props, so it always counts as an update of the one that people have.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# A newer push makes the older run useless. A release is never broken off
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  # ---------- The server ----------
+  server:
+    name: Server (${{ matrix.parts }})
+    # The same Ubuntu as in movo's image, so the same ffmpeg
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every folder in server/tests, in groups that take about the same time. server/tests/written.sh notices when one is missing here
+        include:
+          - parts: Whole
+            filter: FullyQualifiedName!~LargeTests
+          # These measure how fast movo is, so nothing else runs beside them
+          - parts: Whole, speed
+            filter: FullyQualifiedName~LargeTests
+          - parts: Play
+          - parts: Downloads Updates
+          - parts: Catalogue Base
+          - parts: Requests Notify
+          - parts: Indexers People Subtitles
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/dotnet
+
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null && ffmpeg -version | head -1
+
+      - name: Build
+        env:
+          PARTS: ${{ matrix.parts }}
+        run: |
+          for part in ${PARTS%,*}; do
+            dotnet build "server/tests/Movo.$part.Tests" --no-restore -v q
+            # The downloads don't know the reader of release names. With it, their tests about names run too
+            [ "$part" != Downloads ] || dotnet build server/Movo.Indexers --no-restore -v q
+          done
+
+      - name: Tests
+        env:
+          PARTS: ${{ matrix.parts }}
+          FILTER: ${{ matrix.filter }}
+        run: |
+          names="$PWD/server/Movo.Indexers/bin/Debug/net10.0/Movo.Indexers.dll"; [ ! -f "$names" ] || export MOVO_NAMES="$names"
+          failed=
+          for part in ${PARTS%,*}; do
+            echo "::group::$part"
+            dotnet test "server/tests/Movo.$part.Tests" --no-build ${FILTER:+--filter "$FILTER"} --logger "trx;LogFileName=$part.trx" --logger "console;verbosity=minimal" --results-directory "$RUNNER_TEMP/tests" || failed="$failed $part"
+            echo "::endgroup::"
+          done
+          node server/tests/said.mjs "$RUNNER_TEMP/tests" || failed="$failed."
+          [ -z "$failed" ] || { echo "::error::Not every test passed:$failed"; exit 1; }
+
+  written:
+    name: What is written down
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/dotnet
+
+      - name: The contracts for the web app, and what this version saves
+        run: server/tests/written.sh
+
+  # ---------- The web app ----------
+  web:
+    name: Web app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/browser
+
+      - name: Packages
+        run: npm ci --prefix web --no-audit --no-fund
+
+      - name: Types
+        run: npm run --prefix web check
+
+      - name: Build
+        run: npm run --prefix web build
+
+      # The real posters belong to their films. They aren't in the repo, and never on a computer of GitHub
+      - name: Pictures, drawn
+        run: node tools/stage/pictures.mjs
+
+      - name: Tests
+        run: node web/tests/all.mjs
+
+  # The use cases of the prototype, with the same steps in the prototype and in the real movo
+  cases:
+    name: Use cases (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
+    env:
+      MOVO_STAGE_CACHE: /tmp/movo-stage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/browser
+      - uses: ./.github/actions/dotnet
+
+      - name: Packages
+        run: npm ci --prefix web --no-audit --no-fund
+
+      - name: Pictures, drawn
+        run: node tools/stage/pictures.mjs
+
+      - name: The real movo, filled with the prototype's data
+        run: tools/stage/stage.sh up
+
+      # Three at once: each has a page of the prototype and one of the real movo
+      - name: Use cases
+        env:
+          PART: ${{ matrix.part }}
+        run: node tools/cases.mjs --part "$PART" --at http://localhost:6700,http://localhost:6700,http://localhost:6700 --out "$RUNNER_TEMP/cases"
+
+      - name: What the stage says
+        if: failure()
+        run: docker logs --tail 200 movo-stage-6700
+
+      - name: Keep the pictures of what failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cases-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/cases/*FAILED*.png
+            ${{ runner.temp }}/cases/result.json
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # ---------- The image ----------
+  # Each kind of processor builds and tries its own. These two files are what people get later: image.yml publishes them as they are
+  image:
+    name: Image (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        env:
+          GIVEN: ${{ inputs.version }}
+        run: |
+          v=$GIVEN
+          [ -n "$v" ] || v=$(sed -n 's/.*<Version[^>]*>\([0-9.]*\)<.*/\1/p' Directory.Build.props | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
+          echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "This isn't a version: $v"; exit 1; }
+          echo "number=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # A release is built without anything from an earlier run, so it gets the newest ffmpeg and the newest fixes of Ubuntu and .NET
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: install/docker/Dockerfile
+          build-args: VERSION=${{ steps.version.outputs.number }}
+          outputs: type=docker,dest=${{ runner.temp }}/movo-${{ matrix.arch }}.tar
+          provenance: false
+          tags: movo:try
+          cache-from: ${{ github.ref_type != 'tag' && format('type=gha,scope=image-{0}', matrix.arch) || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,scope=image-{0},mode=max', matrix.arch) || '' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/unhingged/movo
+            org.opencontainers.image.version=${{ steps.version.outputs.number }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.title=movo
+            org.opencontainers.image.description=People at home ask for a movie or a series. movo finds it, downloads it and puts it in the right folder.
+
+      # Without ffmpeg movo starts, but no film does. Each kind of computer has packages of its own, so both are tried
+      - name: See that it starts, ten times, and that ffmpeg works
+        run: |
+          docker load -q -i "$RUNNER_TEMP/movo-${{ matrix.arch }}.tar"
+          install/test/films.sh movo:try
+          install/test/starts.sh movo:try 10
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: movo-${{ matrix.arch }}
+          path: ${{ runner.temp }}/movo-${{ matrix.arch }}.tar
+          # It is packed already
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  update:
+    name: Update of the published version
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/dotnet
+      - uses: ./.github/actions/tested-image
+
+      - name: People, settings, requests and a library, before and after
+        run: node install/test/image-update.mjs /tmp/movo-update movo:try
+
+  # ---------- As people install it ----------
+  docker:
+    name: Docker and its compose file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image for the other kind of processor has a job of its own, on such a processor
+      - name: First start, restart, a new version and back, wrong rights, a new password
+        env:
+          MOVO_ONE: "yes"
+          MOVO_ROUNDS: "8"
+        run: |
+          node install/test/own.check.mjs
+          install/test/as-1000.sh node install/test/docker.mjs /tmp/movo-docker
+
+  bundle:
+    name: With the other programs (${{ matrix.file }})
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [bundle.yaml, windows.yaml]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # movo keeps some room free on every disk, and a film waits when a disk is too full. A lent computer brings much that nothing here needs
+      - name: Room on the disk
+        run: |
+          room() { df --output=avail -BG / | tail -1 | tr -dc 0-9; }
+          echo "$(room) GB are free"
+          for big in /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/ghc /usr/share/swift; do
+            [ "$(room)" -ge 25 ] && break
+            [ ! -e "$big" ] || { sudo rm -rf "$big"; echo "Without $big, $(room) GB are free"; }
+          done
+          [ "$(room)" -ge 14 ] || { echo "::error::This test needs 14 GB of room, and there are $(room)"; exit 1; }
+
+      - uses: ./.github/actions/browser
+      - uses: ./.github/actions/tested-image
+
+      - name: From an empty folder to films in Jellyfin
+        env:
+          MOVO_FILE: ${{ matrix.file }}
+        run: |
+          docker tag movo:try movo-install-test:0.1.0
+          docker compose -f "install/docker/$MOVO_FILE" pull -q qbittorrent sabnzbd jellyfin
+          install/test/as-1000.sh node install/test/bundle.mjs /tmp/movo-bundle

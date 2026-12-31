@@ -91,3 +91,5 @@
 /* What movo asks: the switch at the end is as wide as the page, as in the app */
 .mv.phone .as .group .seg { display: flex; width: 100%; }
 .mv.phone .field .box .b { min-height: 44px; } .mv.phone .ti-under small a { display: inline-flex; align-items: center; min-height: 46px; } .mv.phone .si-sel select { min-height: 44px; }
+/* Pulled down past the top, the picture grows: phone-pull.js. Above it, nothing of it may be cut off */
+.mv [data-pull] { overflow: visible !important; } .mv .pull-sign { position: absolute; z-index: 6; top: 64px; width: 20px; height: 20px; margin-left: -10px; color: #fff; opacity: 0; pointer-events: none; } .mv.pad .pull-sign { top: 84px; }

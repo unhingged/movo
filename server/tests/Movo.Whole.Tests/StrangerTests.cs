@@ -35,7 +35,8 @@ public sealed class StrangerTests
         foreach (var (method, path) in Addresses.Of(h))
         {
             var (status, text) = await Ask(h.From(Elsewhere), method, Addresses.Fill(path), method == "GET" ? null : new { name = "Mallory", password = Whole.Password, serverName = "Mine", secret = "x", titleId = "m-101" });
-            if (text.Contains(h.Data) || text.Contains(Path.GetTempPath().TrimEnd('/')) || text.Contains(Environment.UserName)) wrong.Add($"{method} {path} says where things are: {text}");
+            // Somebody without a name on this computer, as in a container, has an empty one, and that is in every text
+            if (text.Contains(h.Data) || text.Contains(Path.GetTempPath().TrimEnd('/')) || Environment.UserName is { Length: > 0 } me && Regex.IsMatch(text, $@"\b{Regex.Escape(me)}\b")) wrong.Add($"{method} {path} says where things are: {text}");
             if (status is >= 200 and < 300 && $"{method} {path}" is not ("GET /api/me" or "GET /api/server/hello" or "GET /api/setup" or "GET /api/session" or "POST /api/invites/open" or "GET /api/art/door" or "POST /api/password/open" or "POST /api/pair" or "GET /api/pair/{ticket}")) wrong.Add($"{method} {path} let them: {text}");
         }
 

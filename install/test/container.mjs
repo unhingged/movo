@@ -27,7 +27,9 @@ export const free = () => { if (docker('ps', '-aq', '--filter', 'name=^movo$').o
 /** The made-up outside world on 7707. "folder" is where the made-up SABnzbd keeps its files. */
 export const outside = async (art, folder) => {
   execFileSync('dotnet', ['build', `${root}server/Movo.Fakes`, '-v', 'q', '--artifacts-path', art], { stdio: 'ignore' });
-  const fake = spawn('dotnet', [`${art}/bin/Movo.Fakes/debug/Movo.Fakes.dll`, '--port', '7707'], { stdio: 'ignore', env: { ...process.env, MOVO_FAKE_FOLDER: folder } });
+  // Docker Desktop leads host.docker.internal to localhost. On Linux it is the address of Docker's own network
+  const also = process.platform === 'linux' ? ['--also', docker('network', 'inspect', 'bridge', '-f', '{{(index .IPAM.Config 0).Gateway}}').out.trim()] : [];
+  const fake = spawn('dotnet', [`${art}/bin/Movo.Fakes/debug/Movo.Fakes.dll`, '--port', '7707', ...also], { stdio: 'ignore', env: { ...process.env, MOVO_FAKE_FOLDER: folder } });
   await until('the made-up services answer', () => fetch('http://127.0.0.1:7707/', { signal: AbortSignal.timeout(2000) }).then(() => true, () => false)); return fake;
 };
 

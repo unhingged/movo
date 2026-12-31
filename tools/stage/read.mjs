@@ -1,6 +1,6 @@
 // Reads what the prototype's worlds and use cases hold, for the stage: node read.mjs <folder>. The folder is outside the repo.
 import { createRequire } from 'node:module';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,6 @@ const all = await page.evaluate(() => {
   }
   return out;
 });
-await browser.close();
 
 mkdirSync(`${to}/pictures`, { recursive: true });
 // The long tail of the made-up list of sites, one per line, for the made-up outside
@@ -38,5 +37,12 @@ const demo = `${root}prototype/demo`, have = new Set(readdirSync(`${to}/pictures
 for (const f of readdirSync(`${demo}/posters`).filter((f) => f.endsWith('.jpg') && !have.has(f))) copyFileSync(`${demo}/posters/${f}`, `${to}/pictures/${f}`);
 for (const f of readdirSync(`${demo}/stills`).filter((f) => /\.(jpg|png)$/.test(f))) copyFileSync(`${demo}/stills/${f}`, `${to}/pictures/${f}`);
 const stills = readdirSync(`${demo}/stills`).filter((f) => f.endsWith('.webp') && !have.has(f.replace('.webp', '.jpg')));
-if (stills.length) execFileSync('sips', ['-s', 'format', 'jpeg', ...stills.map((f) => `${demo}/stills/${f}`), '--out', `${to}/pictures`], { stdio: 'ignore' });
+if (stills.length && process.platform === 'darwin') execFileSync('sips', ['-s', 'format', 'jpeg', ...stills.map((f) => `${demo}/stills/${f}`), '--out', `${to}/pictures`], { stdio: 'ignore' });
+// Only a Mac has sips. Anywhere else the browser that is open anyway does it
+else if (stills.length) {
+  await page.goto('about:blank');
+  const made = await page.evaluate((all) => Promise.all(all.map(async (d) => { const i = new Image(); i.src = `data:image/webp;base64,${d}`; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }); c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; })), stills.map((f) => readFileSync(`${demo}/stills/${f}`, 'base64')));
+  stills.forEach((f, i) => writeFileSync(`${to}/pictures/${f.replace('.webp', '.jpg')}`, Buffer.from(made[i], 'base64')));
+}
+await browser.close();
 console.log(`${Object.keys(all.worlds).length} worlds, ${Object.values(all.cases).filter((c) => c.web).length} use cases with a web screen, ${readdirSync(`${to}/pictures`).length} pictures`);

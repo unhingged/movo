@@ -87,6 +87,8 @@ Signed programs need two accounts that cost money: without a certificate Windows
 
 ## Tests
 
+GitHub runs some of these by itself: [docs/tests.md](../docs/tests.md).
+
 ```sh
 dotnet test server/tests/Movo.Updates.Tests             # the data folder, the keeper, releases, the menu's key, movo's own start
 node install/test/release.check.mjs                      # both scripts for the key and the release, with a key that is thrown away
@@ -97,6 +99,8 @@ node install/test/pages.mjs <scratch folder> docker     # the real pages in a br
 node install/test/copying.mjs <scratch folder>          # movo restarts, stops and loses its power while it copies a film to another disk, and it knows names with accents
 node install/test/filed.mjs <scratch folder>            # movo knows its own films again when they have other file numbers, after a restart and while it runs. Two minutes
 node install/test/bundle.mjs <scratch folder>           # bundle.yaml with the real qBittorrent, SABnzbd and Jellyfin, from an empty folder to films in Jellyfin. No way out for any of them. Ten minutes
+node install/test/image-update.mjs <scratch folder> <image>   # the version that is published now, with people, settings, requests and a library in it, updated to this image, and back. Port 6707
+install/test/starts.sh <image>                          # ten starts with an empty folder each. Port 6707
 node install/test/own.check.mjs                         # no test deletes anything that it hasn't made itself
 node tools/cases.mjs install-docker install-windows install-mac port-taken
 ```
