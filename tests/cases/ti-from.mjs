@@ -13,12 +13,14 @@ export default async (t) => {
     await t.page.evaluate(() => { document.documentElement.dataset.motion = 'on'; });
     const seen = t.page.evaluate((q) => new Promise((done) => {
       const said = [], end = performance.now() + 2500;
-      const look = () => { const i = document.querySelector('.ti-wide > img'); if (i) said.push([i.naturalWidth > 0, +getComputedStyle(i).opacity, i.getAnimations().some((a) => a.effect.getKeyframes().some((k) => 'opacity' in k)), !!document.querySelector('.ti-left')]); if (said.length > 12 || performance.now() > end) done(said); else requestAnimationFrame(look); };
+      // The old words are only there for 140 ms. A slow computer may not draw once in that time, so the page says when they come
+      let left = false; const words = new MutationObserver(() => { left ||= !!document.querySelector('.ti-left'); }); words.observe(document.body, { childList: true, subtree: true });
+      const look = () => { const i = document.querySelector('.ti-wide > img'); if (i) said.push([i.naturalWidth > 0, +getComputedStyle(i).opacity, i.getAnimations().some((a) => a.effect.getKeyframes().some((k) => 'opacity' in k))]); if (said.length > 12 || performance.now() > end) { words.disconnect(); done({ said, left }); } else requestAnimationFrame(look); };
       look();
     }), PIC);
     await t.press('Read more');
-    const l = await seen;
-    t.is([l.length > 5, l.every((x) => x[0] && x[1] === 1 && !x[2]), l.some((x) => x[3])], [true, true, true], 'the picture is there at once, never fades, and the old words leave over it');
+    const { said: l, left } = await seen;
+    t.is([l.length > 5, l.every((x) => x[0] && x[1] === 1 && !x[2]), left], [true, true, true], 'the picture is there at once, never fades, and the old words leave over it');
   } else await t.press('Read more');
   await t.see('More like this'); await t.page.waitForTimeout(700); await wait(LETTERS);
   t.is(await name(), before, 'the picture on the page of the title');
