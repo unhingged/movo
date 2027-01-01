@@ -64,10 +64,15 @@ public sealed class LookTests(Clips clips)
                 File.Copy(clips.Film, path, true);
                 await Task.WhenAll(one.Engine.Look(path), two.Engine.Look(path));
                 Assert.NotEmpty(await one.Films.Cuts(path, one.Films.Known(path)!, default));
-                // Whoever comes later finds the same, and what was looked for in between stays
+                // Whoever comes later finds the same, and what was looked for in between stays. Nobody waits until it is saved, so that can take a moment
                 await using var db = await one.Rows();
-                var row = await db.Set<FilmRow>().AsNoTracking().SingleAsync(f => f.Path == path);
-                Assert.Equal((new FileInfo(path).Length, true), (row.Size, row.Cuts is { Length: > 0 }));
+                FilmRow? row = null;
+                for (var n = 0; n < 400 && row is not { Cuts.Length: > 0 }; n++)
+                {
+                    if (n > 0) await Task.Delay(25);
+                    row = await db.Set<FilmRow>().AsNoTracking().SingleOrDefaultAsync(f => f.Path == path);
+                }
+                Assert.Equal((new FileInfo(path).Length, true), (row?.Size, row?.Cuts is { Length: > 0 }));
             }
 
             foreach (var word in new[] { "PlayFilms", "Exception", "Failed" }) Assert.DoesNotContain(word, one.Log.All + two.Log.All, StringComparison.Ordinal);

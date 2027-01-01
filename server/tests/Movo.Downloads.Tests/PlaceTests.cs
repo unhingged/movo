@@ -115,6 +115,15 @@ public class PlaceTests
         Assert.Null((await Try(nora, "unfinished", temp)).Problem);
         Assert.Equal(("Fast disk", "SSD", null), (await Places(nora)).Unfinished is var p ? (p.Disk, p.DiskKind, p.Fault) : default);
 
+        // Nobody waits for it, so movo writes the name down a moment later
+        var written = false;
+        for (var i = 0; i < 400 && !written; i++)
+        {
+            await home.Do<Settings>(async s => written = (await s.Get<DiskMemory>()).Names.ContainsValue("Fast disk"));
+            if (!written) await Task.Delay(25);
+        }
+        Assert.True(written, "movo didn't write down what the disk is called.");
+
         // Taken out: the system doesn't list it any more, and movo still knows what it was called
         Directory.Delete(disk, true);
         disks.Have = [];
