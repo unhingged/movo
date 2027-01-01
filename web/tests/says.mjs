@@ -1,5 +1,6 @@
 // What movo says by itself: the small message at the bottom, and the words beside a button. One at a time, how long, Undo, where a press goes, and that no error comes as a message.
 // node tests/says.mjs
+// LETTERS=Verdana node tests/says.mjs    the same with other letters. On Linux they are about as wide as these
 import { readdirSync, readFileSync } from 'node:fs';
 import { app, at, soon, stop, web, webkit } from './_open.mjs';
 
@@ -31,6 +32,7 @@ const lost = calls.filter(([, p]) => /^\(\) => void\s/.test(p[1] ?? '')); ok(!lo
 // ---------- In the browser ----------
 const open = async (o) => {
   const a = await app(o); await a.page.goto(`${at}/kit`); await a.page.waitForSelector('#said');
+  if (process.env.LETTERS) await a.page.addStyleTag({ content: `.mv { --body: ${process.env.LETTERS} !important; font-family: ${process.env.LETTERS} !important; }` });
   await a.page.evaluate(() => import('/src/kit/says.ts').then((m) => { window.says = m; window.done = []; }));
   const pill = a.page.locator('#movo > .toasts > .toast');
   return { ...a, pill, text: async () => (await pill.count() ? (await pill.locator('> span').innerText()).trim() : ''), say: (text, undo, sign) => a.page.evaluate(([t, u, s]) => says.toast(t, u ? () => { done.push(u); } : undefined, s), [text, undo, sign]) };
@@ -69,7 +71,7 @@ const open = async (o) => {
 }
 for (const [name, o] of [['wide', {}], ['wide and dark', { dark: true }], ['narrow', { width: 402, height: 800 }], ['narrow and dark', { width: 360, height: 740, dark: true }]]) { // Place, sizes and where a press goes
   const s = await open(o), W = o.width ?? 1440, H = o.height ?? 900, under = (x, y) => s.page.evaluate(([a, b]) => { const n = document.elementFromPoint(a, b); return n.closest('.toast button') ? 'Undo' : n.closest('.toast') ? 'pill' : 'page'; }, [x, y]);
-  await s.say('Past Lives was declined', 'x'); await s.pill.waitFor(); const u = await s.pill.getByRole('button').boundingBox(), first = await under(u.x + u.width / 2, u.y + u.height / 2); ok(first === 'page', `${name}: in the first moment a press goes to what lies under it`, first);
+  await s.say('Declined', 'x'); await s.pill.waitFor(); const u = await s.pill.getByRole('button').boundingBox(), first = await under(u.x + u.width / 2, u.y + u.height / 2); ok(first === 'page', `${name}: in the first moment a press goes to what lies under it`, first);
   await s.page.waitForTimeout(450); const p = await s.pill.boundingBox(), b = await s.pill.getByRole('button').boundingBox(), m = W > 720 ? 234 : 0, mid = b.x + b.width / 2;
   ok(Math.abs(p.x + p.width / 2 - (m + (W - m) / 2)) < 1.5 && Math.round(H - p.y - p.height) === (m ? 24 : 84), 'in the middle of the page, at the bottom', p); ok(Math.round(p.height) === 50 && Math.round(b.height) === 36, 'the pill is 50 high and Undo 36', [p.height, b.height]);
   const hits = [await under(mid, p.y + 2), await under(mid, p.y + p.height - 2), await under(p.x + 30, p.y + 25)]; ok(hits.join() === 'Undo,Undo,page', 'Undo takes a press over the whole height, and the rest lets it through', hits);

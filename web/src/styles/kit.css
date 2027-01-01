@@ -243,7 +243,7 @@
 /* What went wrong, or the answer to a check: beside the button that was pressed, until the next press */
 .mv .at-it { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: normal; text-align: left; color: var(--label2); text-wrap: pretty; animation: at-it .2s ease; } .mv .at-it .i { width: 15px; height: 15px; margin-top: 1px; } .mv .at-it.ready .i { color: var(--ready); } .mv .at-it.need .i { color: var(--need); } .mv .at-it.fail { color: var(--fail); } @keyframes at-it { from { opacity: 0; } }
 .mv .row:has(> .at-it) { flex-wrap: wrap; row-gap: 6px; } .mv .row:has(> .glyph) > .at-it { padding-left: 44px; } .mv .rows > .at-it { padding: 2px 16px 12px; } .mv .field > .at-it { margin-top: 7px; } .mv .copy > .at-it { grid-column: 1 / -1; margin-top: 6px; } .mv .in > .at-it { margin: 14px 0 4px; } .mv .topbar .tools > .at-it { flex: none; order: -1; align-self: center; } /* the button stays where it is */
-.mv .b.did .i { color: var(--ready); } .mv .b.main.did .i { color: inherit; } .mv .b.cp { min-width: 106px; /* "Copied" fits */ }
+.mv .b.did .i { color: var(--ready); } .mv .b.main.did .i { color: inherit; } .mv .b.cp { min-width: 116px; /* "Copied" fits, also in the wide letters of Linux */ }
 .mv .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container (max-width: 720px) {
   .mv .web-shell { display: block; }

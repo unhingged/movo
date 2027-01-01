@@ -167,11 +167,18 @@ public sealed class SafeTests
         home.Torrents.Finish((await home.Job(id)).AppId!, new() { [$"{New}.mkv"] = FakeFilm.Matroska(106, ["eng"]) });
         await home.Do<Runner>(r => r.Follow(default));
         // As the other loop does it: a Yes starts both, and it can be at this one when the filing comes by
-        var look = await home.With<Movo.Downloads.Turns, Movo.Downloads.Turns.Turn?>(t => t.Take(id));
-        var filing = home.Do<Runner>(r => r.FileAll(default));
-        await Task.WhenAny(filing, Task.Delay(200));
-        look!.Dispose();
-        await filing;
+        // The filing waits a second for it. On a computer so busy that letting go takes longer than that, this shows nothing, and is done again
+        for (var (late, n) = (true, 0); late && n < 10 && !home.InLibrary.Any(); n++)
+        {
+            var look = await home.With<Movo.Downloads.Turns, Movo.Downloads.Turns.Turn?>(t => t.Take(id));
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
+            var filing = home.Do<Runner>(r => r.FileAll(default));
+            await Task.WhenAny(filing, Task.Delay(200));
+            late = System.Diagnostics.Stopwatch.GetElapsedTime(began) > TimeSpan.FromMilliseconds(900);
+            look!.Dispose();
+            await filing;
+        }
+
         Assert.Equal(["Movies/Past Lives (2023)/Past Lives (2023).mkv"], home.InLibrary);
     }
 
