@@ -17,6 +17,7 @@
 //   t.look(name)          keeps the page of both: afterwards headings, buttons and labels have to be the same, in the same order
 //   t.real                true in the real app; t.api('GET', '/requests') asks its server; t.proto(fn, arg) runs in the prototype
 //   t.is(value, wanted, what)
+//   t.comes(read, wanted, what)   the same for what changes a moment after a press: it reads until it fits. Never a pause and then one look
 //   t.youtube.is = 'refused'   what the made-up trailer does from now on in the real app: tools/youtube.mjs
 //   export const phone = true   a use case that only has a phone. It is tried in the prototype alone, because the app for phones runs on no page
 //   export const phone = 'pad'  the same for an iPad that lies
@@ -139,6 +140,7 @@ class Walk {
   // Right before a press that movo has to refuse, such as a wrong password. The browser writes that into its console by itself. Allows exactly one, and it has to come
   refused(status) { if (this.real) this.refusals.push(status); }
   proto(fn, arg) { return this.real ? undefined : this.page.evaluate(fn, arg); }
+  async comes(read, wanted, what, most = WAIT) { const until = Date.now() + most; let now = await read(); while (JSON.stringify(now) !== JSON.stringify(wanted) && Date.now() < until) { await this.page.waitForTimeout(80); now = await read(); } this.is(now, wanted, what); }
   is(value, wanted, what = 'value') { if (JSON.stringify(value) !== JSON.stringify(wanted)) throw new Error(`${what}: ${JSON.stringify(value)} instead of ${JSON.stringify(wanted)}`); }
 }
 

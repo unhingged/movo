@@ -1,10 +1,9 @@
 import { problem } from '../../api/client';
 import { Button, Group, Load, Note, Page, Row } from '../../kit';
-import { useAtOnce, useBusy, usePlaySettings, watching } from './api';
+import { MOST, useAtOnce, useBusy, usePlaySettings, watching } from './api';
 import type { PlayBusy } from '../../api/types';
 import './play.css';
 
-const MOST = 8;
 function work({ watching: n, converting: c }: PlayBusy) {
   if (!n && !c) return 'The server has nothing to do.';
   if (!c) return 'The server only sends the files. That is hardly any work.';
@@ -28,7 +27,7 @@ export default function Playing() {
           <Group head="How much the server may do" foot="Start with 2. If films stop and wait while two people watch, take 1.">
             <div className="row">
               <span className="body"><b>Films it converts at once</b><small>{n ? 'Whoever comes after that hears it at once, and can try again later.' : "A film that a screen can't play as it is doesn't start there."}</small></span>
-              <span className="trail wa-count"><Button icon="minus" label="One less" disabled={n <= 0} onClick={() => set.mutate({ atOnce: n - 1 })} /><output aria-live="polite">{n || 'None'}</output><Button icon="plus" label="One more" disabled={n >= MOST} onClick={() => set.mutate({ atOnce: n + 1 })} /></span>
+              <span className="trail wa-count"><Button icon="minus" label="One less" disabled={n <= 0} onClick={() => set.by(-1)} /><output aria-live="polite">{n || 'None'}</output><Button icon="plus" label="One more" disabled={n >= MOST} onClick={() => set.by(1)} /></span>
             </div>
           </Group>
           <Group head="How a film gets to a screen" foot="movo takes the way with the least work by itself.">

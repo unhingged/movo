@@ -140,6 +140,8 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
 
     public Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => services.GetRequiredService<Pages>().Newest(take, without, who, cancel);
 
+    public Task<IReadOnlyList<TitleCard>> Best(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => services.GetRequiredService<Pages>().Best(take, without, who, cancel);
+
     public string Order(string name) => Pages.SortName(name);
 
     public Task<Dictionary<string, Known>> Known(IReadOnlyCollection<string> ids, CancellationToken cancel) => Known(ids, k => k, k => k.Id, cancel);
@@ -150,10 +152,8 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
     async Task<Dictionary<string, T>> Known<T>(IReadOnlyCollection<string> ids, Expression<Func<Known, T>> what, Func<T, string> id, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        var found = new Dictionary<string, T>();
-        // A question to the database can only carry so many ids
-        foreach (var some in ids.Distinct().Chunk(1000))
-            foreach (var k in await db.Set<Known>().AsNoTracking().Where(k => some.Contains(k.Id)).Select(what).ToListAsync(cancel)) found[id(k)] = k;
-        return found;
+        // All ids go as one value. One by one the database can only take so many, and ten thousand of them take six times as long
+        string[] all = [.. ids.Distinct()];
+        return (await db.Set<Known>().AsNoTracking().Where(k => EF.Parameter(all).Contains(k.Id)).Select(what).ToListAsync(cancel)).ToDictionary(id);
     }
 }

@@ -16,10 +16,11 @@ export default async (t) => {
     const home = t.page.context(); if (!t.safari) await home.unrouteAll();
     await t.page.evaluate(() => { document.documentElement.dataset.motion = 'on'; });
     const seen = t.page.evaluate((q) => new Promise((done) => {
-      const said = [], end = performance.now() + 2500;
+      // Its time begins when the picture is there: a slow computer needs a while for the press alone
+      const said = []; let end = performance.now() + 10_000;
       // The old words are only there for 140 ms. A slow computer may not draw once in that time, so the page says when they come
       let left = false; const words = new MutationObserver(() => { left ||= !!document.querySelector('.ti-left'); }); words.observe(document.body, { childList: true, subtree: true });
-      const look = () => { const i = document.querySelector('.ti-wide > img'); if (i) said.push([i.naturalWidth > 0, +getComputedStyle(i).opacity, i.getAnimations().some((a) => a.effect.getKeyframes().some((k) => 'opacity' in k))]); if (said.length > 12 || performance.now() > end) { words.disconnect(); done({ said, left }); } else requestAnimationFrame(look); };
+      const look = () => { const i = document.querySelector('.ti-wide > img'); if (i) end = Math.min(end, performance.now() + 2500); if (i) said.push([i.naturalWidth > 0, +getComputedStyle(i).opacity, i.getAnimations().some((a) => a.effect.getKeyframes().some((k) => 'opacity' in k))]); if (said.length > 12 || performance.now() > end) { words.disconnect(); done({ said, left }); } else requestAnimationFrame(look); };
       look();
     }), PIC);
     await t.press('Read more');

@@ -11,9 +11,8 @@ export default async (t) => {
   await t.press('What I asked for is ready, by email');
   await t.press('My request is approved or declined, by phone');
   await t.press('I sign in on a new device, by phone'); await t.press('I sign in on a new device, by email');
-  await t.page.waitForTimeout(300);
-  t.is(await all(), 'false false true true true false', 'what she chose');
-  if (t.real) { t.is(await mine('ready'), [true, true], 'ready'); t.is(await mine('approved'), [false, false], 'approved'); t.is(await mine('signIn'), [true, false], 'a new device'); }
+  await t.comes(all, 'false false true true true false', 'what she chose');
+  if (t.real) { await t.comes(() => mine('ready'), [true, true], 'ready'); await t.comes(() => mine('approved'), [false, false], 'approved'); await t.comes(() => mine('signIn'), [true, false], 'a new device'); }
   await t.type('My email', 'lili@@home');
   await t.see("This isn't an email address yet.");
   await t.type('My email', 'nora@example.com');
@@ -25,12 +24,12 @@ export default async (t) => {
   await t.see('No more email to you');
   await t.see('Email is empty until you add your address.');
   await t.look('no address');
-  t.is(await all(), 'false false true false true false', 'without an address');
+  await t.comes(all, 'false false true false true false', 'without an address');
   if (t.real) t.is((await t.api('GET', '/notify/mine')).email, null, 'the address');
   await t.type('My email', 'lili@example.org');
   await t.press('Save');
   await t.see('movo writes to lili@example.org from now on');
-  t.is(await all(), 'false false true true true false', 'with a new address');
+  await t.comes(all, 'false false true true true false', 'with a new address');
   await t.press('Done');
   await t.gone('Tell me when');
 };

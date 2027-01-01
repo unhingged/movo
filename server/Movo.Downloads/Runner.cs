@@ -24,12 +24,12 @@ public sealed class Turns
         foreach (var at in busy.Values) try { at.Cancel(); } catch (ObjectDisposedException) { }
     }
 
-    /// <summary>Null when somebody else is at it and there is no time to wait.</summary>
-    public async Task<Turn?> Take(string id, bool wait = true, bool stop = false, CancellationToken cancel = default)
+    /// <summary>Null when somebody else is at it and there is no time to wait. most: how long, when it isn't for as long as it takes.</summary>
+    public async Task<Turn?> Take(string id, bool wait = true, bool stop = false, TimeSpan? most = null, CancellationToken cancel = default)
     {
         var turn = turns.GetOrAdd(id, _ => new(1));
         if (stop && busy.TryGetValue(id, out var other)) try { await other.CancelAsync(); } catch (ObjectDisposedException) { }
-        if (!await turn.WaitAsync(wait ? Timeout.InfiniteTimeSpan : TimeSpan.Zero, cancel)) return null;
+        if (!await turn.WaitAsync(wait ? most ?? Timeout.InfiniteTimeSpan : TimeSpan.Zero, cancel)) return null;
         var mine = busy[id] = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         return new(() => { busy.TryRemove(id, out _); mine.Dispose(); turn.Release(); }, mine.Token);
     }
@@ -39,7 +39,7 @@ public sealed class Turns
 public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts doubts, ICatalogue catalogue, ILibrary library, IReleases releases, Settings settings, Jellyfin player,
     Bus bus, Live live, INotify notify, IPeople people, Turns turns, Between between, TimeProvider clock, ILogger<Runner> log)
 {
-    static readonly TimeSpan Patience = TimeSpan.FromMinutes(15), Silence = TimeSpan.FromMinutes(1), Vanished = TimeSpan.FromMinutes(2);
+    static readonly TimeSpan Patience = TimeSpan.FromMinutes(15), Silence = TimeSpan.FromMinutes(1), Vanished = TimeSpan.FromMinutes(2), Moment = TimeSpan.FromSeconds(1);
 
     DbSet<Job> Jobs => db.Set<Job>();
     DateTimeOffset Now => clock.GetUtcNow();
@@ -342,11 +342,18 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
     public async Task FileAll(CancellationToken cancel)
     {
         var ids = await Jobs.AsNoTracking().Where(j => j.Stage == Stage.Finished || j.Stage == Stage.Placing || j.Stage == Stage.Placed).OrderBy(j => j.At).Select(j => j.Id).ToListAsync(cancel);
-        foreach (var id in ids)
+        List<string> busy = [];
+        foreach (var id in ids) if (!await One(id, TimeSpan.Zero)) busy.Add(id);
+        // Whoever follows the download apps looks at each for a moment, and both begin when somebody presses Yes. What was just looked at comes right after the others, not with the
+        // next round: that person waits for it
+        foreach (var id in busy) await One(id, Moment);
+
+        async Task<bool> One(string id, TimeSpan most)
         {
-            using var turn = await turns.Take(id, wait: false, cancel: cancel);
-            if (turn is null || await Load(id, cancel) is not { } job) continue;
-            await FileOne(job, turn.Stop, cancel);
+            using var turn = await turns.Take(id, most: most, cancel: cancel);
+            if (turn is null) return false;
+            if (await Load(id, cancel) is { } job) await FileOne(job, turn.Stop, cancel);
+            return true;
         }
 
         // Whatever wasn't said before the power went

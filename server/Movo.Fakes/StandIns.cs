@@ -56,6 +56,9 @@ public sealed class StandInCatalogue : ICatalogue
     /// <summary>As if all of them were in the library.</summary>
     public Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) =>
         Task.FromResult<IReadOnlyList<TitleCard>>([.. Titles.Where(t => !without.Contains(t.Id)).Take(take).Select(t => new TitleCard(t.Id, t.Kind, t.Name, t.Year, "", null, [], new(StandingKind.Here, null, null, 0, 0)))]);
+
+    /// <summary>As if the last one had the best rating.</summary>
+    public async Task<IReadOnlyList<TitleCard>> Best(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => [.. (await Newest(int.MaxValue, without, who, cancel)).Reverse().Take(take)];
 }
 
 public sealed class StandInLibrary : ILibrary

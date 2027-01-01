@@ -230,6 +230,21 @@ public sealed class PlacesTests
         Assert.True((await Title(nora, Film)).Watched);
     }
 
+    [Fact]
+    public async Task The_sounds_and_subtitles_are_of_the_film_or_of_the_episode_that_comes_next()
+    {
+        await using var home = await Open();
+        var nora = await home.App.SignIn("Nora");
+        static PlayTracks Tracks(string name) => new([new("English", name, 2, false, false, false)], [new(null, name, true, false)]);
+        Assert.Null((await Title(nora, Film)).Tracks);
+        home.Engine.Looks[$"/media/Movies/{Film}.mkv"] = FakeEngine.Look() with { Tracks = Tracks("film") };
+        Assert.Equal("film film", (await Title(nora, Film)).Tracks is { } film ? $"{film.Sounds.Single().Name} {film.Subtitles.Single().Name}" : "");
+        var files = (await home.App.Services.GetRequiredService<ILibrary>().Of(Horses))!.Files;
+        for (var i = 0; i < 2; i++) home.Engine.Looks[files[i].Path] = FakeEngine.Look() with { Tracks = Tracks($"episode {i + 1}") };
+        Assert.Equal("episode 1", (await Title(nora, Horses)).Tracks!.Sounds.Single().Name);
+        Assert.Equal("episode 2", (await nora.Send("PUT", $"/api/play/titles/{Horses}/watched", new WatchedForm(true, 1, 1)).Read<PlayTitle>()).Tracks!.Sounds.Single().Name);
+    }
+
     /// <summary>The stand-in for the library has all five titles.</summary>
     static async Task<string[]> Unseen(HttpClient who, string more = "") => [.. (await who.GetAsync($"/api/play/unseen{more}").Read<TitleCard[]>()).Select(t => t.Id)];
 
@@ -240,6 +255,9 @@ public sealed class PlacesTests
         var (nora, aron) = (await home.App.SignIn("Nora"), await home.App.SignIn("Aron", Role.Viewer));
         string[] all = [Film, Other, Third, Horses, Severance];
         Assert.Equal(all, await Unseen(nora));
+        // The best rated first, and a word movo doesn't know is no error
+        Assert.Equal([Severance, Horses], await Unseen(nora, "?order=best&take=2"));
+        Assert.Equal(all, await Unseen(nora, "?order=nonsense"));
 
         // A look of a few seconds isn't watching. A minute is, one episode of a series as well, and so is saying it
         await home.Watch(nora, Other, 20);

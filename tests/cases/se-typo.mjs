@@ -28,9 +28,24 @@ export default async (t) => {
   if (t.real) {
     // Every question says what was typed, and none of them comes with every letter
     const asked = []; t.page.on('request', (r) => { if (r.url().includes('/discover/search')) asked.push(decodeURIComponent(new URL(r.url()).searchParams.get('q'))); });
-    await t.page.locator(`[aria-label="${FIELD}"]`).fill(''); await t.page.keyboard.type('paddington', { delay: 40 });
-    await t.see('Paddington 2');
-    await t.page.waitForTimeout(600);
-    t.is(asked, ['paddington'], 'questions to movo');
+    // movo asks after a pause of 260 ms. A busy computer can pause that long in the middle of a word, and then the question is right: so this one counts only when nothing paused
+    await t.page.evaluate((name) => { const all = window.movoTyped = []; document.querySelector(`[aria-label="${name}"]`).addEventListener('input', () => all.push(performance.now())); }, FIELD);
+    for (const [word, title] of [['paddington', 'Paddington 2'], ['interstellar', 'Interstellar'], ['whiplash', 'Whiplash'], ['arrival', 'Arrival']]) {
+      await t.page.locator(`[aria-label="${FIELD}"]`).fill(''); await t.page.waitForTimeout(300); asked.length = 0; await t.page.evaluate(() => { window.movoTyped.length = 0; });
+      await t.page.keyboard.type(word, { delay: 40 });
+      await t.see(title);
+      await t.page.waitForTimeout(600);
+      const pause = await t.page.evaluate(() => Math.max(...window.movoTyped.slice(1).map((x, i) => x - window.movoTyped[i])));
+      if (pause > 200 && word !== 'arrival') continue;
+      t.is(asked, [word], 'questions to movo'); break;
+    }
+
+    // What was typed goes into the address after a pause. Whoever presses something within it still gets there, also when the other page takes a moment to load
+    await t.page.route('**/assets/*.js', async (r) => { await t.page.waitForTimeout(700); await r.continue().catch(() => {}); });
+    for (const [page, field, to] of [['search', FIELD, '/people'], ['library', 'Find in the library', '/indexers']]) {
+      await t.go(page); const at = t.page.locator(`[aria-label="${field}"]`), link = await t.page.locator(`.side a[href="${to}"]`).boundingBox();
+      await at.fill('du'); await t.page.waitForTimeout(400); await at.press('End'); await t.page.keyboard.type('n'); await t.page.mouse.click(link.x + 30, link.y + link.height / 2);
+      await t.page.waitForTimeout(900); await t.comes(() => new URL(t.page.url()).pathname, to, `where a press leads right after typing in "${field}"`);
+    }
   }
 };

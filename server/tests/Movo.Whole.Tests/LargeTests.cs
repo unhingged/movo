@@ -46,6 +46,29 @@ public sealed class LargeTests
     }
 
     [Fact]
+    public async Task The_tags_are_the_same_as_with_the_facts_of_every_file()
+    {
+        await using var h = await Whole.Open();
+        await h.SetUp();
+        await Fill(h);
+        // Every file is another one now: some are as large as the one beside them, and the first by name isn't the first that came
+        await h.Rows(db => db.Database.ExecuteSqlRawAsync("""
+            update CatalogueFiles set Size = Size + Id * 4 % 5 * 1000000, Path = replace(Path, 'S01E', case Id % 2 when 0 then 'S00E' else 'S01E' end), Facts = json_set(Facts, '$.resolution', case Id % 3 when 0 then 2160 when 1 then 1080 else 720 end,
+                '$.hdr', json(case Id % 4 when 0 then 'true' else 'false' end), '$.languages', json(case Id % 7 when 0 then '["Hungarian"]' when 1 then '["English", "Hungarian"]' else '["English"]' end))
+            """));
+        await using var scope = h.App.Services.CreateAsyncScope();
+        var s = scope.ServiceProvider;
+        var all = await s.GetRequiredService<ILibrary>().All();
+        var (known, tagger) = (await s.GetRequiredService<ICatalogue>().Known([.. all.Select(x => x.TitleId)]), await s.GetRequiredService<Downloads.Filing>().Tagger(default));
+        string Line(string id, IEnumerable<string> paths, IEnumerable<string> tags) => $"{id} {string.Join(',', tags)} {string.Join(',', paths)}";
+        var before = all.Select(x => Line(x.TitleId, x.Files.Select(f => f.Path), tagger(known[x.TitleId], x.Outline()))).ToArray();
+        var now = (await s.GetRequiredService<Downloads.Desk>().Tagged(default)).Select(x => Line(x.Title.Id, x.Paths, x.Tags)).ToArray();
+        Assert.Equal(Titles, before.Length);
+        Assert.True(before.Select(l => l.Split(' ')[1]).Distinct().Count() > 20);
+        Assert.Equal(before, now);
+    }
+
+    [Fact]
     public async Task Every_page_opens_quickly_with_ten_thousand_titles()
     {
         await using var h = await Whole.Open();
@@ -55,7 +78,7 @@ public sealed class LargeTests
         await h.App.Services.GetRequiredService<Imdb>().Look(default);
         List<string> slow = [], times = [];
         foreach (var path in new[] { "/api/library", "/api/library?sort=name", "/api/library?kind=series&gaps=true", "/api/library?genre=Drama", "/api/library?skip=9900", "/api/library/scan", "/api/library/folders", "/api/library/unsure", "/api/library/asks?take=6", "/api/library/asks?take=1&without=ask-1&without=ask-2&first=ask-4000", "/api/library/asks/clear", "/api/library/left", "/api/discover", "/api/discover/search?q=quiet", "/api/discover/search?q=ti", "/api/library?q=ti", "/api/titles/m-101", "/api/titles/s-201", "/api/titles/m-115/collection", "/api/catalogue/scores", "/api/overview",
-            "/api/play/unseen?take=20", "/api/play/carry-on", "/api/health", "/api/downloads", "/api/checks", "/api/checks?take=40", "/api/tags", "/api/tags/fits?kind=movie&tag=family", "/api/files/places", "/api/files/storage", "/api/files/titles", "/api/files/titles?sort=name", "/api/files/titles?kind=series&sort=added", "/api/files/titles?skip=9900&sort=oldest", "/api/files/room", "/api/files/room?skip=9900&take=60", "/api/requests", "/api/requests/counts", "/api/requests/title/m-101", "/api/quality", "/api/notes", "/api/people", "/api/server", "/api/me" })
+            "/api/play/unseen?take=20", "/api/play/unseen?take=60&order=best", "/api/discover/rows/new", "/api/discover/rows/new?page=250", "/api/play/carry-on", "/api/health", "/api/downloads", "/api/checks", "/api/checks?take=40", "/api/tags", "/api/tags/fits?kind=movie&tag=family", "/api/files/places", "/api/files/storage", "/api/files/titles", "/api/files/titles?sort=name", "/api/files/titles?kind=series&sort=added", "/api/files/titles?skip=9900&sort=oldest", "/api/files/room", "/api/files/room?skip=9900&take=60", "/api/requests", "/api/requests/counts", "/api/requests/title/m-101", "/api/quality", "/api/notes", "/api/people", "/api/server", "/api/me" })
         {
             // The first time may take longer, and never so long that somebody gives up
             var nora = h.Nora;

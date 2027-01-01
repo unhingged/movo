@@ -56,6 +56,16 @@ public sealed partial class Omdb(IHttpClientFactory http, IDbContextFactory<Db> 
         return row is null ? null : new(JsonSerializer.Deserialize<Said>(row.Json, Json.Options)!, now - row.At >= 2 * fresh ? row.At : null);
     }
 
+    /// <summary>The prizes of many titles, by IMDb's number, as far as movo has heard of them: one question to its own database for all, and none to OMDb.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> Prizes(ScoreSettings settings, IReadOnlyCollection<string> imdbIds, CancellationToken cancel)
+    {
+        if (!settings.Omdb || Key(settings) is null) return new Dictionary<string, string>();
+        string[] keys = [.. imdbIds.Where(IsId).Distinct().Select(id => Kept + id)];
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await db.Set<Answer>().AsNoTracking().Where(a => EF.Parameter(keys).Contains(a.Key)).ToListAsync(cancel))
+            .Select(a => (Id: a.Key[Kept.Length..], JsonSerializer.Deserialize<Said>(a.Json, Json.Options)!.Awards)).Where(a => a.Awards is not null).ToDictionary(a => a.Id, a => a.Awards!);
+    }
+
     static bool IsId(string id) => id.Length is > 4 and < 13 && id.StartsWith("tt", StringComparison.Ordinal) && id.AsSpan(2).IndexOfAnyExceptInRange('0', '9') < 0;
 
     void Ask(string imdbId, string key)

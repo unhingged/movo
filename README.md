@@ -311,7 +311,7 @@ What you type for a site is kept encrypted on your computer and goes only to tha
 
 ## Update
 
-movo doesn't tell you about new versions by itself yet. The [list of versions](https://github.com/unhingged/movo/tags) shows whether there is one. To get it, type this in the folder with your compose file. Your data stays, and movo makes a copy of it first:
+movo doesn't tell you about new versions by itself yet. The [release notes](CHANGELOG.md) say what is new in each version, and the [list of versions](https://github.com/unhingged/movo/releases) shows whether there is a new one. To get it, type this in the folder with your compose file. Your data stays, and movo makes a copy of it first:
 
 ```sh
 docker compose pull && docker compose up -d

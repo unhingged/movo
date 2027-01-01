@@ -141,7 +141,18 @@ public sealed record PlayTitle(
     public EpisodeRef? Waits { get; init; }
     /// <summary>Only when there is more than one.</summary>
     public IReadOnlyList<PlayCopy> Files { get; init; } = [];
+    /// <summary>All there is to hear and to read, one by one, of the same file as Facts, Sound and Subtitles. Null while movo hasn't read it.</summary>
+    [Newer] public PlayTracks? Tracks { get; init; }
 }
+
+/// <summary>In the order of the file. Subtitles that lie beside it come first.</summary>
+public sealed record PlayTracks(IReadOnlyList<TrackSound> Sounds, IReadOnlyList<TrackWords> Subtitles);
+
+/// <summary>Name is the sentence of the player: "English, Dolby Digital Plus 5.1". Describes: it says what is to be seen. Comment: somebody talks about the film.</summary>
+public sealed record TrackSound(string? Language, string Name, int Channels, bool Atmos, bool Describes, bool Comment);
+
+/// <summary>Sounds: they describe sounds, for people who don't hear them. Forced: only the foreign words.</summary>
+public sealed record TrackWords(string? Language, string Name, bool Sounds, bool Forced);
 
 /// <summary>Without an episode it is the whole season, and without a season everything.</summary>
 public sealed record WatchedForm(bool On, int? Season = null, int? Episode = null);

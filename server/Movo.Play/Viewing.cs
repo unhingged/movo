@@ -72,7 +72,7 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         var (length, credits) = (look.Length, Credits(look));
         var from = Math.Clamp(ask.From ?? await places.From(me.Id, ask.TitleId, season, number, cancel), 0, Math.Max(0, length - 5));
         var before = await places.Chosen(me.Id, ask.TitleId, cancel);
-        var wish = new Wish(from, ask.Sound ?? Speaks(look.Sounds, before?.Sound) ?? Speaks(look.Sounds, await places.Own(ask.TitleId, cancel)), Limit(ask.Most ?? ask.Screen.Most));
+        var wish = new Wish(from, ask.Sound ?? Speaks(look.Sounds, before?.Sound, before) ?? Speaks(look.Sounds, await places.Own(ask.TitleId, cancel), before) ?? Speaks(look.Sounds, look.Sounds.FirstOrDefault(s => s.On)?.Language, before), Limit(ask.Most ?? ask.Screen.Most));
         var covers = kind is TitleKind.Movie ? [(season, number)] : new[] { (season, number) }.Concat(file.Episodes.Select(x => (x.Season, x.Number)).Where(x => x.Season == season && x.Number > number)).Distinct().Order().ToArray();
 
         var title = await catalogue.Known([ask.TitleId], cancel);
@@ -146,9 +146,13 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         if (all.TryGetValue(id, out var v)) _ = live.Tell(v.PersonId, Topic);
     }
 
-    /// <summary>The sound in this language that the file begins with, otherwise the first that isn't somebody talking about the film.</summary>
-    static string? Speaks(IReadOnlyList<PlaySound> sounds, string? language) => language is null ? null
-        : sounds.Where(s => s.Language == language).OrderBy(s => s.Name.Contains("comment", StringComparison.OrdinalIgnoreCase)).ThenByDescending(s => s.On).FirstOrDefault()?.Id;
+    /// <summary>
+    /// The sound in this language that the file begins with. Somebody talking about the film only when there is nothing else, and one that describes the picture only for whoever chose that last,
+    /// or when there is nothing else.
+    /// </summary>
+    static string? Speaks(IReadOnlyList<PlaySound> sounds, string? language, ChoiceRow? chosen) => language is null ? null
+        : sounds.Where(s => s.Language == language).OrderBy(s => s.Name.Contains("comment", StringComparison.OrdinalIgnoreCase)).ThenBy(s => Describes(s) != (chosen?.Describes is true)).ThenByDescending(s => s.On).FirstOrDefault()?.Id;
+    static bool Describes(PlaySound s) => s.Name.Contains(Telling.Described, StringComparison.Ordinal);
 
     /// <summary>Only ones made of words, because pictures would have to be put into the film. Whoever wants none still sees what is said in a foreign language.</summary>
     static string? Reads(Playing p, ChoiceRow? chosen)
@@ -198,7 +202,7 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
             if (sound?.Language is not null || text?.Language is not null || change.Subtitle is "")
                 await places.Choose(me.Id, v.TitleId, c =>
                 {
-                    c.Sound = sound?.Language ?? c.Sound;
+                    if (sound?.Language is { } spoken) (c.Sound, c.Describes) = (spoken, Describes(sound));
                     if (text?.Language is { } language) (c.Subtitle, c.Sounds) = (language, text.Sounds);
                     else if (change.Subtitle is "") c.Subtitle = "";
                 }, cancel);

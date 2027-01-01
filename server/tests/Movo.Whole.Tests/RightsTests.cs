@@ -46,6 +46,7 @@ public sealed class RightsTests
         Signed DELETE /account/devices/{}
         Signed POST /account/devices/{}/undo
         Signed GET /discover
+        Signed GET /discover/rows/{}
         Signed GET /discover/filters
         Signed GET /discover/find
         Signed GET /discover/search
@@ -55,6 +56,7 @@ public sealed class RightsTests
         Signed GET /titles/{}/seasons/{}
         Signed GET /titles/{}/people
         Signed GET /titles/{}/like
+        Signed GET /titles/{}/alike
         Signed GET /titles/{}/collection
         Signed GET /titles/{}/play
         Signed GET /titles/{}/place
@@ -64,6 +66,7 @@ public sealed class RightsTests
         Signed GET /art/{}/poster
         Signed GET /art/{}/backdrop
         Signed GET /art/{}/lettering
+        Signed GET /art/{}/scene/{}
         Signed GET /art/{}/{}/{}
         Signed GET /art/{}/{}/{}/sharp
         Signed GET /library

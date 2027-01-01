@@ -486,7 +486,7 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         return new()
         {
             Id = Ids.New(), RequestId = "", Name = title.Name, Title = title, Stage = Stage.Landed, At = clock.GetUtcNow(), MovedAt = clock.GetUtcNow(), Percent = 100, Detail = "Moving",
-            Tags = (await filing.Tagger(cancel))(known, holding), Size = holding.Files.Sum(f => f.Size),
+            Tags = (await filing.Tagger(cancel))(known, holding.Outline()), Size = holding.Files.Sum(f => f.Size),
         };
     }
 
@@ -626,16 +626,16 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
     }
 
     /// <summary>Everything in the library with its tags.</summary>
-    public async Task<IReadOnlyList<(TitleBrief Title, Holding Holding, IReadOnlyList<string> Tags)>> Tagged(CancellationToken cancel)
+    public async Task<IReadOnlyList<Tagged>> Tagged(CancellationToken cancel)
     {
-        var all = (await library.All(cancel)).Where(h => h.Files.Count > 0).ToArray();
+        var all = await library.Outlines(cancel);
         var (known, tagger) = (await catalogue.Known([.. all.Select(h => h.TitleId)], cancel), await filing.Tagger(cancel));
-        return [.. all.Where(h => known.ContainsKey(h.TitleId)).Select(h => (known[h.TitleId], h, tagger(known[h.TitleId], h)))];
+        return [.. all.Where(h => known.ContainsKey(h.TitleId)).Select(h => new Tagged(known[h.TitleId], h.Paths, tagger(known[h.TitleId], h)))];
     }
 
     /// <summary>Titles that fit a rule and are in another folder. Only somebody who says so moves them.</summary>
-    public static IEnumerable<(TitleBrief Title, Holding Holding, IReadOnlyList<string> Tags)> Strays(IEnumerable<(TitleBrief Title, Holding Holding, IReadOnlyList<string> Tags)> all, IReadOnlyList<LibraryFolder> folders, LibraryFolder rule) =>
-        all.Where(h => h.Title.Kind == rule.Kind && Where.For(folders, rule.Kind, h.Tags)?.Id == rule.Id && h.Holding.Files.Any(f => !Disk.Inside(f.Path, rule.Path)));
+    public static IEnumerable<Tagged> Strays(IEnumerable<Tagged> all, IReadOnlyList<LibraryFolder> folders, LibraryFolder rule) =>
+        all.Where(h => h.Title.Kind == rule.Kind && Where.For(folders, rule.Kind, h.Tags)?.Id == rule.Id && h.Paths.Any(p => !Disk.Inside(p, rule.Path)));
 
     /// <summary>Moves the titles that fit a rule into its folder. One that can't go stays, and the others move. Gives back the rows to follow, and why something stayed.</summary>
     public async Task<(IReadOnlyList<string> Ids, string? Stayed)> MoveStrays(string folderId, CancellationToken cancel, bool undo = false)
@@ -644,12 +644,15 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
         var rule = folders.FirstOrDefault(f => f.Id == folderId && f.Tag is not null) ?? throw Problem.Missing("This rule isn't there any more.");
         var ids = new List<string>();
         string? stayed = null;
-        foreach (var (title, _, _) in Strays(await Tagged(cancel), folders, rule).ToArray())
+        foreach (var title in Strays(await Tagged(cancel), folders, rule).Select(h => h.Title).ToArray())
             try { if (await Fix(title.Id, new(null, null, rule.Id), cancel, undo) is { } id) ids.Add(id); }
             catch (Problem p) when (p.Code is not "gone") { stayed ??= $"{title.Name} stayed. {p.Message}"; }
         return (ids, stayed);
     }
 }
+
+/// <summary>A title of the library with its tags, and where its files are.</summary>
+public sealed record Tagged(TitleBrief Title, IReadOnlyList<string> Paths, IReadOnlyList<string> Tags);
 
 /// <summary>Starts the next round of filing now, so a press shows its result at once.</summary>
 public sealed class FileLoopNudge(IServiceProvider services)

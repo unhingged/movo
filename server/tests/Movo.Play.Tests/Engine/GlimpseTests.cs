@@ -275,7 +275,7 @@ public sealed class GlimpseTests(Clips clips)
         public List<(string Id, string Path)> Films { get; } = [.. films];
 
         public Task<IReadOnlyList<Holding>> All(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<Holding>>([.. Films.Select(f => new Holding(f.Id, [new HeldFile(f.Path, 1, new(null, null, null, null, null, false, false, null, [], [], [], null, false), [])]))]);
-        public Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<LibraryFolder>>([]);
         public Task<Holding?> Of(string titleId, CancellationToken cancel = default) => throw new NotSupportedException();
         public Task Add(string titleId, IReadOnlyList<HeldFile> files, IReadOnlyList<string> replaced, CancellationToken cancel = default) => throw new NotSupportedException();
     }
@@ -283,7 +283,7 @@ public sealed class GlimpseTests(Clips clips)
     static (Drawing Drawing, IServiceProvider Services) Quiet(Projector movo, Shelves shelves)
     {
         var services = new ServiceCollection().AddSingleton<ILibrary>(shelves).BuildServiceProvider();
-        return (new(movo.Strips, movo.Glimpses, (Engine)movo.Engine, movo.Clock, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<Drawing>.Instance), services);
+        return (new(movo.Strips, movo.Glimpses, (Engine)movo.Engine, movo.Films, movo.Services.GetRequiredService<Live>(), movo.Clock, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<Drawing>.Instance), services);
     }
 
     [Fact]

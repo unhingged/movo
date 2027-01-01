@@ -2,6 +2,8 @@
 /** Where a finger lands on the picture: 0 is its left edge, 1 its right one. */
 const spot = async (t, at) => { const b = await t.page.locator(`${t.scope} .wp-touch`).boundingBox(); return [b.x + b.width * at, b.y + b.height * .3]; }; // between the buttons at the top and the ones in the middle
 export async function tap(t, at = .5) { t.step = `press the picture at ${at}`; await t.page.mouse.click(...await spot(t, at)); await t.page.waitForTimeout(80); }
+/** Two quick presses in one go. Two single ones can be too far apart on a slow computer, and then they are two presses. */
+export async function twice(t, at) { t.step = `press the picture twice at ${at}`; await t.page.mouse.dblclick(...await spot(t, at)); await t.page.waitForTimeout(80); }
 export const shape = (t) => t.page.locator(`${t.scope} .wp`).getAttribute('data-shape');
 export const shown = (t) => t.page.locator(`${t.scope} .wp`).getAttribute('data-ui');
 /** The place in the film, in seconds. */

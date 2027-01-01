@@ -12,7 +12,7 @@ C# on .NET 10, one SQLite file, one program. It is made of parts that know each 
 | `Movo.Downloads` | qBittorrent, SABnzbd, Jellyfin, temporary folder, tags, checks, import | `downloads` |
 | `Movo.Requests` | Asking, approving, the request page, and the engine that takes a request from yes to ready | `requests` |
 | `Movo.Subtitles` | Finding subtitles at OpenSubtitles.com, checking, saving and moving them. It asks whoever sets movo up for a key, unless `MOVO_OPENSUBTITLES_KEY` brings one | `subtitles` |
-| `Movo.Play` | Watching in movo itself: what plays on which screen, converting with ffmpeg (`Engine/`), the small pictures for looking for a place and the short pieces for the top of Home, both made while nobody watches (`Drawing.cs`), where each person stopped, and signing in on a TV with a code. Nobody sees what somebody else watches, also not the owner | |
+| `Movo.Play` | Watching in movo itself: what plays on which screen, converting with ffmpeg (`Engine/`), the small pictures for looking for a place and the short pieces for the top of Home, both made while nobody watches (`Drawing.cs`), reading what is in each film once for the small signs on its page, where each person stopped, and signing in on a TV with a code. Nobody sees what somebody else watches, also not the owner | |
 | `Movo.Updates` | Finds, checks and brings new versions, and the menu next to the clock ([how](../install/README.md)) | |
 | `Movo.Keeper` | Starts movo on Windows and on a Mac, and goes back when a new version doesn't work. A mode of the server: `keep` | |
 | `Movo.Fakes` | Tests: `TestApp`, `Fake`, stand-ins for the parts, and made-up outside services | |

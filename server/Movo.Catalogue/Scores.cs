@@ -28,6 +28,14 @@ public sealed class Scores(Imdb imdb, Omdb omdb, IDbContextFactory<Db> dbs)
         return (all, credits, said?.Awards);
     }
 
+    /// <summary>"Won 4 Oscars", by IMDb's number. Only what movo has already.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> Prizes(IReadOnlyCollection<string> imdbIds, CancellationToken cancel)
+    {
+        ScoreSettings settings;
+        await using (var db = await dbs.CreateDbContextAsync(cancel)) settings = await new Settings(db).Get<ScoreSettings>(cancel);
+        return await omdb.Prizes(settings, imdbIds, cancel);
+    }
+
     // ---------- Settings ----------
 
     public static void Services(IServiceCollection services)

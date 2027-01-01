@@ -8,18 +8,41 @@ static partial class Telling
 {
     public static IReadOnlyList<string> Facts(Facts f)
     {
-        List<string> all = [f.Picture.Unit switch { >= 4000 => "8K", >= 1800 => "4K", >= 1300 => "1440p", >= 900 => "1080p", >= 650 => "720p", >= 540 => "576p", >= 400 => "480p", var small => $"{small}p" }];
+        List<string> all = [Lines(f.Picture) switch { 4320 => "8K", 2160 => "4K", var lines => $"{lines}p" }];
         if (f.Picture.Light is not Light.Normal) all.Add(f.Picture.Light switch { Light.DolbyVision => "Dolby Vision", Light.Hdr10Plus => "HDR10+", Light.Hlg => "HLG", _ => "HDR10" });
         if (f.Sounds.Any(s => s.Atmos)) all.Add("Dolby Atmos");
         else if (f.Sounds.Select(s => s.Channels).DefaultIfEmpty(0).Max() is > 5 and var most) all.Add(Speakers(most));
         return all;
     }
 
+    /// <summary>What people call a picture of this size. A film is often a little lower or narrower than that.</summary>
+    static int Lines(Picture p) => p.Unit switch { >= 4000 => 4320, >= 1800 => 2160, >= 1300 => 1440, >= 900 => 1080, >= 650 => 720, >= 540 => 576, >= 400 => 480, var small => small };
+
+    /// <summary>The same for the page of a title. Subtitles only for the foreign words don't count there, because nobody can follow a film with them.</summary>
+    public static FilmFacts Short(Facts f)
+    {
+        var whole = f.Words.Where(w => !Few(w)).ToList();
+        return new(Lines(f.Picture), f.Picture.Light is not Light.Normal, f.Picture.Light is Light.DolbyVision, f.Sounds.Any(s => s.Atmos), f.Sounds.Select(s => s.Channels).DefaultIfEmpty(0).Max(),
+            whole.Any(Deaf), f.Sounds.Any(Describes) ? true : f.Sounds.Any(s => s.Describes is null) ? null : false, whole.Any(w => w.Codec is not "unknown"));
+    }
+
+    /// <summary>What the name of such a sound says. The part that chooses a sound knows it by this.</summary>
+    public const string Described = "describes the picture";
+
+    // What movo read before it looked at everything in a name is looked at here again
+    static bool Describes(Sound s) => s.Describes is true || !s.Comment && Marks.Blind(s.Title);
+    static bool Few(Words w) => w.Forced || Marks.Few(w.Title);
+    static bool Deaf(Words w) => w.Sounds || Marks.Deaf(w.Title);
+
     static string Speakers(int channels) => channels switch { 1 => "mono", 2 => "stereo", 6 => "5.1", 7 => "6.1", 8 => "7.1", _ => $"{channels} channels" };
 
-    public static string Name(Sound s) => $"{s.Language ?? s.Title ?? "Language not named"}, {Choice.Named(s.Codec)} {(s.Atmos ? "Atmos" : Speakers(s.Channels))}{(s.Comment ? ", commentary" : "")}";
+    public static string Name(Sound s) => $"{s.Language ?? s.Title ?? "Language not named"}, {Choice.Named(s.Codec)} {(s.Atmos ? "Atmos" : Speakers(s.Channels))}{(s.Comment ? ", commentary" : "")}{(Describes(s) ? $", {Described}" : "")}";
 
-    public static string Name(Words w) => $"{w.Language ?? w.Title ?? "Language not named"}{(w.Forced ? ", only foreign words" : "")}{(w.Sounds ? ", describes sounds" : "")}";
+    public static string Name(Words w) => $"{w.Language ?? w.Title ?? "Language not named"}{(Few(w) ? ", only foreign words" : "")}{(Deaf(w) ? ", describes sounds" : "")}";
+
+    /// <summary>Everything there is to hear and to read. What movo can't show isn't in it.</summary>
+    public static PlayTracks Tracks(Facts f, IReadOnlyList<Words> beside) => new([.. f.Sounds.Select(s => new TrackSound(s.Language, Name(s), s.Channels, s.Atmos, Describes(s), s.Comment))],
+        [.. beside.Concat(f.Words).Where(w => w.Codec is not "unknown").Select(w => new TrackWords(w.Language, Name(w), Deaf(w), Few(w)))]);
 
     public static IReadOnlyList<PlaySound> Sounds(Facts f, Sound? on) => [.. f.Sounds.Select(s => new PlaySound(s.Id, s.Language, Name(s), s.Codec, s.Channels, s == on))];
 
@@ -54,5 +77,5 @@ static partial class Telling
     [GeneratedRegex(@"^chapter 0*(\d{1,3})$", RegexOptions.IgnoreCase)] private static partial Regex Counted();
 
     public static VideoLook Look(Facts f, IReadOnlyList<Words> beside) => new(f.Length, f.Picture.Height, Facts(f), [.. f.Sounds.Select(s => s.Language).OfType<string>().Distinct()],
-        [.. beside.Concat(f.Words).Select(w => w.Language).OfType<string>().Distinct()], Chapters(f)) { Sounds = Sounds(f, f.Sounds.FirstOrDefault(s => s.First)) };
+        [.. beside.Concat(f.Words).Select(w => w.Language).OfType<string>().Distinct()], Chapters(f)) { Sounds = Sounds(f, f.Sounds.FirstOrDefault(s => s.First)), Tracks = Tracks(f, beside) };
 }

@@ -12,5 +12,9 @@ export const pressed = (t, name) => t.page.evaluate(([s, n]) => [...document.que
 /** The line on the page of a film, the page with every language, and one of them. */
 export async function open(t, line, language) { await t.press(line); await t.see('You switch them on and off while you watch'); if (language) { await t.press(language); await t.see('Do they fit?'); } }
 
-/** The made-up OpenSubtitles answers at once, and then nobody can read what movo says while it looks. This keeps "here" back for a moment, as the real one would. */
-export const slowly = (t) => (t.real ? t.page.route(/\/subtitles\/titles\/[^/?]+$/, async (r) => { try { const a = await r.fetch(), looks = (await a.text()).includes('"looking"'); if (!looks) await new Promise((ok) => setTimeout(ok, 1500)); await r.fulfill({ response: a }); } catch { /* the page asked again */ } }) : undefined);
+/** The made-up OpenSubtitles answers at once, and then nobody can read what movo says while it looks. This keeps "here" back until that was read: const go = await slowly(t); … go(); Once for every time it looks. */
+export const slowly = async (t) => {
+  let go; const read = new Promise((ok) => { go = ok; });
+  if (t.real) await t.page.route(/\/subtitles\/titles\/[^/?]+$/, async (r) => { try { const a = await r.fetch(), looks = (await a.text()).includes('"looking"'); if (!looks) await read; await r.fulfill({ response: a }); } catch { /* the page asked again */ } });
+  return go;
+};

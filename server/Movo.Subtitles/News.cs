@@ -77,6 +77,13 @@ sealed class Tells(IDbContextFactory<Db> dbs, ISite site, Survey survey, Views v
         return [.. all.OrderBy(f => !f.Reads)];
     }
 
+    public async Task<IReadOnlyDictionary<string, (bool Any, bool Sounds)>> Beside(string titleId, CancellationToken cancel = default)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await db.Set<VideoRow>().AsNoTracking().Where(v => v.TitleId == titleId).Select(v => new { v.Path, v.Beside }).ToListAsync(cancel))
+            .ToDictionary(v => v.Path, v => v.Beside.Where(b => Shelf.Readable(b.Name) && !b.Foreign).ToList() is var some ? (some.Count > 0, some.Any(b => b.Sounds)) : default);
+    }
+
     string Again(DateTimeOffset? at) => at is null ? "later" : ((TimeZoneInfo.ConvertTime(at.Value, clock.LocalTimeZone).Date - clock.GetLocalNow().Date).Days) switch { <= 0 => "today", 1 => "tomorrow", < 7 and var n => $"in {n} days", < 14 => "in a week", var n => $"in {n / 7} weeks" };
 
     string When(DateTimeOffset? at) => at is not { } utc ? "later" : TimeZoneInfo.ConvertTime(utc, clock.LocalTimeZone) is var then && then.Date == clock.GetLocalNow().Date ? $"today at {then:HH:mm}" : $"tomorrow at {then:HH:mm}";

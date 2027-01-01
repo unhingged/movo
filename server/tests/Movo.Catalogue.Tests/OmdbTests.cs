@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Movo.Contracts;
@@ -72,11 +73,44 @@ public sealed class OmdbTests
     }
 
     [Fact]
+    public async Task The_best_rated_say_which_prizes_they_have_as_far_as_movo_has_heard()
+    {
+        await using var fair = await With();
+        var (catalogue, who) = (fair.App.Services.GetRequiredService<ICatalogue>(), new Caller("aron", "Aron", Role.Member, ""));
+        // Somebody opened three of them, and one has won nothing. movo knows the fourth, but nobody has looked at its page
+        Assert.Equal("Won 4 Oscars", (await fair.Later("m-104")).Awards);
+        Assert.Equal("3 wins and 5 nominations", (await fair.Later("m-101")).Awards);
+        Assert.Null((await fair.Later("m-103")).Awards);
+        await catalogue.Title("m-108");
+        await fair.Rows(async db =>
+        {
+            foreach (var id in new[] { "m-104", "m-101", "m-103", "m-108" }) db.Add(new HeldTitle { TitleId = id, Kind = TitleKind.Movie, Name = id, AddedAt = fair.Clock.Now, FoundAt = fair.Clock.Now });
+            return await db.SaveChangesAsync();
+        });
+        fair.Omdb.Asked.Clear();
+        async Task<string> Prizes() => string.Join(' ', (await catalogue.Best(60, [], who)).OrderBy(t => t.Id).Select(t => $"{t.Id}:{t.Awards}"));
+        Assert.Equal("m-101:3 wins and 5 nominations m-103: m-104:Won 4 Oscars m-108:", await Prizes());
+        await fair.Settled();
+        Assert.Empty(fair.Omdb.Asked);
+        // Turned off, movo says nothing of it, although it still has it
+        var nora = await fair.Nora();
+        foreach (var (on, says) in new[] { (false, "m-101: m-103: m-104: m-108:"), (true, "m-101:3 wins and 5 nominations m-103: m-104:Won 4 Oscars m-108:") })
+        {
+            Assert.Equal(on, (await nora.Send("PUT", "/api/catalogue/scores", new ScoresSwitch(null, on)).Read<ScoresView>()).Omdb.On);
+            Assert.Equal(says, await Prizes());
+        }
+
+        // Without the key nothing of it is left
+        Assert.Equal(HttpStatusCode.OK, (await (await fair.Nora()).SendAsync(new(HttpMethod.Delete, "/api/catalogue/scores/key"))).StatusCode);
+        Assert.Equal("m-101: m-103: m-104: m-108:", await Prizes());
+    }
+
+    [Fact]
     public async Task Nothing_but_opening_a_page_asks()
     {
         await using var fair = await With();
         var nora = await fair.Nora();
-        foreach (var path in new[] { "/api/discover", "/api/discover/search?q=quiet", "/api/discover/known", "/api/titles/m-101/like", "/api/titles/m-115/collection", "/api/titles/s-201/seasons/1", "/api/library", "/api/catalogue/scores" }) using (var answer = await nora.GetAsync(path)) Assert.True(answer.IsSuccessStatusCode, path);
+        foreach (var path in new[] { "/api/discover", "/api/discover/search?q=quiet", "/api/discover/known", "/api/titles/m-101/like", "/api/titles/m-101/alike", "/api/discover/rows/trending", "/api/discover/rows/soon", "/api/titles/m-115/collection", "/api/titles/s-201/seasons/1", "/api/library", "/api/catalogue/scores" }) using (var answer = await nora.GetAsync(path)) Assert.True(answer.IsSuccessStatusCode, path);
         await fair.Look();
         await fair.Settled();
         Assert.Empty(fair.Omdb.Asked);

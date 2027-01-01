@@ -355,9 +355,12 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public async Task<Told<PageAnswer>> Discover(TitleKind kind, string filters, CancellationToken cancel) =>
         await Get<PageAnswer>($"discover/{Kind(kind)}?{English}&include_adult=false{filters}", _ => Day, p => p.Titles(kind), null, cancel) ?? new(new(), null);
 
-    public async Task<Told<PageAnswer>> Trending(CancellationToken cancel) => await Get<PageAnswer>($"trending/all/week?{English}", _ => Day / 2, p => p.Titles(null), null, cancel) ?? new(new(), null);
+    /// <summary>The first page keeps the question it always had, so Home and the row's own page share one answer.</summary>
+    static string Later(int page) => page > 1 ? $"&page={page}" : "";
 
-    public async Task<Told<PageAnswer>> Popular(TitleKind kind, CancellationToken cancel) => await Get<PageAnswer>($"{Kind(kind)}/popular?{English}", _ => Day, p => p.Titles(kind), null, cancel) ?? new(new(), null);
+    public async Task<Told<PageAnswer>> Trending(CancellationToken cancel, int page = 1) => await Get<PageAnswer>($"trending/all/week?{English}{Later(page)}", _ => Day / 2, p => p.Titles(null), null, cancel) ?? new(new(), null);
+
+    public async Task<Told<PageAnswer>> Popular(TitleKind kind, CancellationToken cancel, int page = 1) => await Get<PageAnswer>($"{Kind(kind)}/popular?{English}{Later(page)}", _ => Day, p => p.Titles(kind), null, cancel) ?? new(new(), null);
 
     public async Task<Told<PageAnswer>> Like(string titleId, CancellationToken cancel) =>
         await Get<PageAnswer>($"{Kind(Read(titleId).Kind)}/{Read(titleId).Id}/recommendations?{English}", _ => Day * 7, p => p.Titles(Read(titleId).Kind), null, cancel) ?? new(new(), null);
@@ -367,7 +370,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         await Get<Saga>($"collection/{id}?{English}", _ => Day * 7, s => (s.Parts ?? []).Select(p => p.Known(TitleKind.Movie)).OfType<Known>(), null, cancel) ?? throw Problem.Missing("The movie database doesn't know this collection any more.");
 
     public async Task<Told<MakerAnswer>> Maker(int id, CancellationToken cancel) =>
-        await Get<MakerAnswer>($"person/{id}?{English}&append_to_response=combined_credits", p => p.Parts is null ? TimeSpan.Zero : Day * 7, p => p.Titles().Select(i => i.Known(null)!), p => Task.FromResult(p.Trim()), cancel, null, p => new(null, null, new Dictionary<int, string?> { [p.Id] = p.ProfilePath })) ?? throw Problem.Missing("The movie database doesn't know this person any more.");
+        await Get<MakerAnswer>($"person/{id}?{English}&append_to_response=combined_credits", p => p.Parts is null || p.Biography is null ? TimeSpan.Zero : Day * 7, p => p.Titles().Select(i => i.Known(null)!), p => Task.FromResult(p.Trim()), cancel, null, p => new(null, null, new Dictionary<int, string?> { [p.Id] = p.ProfilePath })) ?? throw Problem.Missing("The movie database doesn't know this person any more.");
 
     /// <summary>The titles with this number at IMDb or TheTVDB.</summary>
     public async Task<string?> Find(string number, bool imdb, TitleKind kind, CancellationToken cancel) =>
@@ -441,13 +444,18 @@ public sealed record MakerAnswer(int Id, string? Name, MakerCredits? CombinedCre
     /// <summary>What movo makes of it. Null in an answer from before it did.</summary>
     public Dictionary<string, string>? Parts { get; init; }
     public string? Does { get; init; }
+    /// <summary>In English, as everything movo shows. Empty when nobody has written one, and null in an answer from before movo kept it.</summary>
+    public string? Biography { get; init; }
+
+    /// <summary>Paragraphs with an empty line between them, however they were written down. No word is taken out: some texts name their source and its licence in the last sentence, and that has to stay.</summary>
+    static string Plain(string? text) => string.Join("\n\n", (text ?? "").Split(['\r', '\n', '\u2028', '\u2029'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>The best known first, without the talk shows somebody was a guest in.</summary>
     public IEnumerable<Item> Titles() => (CombinedCredits?.Cast ?? []).Concat(CombinedCredits?.Crew ?? []).Where(i => i.Known(null) is not null && !(i.GenreIds ?? []).Any(g => g is 10767 or 10763)).DistinctBy(i => (i.Kind, i.Id)).OrderByDescending(i => i.VoteCount ?? 0);
     public MakerAnswer Trim()
     {
         var titles = Titles().Take(60).ToList();
-        return this with { CombinedCredits = new([.. titles.Select(i => i with { Character = null, Job = null })], null), Parts = Folk.Parts(CombinedCredits, titles), Does = Folk.Does(KnownForDepartment, CombinedCredits), ProfilePath = null, KnownForDepartment = null };
+        return this with { CombinedCredits = new([.. titles.Select(i => i with { Character = null, Job = null })], null), Parts = Folk.Parts(CombinedCredits, titles), Does = Folk.Does(KnownForDepartment, CombinedCredits), Biography = Plain(Biography), ProfilePath = null, KnownForDepartment = null };
     }
 }
 
@@ -470,13 +478,34 @@ public sealed record Elsewhere(string? ImdbId, int? TvdbId);
 public sealed record Named(string? Name);
 public sealed record Saga(int Id, string? Name, List<Item>? Parts);
 /// <summary>A film has a list of its releases in each country, and a series one word.</summary>
-public sealed record Release(string? Certification, int Type);
+public sealed record Release(string? Certification, int Type) { public JsonElement? Descriptors { get; init; } }
 public sealed record ForCountry([property: JsonPropertyName("iso_3166_1")] string? Country, List<Release>? ReleaseDates, string? Rating)
 {
+    public JsonElement? Descriptors { get; init; }
+
     /// <summary>In the cinema first (3), and then whatever else came out.</summary>
     public string? Label => (Rating ?? ReleaseDates?.Where(r => !string.IsNullOrWhiteSpace(r.Certification)).OrderBy(r => r.Type is 3 ? 0 : 1).FirstOrDefault()?.Certification)?.Trim() is { Length: > 0 and < 20 } label ? label : null;
 }
 public sealed record Countries(List<ForCountry>? Results);
+/// <summary>What could upset somebody, in the movie database's own words. Many titles have nothing, and movo doesn't ask anybody else.</summary>
+static class Upsets
+{
+    /// <summary>Everybody can write there, and movo's pages are in English. So only those who write English count, the first of them that says anything.</summary>
+    static readonly string[] English = ["US", "GB", "IE", "CA", "AU", "NZ"];
+
+    /// <summary>The letters that American television shows beside its rating.</summary>
+    static string? Of(string? word) => word?.Trim().TrimEnd('.') switch
+    {
+        "V" => "Violence", "FV" => "Fantasy violence", "L" => "Strong language", "S" => "Sexual scenes", "D" => "Suggestive dialogue",
+        { Length: > 2 and <= 60 } w when w.Any(char.IsLetter) && !w.Any(char.IsControl) => char.ToUpperInvariant(w[0]) + w[1..], _ => null,
+    };
+
+    /// <summary>It is a list of words as far as anybody has written down. Whatever else it is, the title still comes.</summary>
+    static IEnumerable<string?> Words(JsonElement? some) => some is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().Where(w => w.ValueKind is JsonValueKind.String).Select(w => w.GetString()) : [];
+
+    public static List<string> In(IEnumerable<ForCountry> all) => English.Select(c => all.Where(r => r.Country == c).SelectMany(r => Words(r.Descriptors).Concat((r.ReleaseDates ?? []).SelectMany(d => Words(d.Descriptors))))
+        .Select(Of).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToList()).FirstOrDefault(l => l.Count > 0) ?? [];
+}
 public sealed record Rated(string Label, string Country);
 public sealed record Offers(List<Service>? Flatrate, List<Service>? Free, List<Service>? Ads);
 public sealed record Providers(Dictionary<string, Offers?>? Results);
@@ -485,6 +514,9 @@ public sealed record OtherNames(List<OtherName>? Titles, List<OtherName>? Result
 public sealed record Lettering(string? FilePath, [property: JsonPropertyName("iso_639_1")] string? Language, int Width, double VoteAverage, int VoteCount);
 public sealed record Letterings(List<Lettering>? Logos)
 {
+    /// <summary>Wide pictures. movo keeps the names of a few, in <see cref="Full.Scenes"/>.</summary>
+    public List<Lettering>? Backdrops { get; init; }
+
     /// <summary>One for each language. A PNG is shown as it is, a drawing has to be turned into one first.</summary>
     public Letterings Trim() => new([.. (Logos ?? []).Where(l => l.FilePath is not null).GroupBy(l => l.Language).Select(g => g.OrderByDescending(l => l.FilePath!.EndsWith(".png", StringComparison.Ordinal)).ThenByDescending(l => l.VoteAverage).ThenByDescending(l => l.VoteCount).First())]);
 }
@@ -554,6 +586,11 @@ public sealed record Full(int Id)
     public string? Region { get; init; }
     public Rated? Age { get; init; }
     public List<Service>? Streams { get; init; }
+    /// <summary>What could upset somebody. Empty when nobody says anything, and null in an answer from before movo asked.</summary>
+    public List<string>? Warnings { get; init; }
+    /// <summary>What else there is to watch beside the trailers, and wide pictures without any words on them, the best liked first. They came together with the warnings.</summary>
+    public List<Video>? Extras { get; init; }
+    public List<string>? Scenes { get; init; }
 
     /// <summary>How many people movo keeps of it, beside this answer. Null in one from before it did.</summary>
     public int? Everybody { get; init; }
@@ -580,12 +617,16 @@ public sealed record Full(int Id)
     public Full Trim(string region) => Folk.Few(this) with
     {
         Everybody = Folk.Of(this, Title is null ? TitleKind.Series : TitleKind.Movie).All!.Count, NextEpisodeToAir = NextEpisodeToAir is { } n ? n with { Overview = null } : null, LastEpisodeToAir = LastEpisodeToAir is { } l ? l with { Overview = null } : null,
+        Extras = Beside(), Scenes = [.. (Images?.Backdrops ?? []).Where(b => b is { Language: null, FilePath: not null } && b.FilePath != BackdropPath).OrderByDescending(b => b.VoteAverage).ThenByDescending(b => b.VoteCount).Select(b => b.FilePath!).Distinct().Take(4)],
         // Three of each language, because everybody's browser has its own
         Videos = new([.. (Videos?.Results ?? []).Where(v => v is { Site: "YouTube", Type: "Trailer" }).GroupBy(v => v.Language).SelectMany(g => g.OrderByDescending(v => v.Official).Take(3))]),
         ProductionCountries = Few(ProductionCountries, 4), ProductionCompanies = Few(ProductionCompanies, 3), Networks = Few(Networks, 3), BelongsToCollection = BelongsToCollection is { } saga ? saga with { Parts = null } : null,
-        ReleaseDates = null, ContentRatings = null, Providers = null, Region = region, Age = Printed(region), Streams = Streamed(region),
+        ReleaseDates = null, ContentRatings = null, Providers = null, Region = region, Age = Printed(region), Streams = Streamed(region), Warnings = Upsets.In(ReleaseDates?.Results ?? ContentRatings?.Results ?? []),
         AlternativeTitles = new([.. Others.Take(60).Select(n => new OtherName(n))], null), Translations = null, Images = Images?.Trim(),
     };
+
+    /// <summary>Teasers, clips and all the others. A famous film has a hundred of them, so of most languages only three stay.</summary>
+    List<Video> Beside() => [.. (Videos?.Results ?? []).Where(v => v is { Site: "YouTube", Type: not "Trailer" }).GroupBy(v => v.Language).SelectMany(g => g.OrderByDescending(v => v.Official).Take(g.Key is null or "en" || g.Key == OriginalLanguage ? 10 : 3))];
 
     static List<Named> Few(List<Named>? all, int count) => [.. (all ?? []).Where(n => n.Name is { Length: > 0 }).DistinctBy(n => n.Name).Take(count)];
 

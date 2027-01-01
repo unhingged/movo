@@ -38,6 +38,10 @@ public sealed partial class Art(IHttpClientFactory http, IConfiguration config, 
         return (wide && large ? await Get(known?.Backdrop, Whole, opens, cancel) : null) ?? await Get(wide ? known?.Backdrop : known?.Poster, wide ? Wide : Poster, opens, cancel);
     }
 
+    /// <summary>One of the other wide pictures of a title, counted from 1.</summary>
+    public async Task<Picture?> Scene(string titleId, int number, Opens opens, CancellationToken cancel) =>
+        await Get((await tmdb.About(titleId, cancel)).Value.Scenes?.ElementAtOrDefault(number - 1), Wide, opens, cancel);
+
     public async Task<Picture?> Lettering(string titleId, string language, Opens opens, CancellationToken cancel)
     {
         if ((await tmdb.About(titleId, cancel)).Value.Lettering(language) is not { } found) return null;

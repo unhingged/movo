@@ -84,7 +84,7 @@ public sealed class NewsTests
         string[] from =
         [
             "/api/library", "/api/library?genre=Drama", "/api/library?q=quiet", "/api/discover/find?kind=movie", "/api/discover/find?genre=Drama", "/api/discover/search?q=quiet", "/api/discover/search?q=haru",
-            "/api/discover/known", $"/api/discover/people/{haru}", "/api/titles/m-101/like", "/api/titles/m-116/collection", "/api/titles/m-101", "/api/titles/s-201",
+            "/api/discover/known", $"/api/discover/people/{haru}", "/api/titles/m-101/like", "/api/titles/m-101/alike", "/api/discover/rows/trending", "/api/discover/rows/new", "/api/titles/m-116/collection", "/api/titles/m-101", "/api/titles/s-201",
         ];
         foreach (var address in from)
         {

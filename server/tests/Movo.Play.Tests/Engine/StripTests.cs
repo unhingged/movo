@@ -155,7 +155,7 @@ public sealed class StripTests(Clips clips)
         public List<string> Paths { get; } = [.. paths];
 
         public Task<IReadOnlyList<Holding>> All(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<Holding>>([.. Paths.Select((p, i) => new Holding($"t{i}", [new HeldFile(p, 1, new(null, null, null, null, null, false, false, null, [], [], [], null, false), [])]))]);
-        public Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<LibraryFolder>>([]);
         public Task<Holding?> Of(string titleId, CancellationToken cancel = default) => throw new NotSupportedException();
         public Task Add(string titleId, IReadOnlyList<HeldFile> files, IReadOnlyList<string> replaced, CancellationToken cancel = default) => throw new NotSupportedException();
     }
@@ -163,7 +163,7 @@ public sealed class StripTests(Clips clips)
     static (Drawing Drawing, IServiceProvider Services) Quiet(Projector movo, Shelves shelves)
     {
         var services = new ServiceCollection().AddSingleton<ILibrary>(shelves).BuildServiceProvider();
-        return (new(movo.Strips, movo.Glimpses, (Engine)movo.Engine, movo.Clock, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<Drawing>.Instance), services);
+        return (new(movo.Strips, movo.Glimpses, (Engine)movo.Engine, movo.Films, movo.Services.GetRequiredService<Live>(), movo.Clock, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<Drawing>.Instance), services);
     }
 
     string Copy(string name, int days)

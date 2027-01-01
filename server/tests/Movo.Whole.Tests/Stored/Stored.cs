@@ -249,6 +249,7 @@ sealed class Sample(int n)
         if (type == typeof(TimeOnly)) return new TimeOnly(8, 30);
         if (type == typeof(TimeSpan)) return TimeSpan.FromMinutes(5);
         if (type == typeof(byte[])) return new byte[] { 1, 2, 3 };
+        if (type == typeof(JsonElement)) return JsonSerializer.SerializeToElement(new[] { name.ToLowerInvariant() });
         if (type.IsGenericType && type.GetInterfaces().Append(type).FirstOrDefault(i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IDictionary<,>) || i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>))) is { } map)
         {
             var (key, value) = (map.GenericTypeArguments[0], map.GenericTypeArguments[1]);

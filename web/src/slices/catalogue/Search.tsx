@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useNavigation, useNavigationType, useSearchParams } from 'react-router';
 import { problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { MakerView, TitleCard } from '../../api/types';
@@ -25,7 +25,7 @@ const opened = new Map<string, string>();
 const TYPES = 'input, textarea, select, [contenteditable]';
 
 export default function Search() {
-  const [params] = useSearchParams(), at = useLocation(), how = useNavigationType(), go = useNavigate(), me = usePerson();
+  const [params] = useSearchParams(), at = useLocation(), how = useNavigationType(), go = useNavigate(), going = useNavigation().state !== 'idle', me = usePerson();
   const input = useRef<HTMLInputElement>(null), box = useRef<HTMLDivElement>(null), jump = useRef(false), on = useRef<string>(undefined);
   const inAddress = params.get('q') ?? '', [text, setText] = useState(inAddress), [q, setQ] = useState(inAddress), [seen, setSeen] = useState(at.key);
   // Back, and a name on this page, bring other words. What is typed here goes into the address after a pause, and that changes nothing
@@ -44,7 +44,8 @@ export default function Search() {
     const p = new URLSearchParams(Object.entries(change).filter(([, v]) => v));
     return go(`/search${p.size ? `?${p}` : ''}`, { replace: !push, state: push ? null : at.state });
   };
-  useEffect(() => { if (q === words && q !== inAddress) void address({ q, in: where }); }, [q]);
+  // Somebody may have pressed a result or the menu within that pause, and be on the way while the other page loads. Writing the address now would take the press back
+  useEffect(() => { if (q === words && q !== inAddress && !going) void address({ q, in: where }); }, [q]);
 
   const type = (v: string) => { jump.current = false; setText(v); };
   const clear = () => { type(''); setQ(''); void address({}); input.current?.focus(); };

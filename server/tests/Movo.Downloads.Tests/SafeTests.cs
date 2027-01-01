@@ -159,6 +159,42 @@ public sealed class SafeTests
         Assert.EndsWith(".mkv", Assert.Single(home.Library.Holdings["m-666277"].Files).Path);
     }
 
+    [Fact]
+    public async Task What_somebody_looks_at_for_a_moment_is_filed_in_the_same_round()
+    {
+        await using var home = await Home.Open();
+        var id = await home.Start("m-666277", New);
+        home.Torrents.Finish((await home.Job(id)).AppId!, new() { [$"{New}.mkv"] = FakeFilm.Matroska(106, ["eng"]) });
+        await home.Do<Runner>(r => r.Follow(default));
+        // As the other loop does it: a Yes starts both, and it can be at this one when the filing comes by
+        var look = await home.With<Movo.Downloads.Turns, Movo.Downloads.Turns.Turn?>(t => t.Take(id));
+        var filing = home.Do<Runner>(r => r.FileAll(default));
+        await Task.WhenAny(filing, Task.Delay(200));
+        look!.Dispose();
+        await filing;
+        Assert.Equal(["Movies/Past Lives (2023)/Past Lives (2023).mkv"], home.InLibrary);
+    }
+
+    [Fact]
+    public async Task What_takes_somebody_long_keeps_nothing_else_waiting()
+    {
+        await using var home = await Home.Open();
+        const string other = "Dune.2021.1080p.WEB-DL.x265-NORTH";
+        var first = await home.Start("m-666277", New);
+        var second = await home.Start("m-438631", other, request: "r2");
+        home.Torrents.Finish((await home.Job(first)).AppId!, new() { [$"{New}.mkv"] = FakeFilm.Matroska(106, ["eng"]) });
+        home.Torrents.Finish((await home.Job(second)).AppId!, new() { [$"{other}.mkv"] = FakeFilm.Matroska(155, ["eng"]) });
+        await home.Do<Runner>(r => r.Follow(default));
+        using (await home.With<Movo.Downloads.Turns, Movo.Downloads.Turns.Turn?>(t => t.Take(first)))
+        {
+            await home.Do<Runner>(r => r.FileAll(default));
+            Assert.Equal(["Movies/Dune (2021)/Dune (2021).mkv"], home.InLibrary);
+        }
+
+        await home.Round();
+        Assert.Equal(["Movies/Dune (2021)/Dune (2021).mkv", "Movies/Past Lives (2023)/Past Lives (2023).mkv"], home.InLibrary);
+    }
+
     // ---------- A better copy ----------
 
     static Dictionary<string, byte[]> Copy(string name, string says, params string[] texts) => texts.ToDictionary(t => $"{name}/{t}.srt", _ => System.Text.Encoding.UTF8.GetBytes(says)).Append(new($"{name}/{name}.mkv", FakeFilm.Matroska(106, ["eng"]))).ToDictionary();

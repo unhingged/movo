@@ -12,6 +12,30 @@ public class FileTests
 
     static bool IsWhole(string path) => Text.Read(File.ReadAllBytes(path), Tongues.Need("hu")).Lines.Count == FakeWords.Lines("hu", Home.N(Home.Dune)).Count;
 
+    /// <summary>The page of a title shows whether there are any. Nobody signed in to a service here, because this has nothing to do with one.</summary>
+    [Fact]
+    public async Task What_lies_beside_each_video_is_known_without_the_disk()
+    {
+        await using var h = await Home.Open(signIn: false);
+        async Task<IReadOnlyDictionary<string, (bool Any, bool Sounds)>> Beside(string id) => await h.App.Services.GetRequiredService<ISubtitles>().Beside(id);
+        var film = h.Film();
+        var season = h.Season();
+        Assert.Empty(await Beside(Home.Dune));
+
+        File.WriteAllText(Home.Beside(film, ".en.sdh.srt"), "1\n00:00:01,000 --> 00:00:02,000\n[rain]\n");
+        File.WriteAllText(Home.Beside(season[0], ".hu.srt"), "1\n00:00:01,000 --> 00:00:02,000\nEso\n");
+        // Pictures of words, which movo can only show from inside a film
+        File.WriteAllText(Home.Beside(season[1], ".en.sup"), "PG");
+        // Only what is said in another language, and nobody can follow an episode with that
+        File.WriteAllText(Home.Beside(season[2], ".en.forced.srt"), "1\n00:00:01,000 --> 00:00:02,000\nGood day\n");
+        File.WriteAllText(Home.Beside(season[2], ".en.forced.sdh.srt"), "1\n00:00:01,000 --> 00:00:02,000\nGood day\n");
+        await h.Round();
+        Directory.Delete(h.Movies, true);
+        Assert.Equal((true, true), Assert.Single(await Beside(Home.Dune)).Value);
+        var episodes = await Beside(Home.Horses);
+        Assert.Equal([(true, false), (false, false), (false, false)], season.Select(e => episodes[e]));
+    }
+
     [Theory]
     [InlineData("noted")]
     [InlineData("half written")]

@@ -15,7 +15,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
     /// Gives titles of the library their tags. The quality is the file's, unless somebody said otherwise about this copy. What it needs is read once, so a page asks for ten
     /// thousand titles as easily as for one.
     /// </summary>
-    public async Task<Func<TitleBrief, Holding, IReadOnlyList<string>>> Tagger(CancellationToken cancel)
+    public async Task<Func<TitleBrief, Outline, IReadOnlyList<string>>> Tagger(CancellationToken cancel)
     {
         var corrected = await db.Set<Correction>().AsNoTracking().ToDictionaryAsync(c => c.TitleId, c => c.Tags, cancel);
         // Of the copy that was filed last
@@ -23,7 +23,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             .GroupBy(j => (j.Instead ?? j.Title).Id).ToDictionary(g => g.Key, g => g.MaxBy(j => j.EndedAt)!.Tags);
         return (title, held) =>
         {
-            var tags = Tags.Of(title.Kind, title.Genres, held.Files.MaxBy(f => f.Size)!.Facts, corrected.GetValueOrDefault(title.Id));
+            var tags = Tags.Of(title.Kind, title.Genres, held.Facts, corrected.GetValueOrDefault(title.Id));
             return filed.TryGetValue(title.Id, out var now) ? [.. tags.Where(t => !Tags.Quality.Contains(t)), .. now.Where(Tags.Quality.Contains)] : tags;
         };
     }

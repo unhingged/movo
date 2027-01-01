@@ -66,8 +66,21 @@ export function useBusy() {
   const on = runs(useMe().data?.person);
   return useQuery({ queryKey: ['play', 'busy'], queryFn: () => api<PlayBusy>('GET', '/play/busy'), enabled: on, refetchInterval: 10_000, retry: false });
 }
-export const usePlaySettings = () => useQuery({ queryKey: ['play', 'settings'], queryFn: () => api<PlaySettings>('GET', '/play/settings') });
-export const useAtOnce = () => useMutation({ mutationFn: (s: PlaySettings) => api('PUT', '/play/settings', s), onMutate: (s) => keep(['play', 'settings'], s), onSettled: again });
+const SLOTS = ['play', 'settings'], SAVE = [...SLOTS, 'save'], saving = () => queries.isMutating({ mutationKey: SAVE });
+/** The server says after every step that it changed. While more steps are on their way, what somebody pressed counts, and not a number from in between. */
+export const usePlaySettings = () => useQuery({ queryKey: SLOTS, queryFn: async () => { const now = await api<PlaySettings>('GET', '/play/settings'); return saving() ? queries.getQueryData<PlaySettings>(SLOTS) ?? now : now; } });
+export const MOST = 8;
+/** One more or one less. Somebody presses faster than movo answers: each press counts from the one before, they go one after the other, and only after the last answer anything loads again. */
+export function useAtOnce() {
+  const save = useMutation({
+    mutationKey: SAVE, scope: { id: SAVE.join(' ') },
+    mutationFn: (s: PlaySettings) => api('PUT', '/play/settings', s),
+    onMutate: (s) => keep(SLOTS, s),
+    onSettled: () => (saving() > 1 ? undefined : again()),
+  });
+  const by = (n: number) => { const now = queries.getQueryData<PlaySettings>(SLOTS); if (now) save.mutate({ atOnce: Math.min(MOST, Math.max(0, now.atOnce + n)) }); };
+  return { by, error: save.error };
+}
 
 export const watching = (b: PlayBusy) => (!b.watching ? 'Nobody is watching' : b.watching === 1 ? '1 person is watching' : `${b.watching} people are watching`);
 export const useBusySub = () => { const b = useBusy().data; return b ? watching(b) : ''; };

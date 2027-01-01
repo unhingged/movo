@@ -129,6 +129,13 @@ public sealed class Finder : IDisposable
     public async Task<IReadOnlyDictionary<string, (int Votes, IReadOnlyList<string> Names)>> Famous(int count, IReadOnlySet<string> held, CancellationToken cancel) =>
         (await All(cancel)).Values.OrderByDescending(e => held.Contains(e.Id)).ThenByDescending(e => e.Votes).Take(count).ToDictionary(e => e.Id, e => (e.Votes, (IReadOnlyList<string>)[.. e.Names.Skip(1).Take(1).Select(n => n.Text)]));
 
+    /// <summary>How many people rated these, as far as movo has heard.</summary>
+    public async Task<IReadOnlyDictionary<string, int>> Votes(IReadOnlyCollection<string> ids, CancellationToken cancel)
+    {
+        var all = await All(cancel);
+        return ids.Distinct().ToDictionary(id => id, id => all.GetValueOrDefault(id)?.Votes ?? 0);
+    }
+
     // ---------- Finding ----------
 
     /// <summary>A well-known title comes before one nobody has heard of, when both fit about as well.</summary>

@@ -41,6 +41,11 @@ public sealed record OmdbKey(string Key);
 /// </summary>
 public sealed record TrailerView(string Key, string Name, string? Language, bool Official);
 
+public enum VideoKind { Trailer, Teaser, Clip, Featurette, Behind, Bloopers, Other }
+
+/// <summary>A trailer or something else about a title. It is played as a <see cref="TrailerView"/> is. A picture of it would come from YouTube, so movo's pages show one of the title's scenes.</summary>
+public sealed record VideoView(string Key, string Name, VideoKind Kind, string? Language, bool Official);
+
 public enum TitleStatus { Rumored, Planned, InProduction, PostProduction, Pilot, Released, Returning, Ended, Canceled }
 
 /// <summary>Label is what is printed on it, such as "16" or "PG-13". Country says whose it is, when the home's own country has none.</summary>

@@ -33,10 +33,15 @@ public sealed partial class Pages
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var added = await db.Set<HeldTitle>().AsNoTracking().Where(t => up.Contains(t.TitleId) && t.GoneAt == null).ToDictionaryAsync(t => t.TitleId, t => t.AddedAt, cancel);
-        var had = await tmdb.Had([.. up.Where(id => id.StartsWith('s'))], cancel);
+        var had = await tmdb.Had(up, cancel);
         glimpses?.Miss([.. up.Where(added.ContainsKey)]);
         var (now, zone) = (clock.GetUtcNow(), clock.LocalTimeZone);
         var stand = up.ToHashSet();
-        return c => stand.Contains(c.Id) ? c with { News = News.Of(added.TryGetValue(c.Id, out var at) ? at : null, had.GetValueOrDefault(c.Id)?.NextEpisodeToAir, now, zone) } : c;
+        return c =>
+        {
+            if (!stand.Contains(c.Id)) return c;
+            var f = had.GetValueOrDefault(c.Id);
+            return c with { News = News.Of(added.TryGetValue(c.Id, out var at) ? at : null, f?.NextEpisodeToAir, now, zone), Age = c.Age ?? (f is null ? null : Age(f)) };
+        };
     }
 }

@@ -41,8 +41,8 @@ export default async (t) => {
   // A page that was left doesn't play on, and doesn't begin again
   t.youtube.is = 'plays'; await t.press(TRAILER); await t.see(plays);
   const asked = t.youtube.asked.length;
-  await t.go('library'); await t.see('Library'); await t.page.waitForTimeout(500);
-  t.is(await t.page.evaluate(() => document.querySelectorAll('iframe').length), 0, 'players after the page was left');
+  await t.go('library'); await t.see('Library');
+  await t.comes(() => t.page.evaluate(() => document.querySelectorAll('iframe').length), 0, 'players after the page was left');
   await t.go('title', { id: 'shogun' }); await t.see('More like this');
   t.is([t.youtube.asked.length, await t.count(plays)], [asked, 0], 'asked again without a press');
 };

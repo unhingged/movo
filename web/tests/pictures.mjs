@@ -34,8 +34,12 @@ await Promise.all([
     is(`${n}: taken ones say whose they are`, await p.locator('.av-one.gone').evaluateAll((l) => l.map((b) => `${b.dataset.k} ${b.innerText.trim()}`)), ['av-popcorn Ben', 'av-ticket Dani']);
     ok(`${n}: nothing scrolls sideways`, await p.evaluate(() => { const s = document.querySelector('.sheet .in'); return s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
     // The movement: one that closes over the new one, about 260 ms, and then it is gone
-    // Watched from before the press: on a slow computer the 260 ms are over before anybody looks
-    const closes = p.waitForFunction(() => { const w = document.querySelector('.av-now .face-was'); return w && { over: document.querySelector('.av-now .face').dataset.pic, ms: w.getAnimations().map((a) => a.effect.getTiming().duration), name: w.getAnimations()[0]?.animationName }; }).then((h) => h.jsonValue()); await p.locator('[data-k="av-mug"]').click(); const mid = await closes; is(`${n}: the old one closes over the new one`, mid, { over: 'mug', ms: [260], name: 'face-close' });
+    // Written down by the page itself in the moment it happens: a busy computer can stand still for longer than the 300 ms it is there
+    await p.evaluate(() => { new MutationObserver((_, o) => {
+      const w = document.querySelector('.av-now .face-was'); if (!w) return; o.disconnect();
+      window.movoClosed = { over: document.querySelector('.av-now .face').dataset.pic, ms: w.getAnimations().map((a) => a.effect.getTiming().duration), name: w.getAnimations()[0]?.animationName };
+    }).observe(document, { subtree: true, childList: true }); });
+    await p.locator('[data-k="av-mug"]').click(); const mid = await p.waitForFunction(() => window.movoClosed).then((h) => h.jsonValue()); is(`${n}: the old one closes over the new one`, mid, { over: 'mug', ms: [260], name: 'face-close' });
     await p.waitForFunction(() => !document.querySelector('.face-was')); is(`${n}: the server has it`, [has.puts, await on(p), await p.innerText('.av-now b')], [['mug'], ['av-mug'], 'Mug']); if (width > 720) is(`${n}: the menu follows`, await pic(p, '.side .me .face'), 'mug');
     // A taken one can't be chosen and says who has it
     await p.locator('[data-k="av-popcorn"]').click({ force: true }); await p.waitForSelector('.toast'); is(`${n}: a taken one`, [await p.innerText('.toast'), await on(p), has.puts.length], ['Ben has this one', ['av-mug'], 1]); await look(p, `taken-${n}`);

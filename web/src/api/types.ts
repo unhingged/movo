@@ -343,6 +343,14 @@ export interface CopyView {
   sound: string[];
   subtitles: string[];
   size: number;
+  allResolution?: number | null;
+  allHdr?: boolean | null;
+  allDolbyVision?: boolean | null;
+  atmos?: boolean | null;
+  channels?: number | null;
+  sdh?: boolean | null;
+  audioDescription?: boolean | null;
+  hasSubtitles?: boolean | null;
 }
 
 export interface Credit {
@@ -367,6 +375,7 @@ export interface DiscoverRow {
   key: string;
   name: string;
   titles: TitleCard[];
+  more?: boolean;
 }
 
 export interface DiscoverView {
@@ -926,6 +935,7 @@ export interface MakerTitles {
   hasPicture?: boolean;
   does?: string | null;
   parts?: Record<string, string>;
+  biography?: string | null;
 }
 
 export interface MakerView {
@@ -1440,6 +1450,12 @@ export interface PlayTitle {
   episodes: PlayEpisode[];
   waits: EpisodeRef | null;
   files: PlayCopy[];
+  tracks?: PlayTracks | null;
+}
+
+export interface PlayTracks {
+  sounds: TrackSound[];
+  subtitles: TrackWords[];
 }
 
 export interface PlayView {
@@ -2681,6 +2697,8 @@ export interface TitleCard {
   comes: string | null;
   glimpse?: boolean;
   news?: string | null;
+  age?: AgeRating | null;
+  awards?: string | null;
 }
 
 export interface TitleFile {
@@ -2782,9 +2800,13 @@ export interface TitleView {
   scoreCredits: string[];
   awards: string | null;
   trailers: TrailerView[];
+  videos?: VideoView[];
+  scenes?: number;
   tagline: string | null;
   status: TitleStatus | null;
   age: AgeRating | null;
+  warnings?: string[];
+  alike?: boolean;
   countries: string[];
   studios: string[];
   networks: string[];
@@ -2797,6 +2819,22 @@ export interface TitleView {
 export interface TitleWith {
   title: TitleCard;
   names: string[];
+}
+
+export interface TrackSound {
+  language: string | null;
+  name: string;
+  channels: number;
+  atmos: boolean;
+  describes: boolean;
+  comment: boolean;
+}
+
+export interface TrackWords {
+  language: string | null;
+  name: string;
+  sounds: boolean;
+  forced: boolean;
 }
 
 export interface TrailerView {
@@ -2868,6 +2906,16 @@ export interface UpdateView {
   lookedAt: string | null;
   trouble: string | null;
   canCheck: boolean;
+}
+
+export type VideoKind = 'trailer' | 'teaser' | 'clip' | 'featurette' | 'behind' | 'bloopers' | 'other';
+
+export interface VideoView {
+  key: string;
+  name: string;
+  kind: VideoKind;
+  language: string | null;
+  official: boolean;
 }
 
 export interface WatchView {

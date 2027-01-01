@@ -1,6 +1,6 @@
 // The setup guide with and without the step for the movie database's key.   node tests/guide.mjs
 // A movo that was started with a key has nothing to ask. Any other has to, because it finds no title without one.
-import { app, at, stop } from './_open.mjs';
+import { app, at, soon, stop } from './_open.mjs';
 
 let good = 0, bad = 0;
 const is = (what, value, wanted) => { if (JSON.stringify(value) === JSON.stringify(wanted)) good++; else { bad++; console.log(`FAIL ${what}: ${JSON.stringify(value)} instead of ${JSON.stringify(wanted)}`); } };
@@ -38,7 +38,7 @@ try {
   // Two steps skipped quickly, and the first answer takes its time: movo hears of them one after the other, the last one last
   await guide('two quick presses', { key: true, place: 'player', slow: 0, late: 600 }, async ({ page, saved, heard }) => {
     for (const next of ['Subtitles', 'Scores']) { await page.getByRole('button', { name: 'Skip for now' }).click(); await page.waitForFunction((n) => document.querySelector('.su-rail .now')?.textContent === n, next); }
-    await page.waitForTimeout(1500); is('two quick presses: what movo noted', heard, [['subtitles', ['player']], ['scores', ['player', 'subtitles']]]); is('two quick presses: asked', saved, ['subtitles', 'scores']);
+    await page.waitForTimeout(1500); await soon(() => heard.length, (n) => n > 1); is('two quick presses: what movo noted', heard, [['subtitles', ['player']], ['scores', ['player', 'subtitles']]]); is('two quick presses: asked', saved, ['subtitles', 'scores']);
   });
 } finally { await stop(); }
 console.log(`${good} fine, ${bad} not`); process.exit(bad ? 1 : 0);

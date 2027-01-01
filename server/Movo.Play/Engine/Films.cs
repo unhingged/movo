@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Movo.Contracts;
 
 namespace Movo.Play;
 
@@ -15,7 +16,7 @@ public sealed class FilmRow
     public string? Cuts { get; init; }
 }
 
-sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> log)
+sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> log) : IFilms
 {
     readonly ConcurrentDictionary<string, Film> known = new(StringComparer.Ordinal);
     readonly SemaphoreSlim looking = new(3);
@@ -32,15 +33,37 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
 
     public Facts? Known(string path) => known.GetValueOrDefault(path)?.Facts;
 
+    /// <summary>The library keeps the time of a file in whole milliseconds.</summary>
+    Film? Unchanged(string path, long size, DateTimeOffset changedAt) =>
+        known.GetValueOrDefault(path) is { } f && f.Size == size && new DateTimeOffset(f.ChangedAt, TimeSpan.Zero).ToUnixTimeMilliseconds() == changedAt.ToUnixTimeMilliseconds() ? f : null;
+
+    public bool Read(string path, long size, DateTimeOffset changedAt, out FilmFacts? found)
+    {
+        var film = Unchanged(path, size, changedAt);
+        found = film?.Facts is { } facts ? Telling.Short(facts) : null;
+        return film is not null;
+    }
+
+    /// <summary>Whether the quiet work has something to read here. No disk is asked.</summary>
+    public bool Lacks(SizedFile file) => Unchanged(file.Path, file.Size, file.ChangedAt) is not { } film || film.Facts is { } facts && Old(facts);
+
+    /// <summary>Read by a movo that didn't look for everything yet. For playing it is good enough.</summary>
+    static bool Old(Facts facts) => facts.Sounds.Any(s => s.Describes is null);
+
     /// <summary>After movo started, so that pages with many titles know how long they are. Without the places to cut, which are many.</summary>
     public async Task Remember(CancellationToken cancel)
     {
+        if (remembers) return;
         await using var db = await dbs.CreateDbContextAsync(cancel);
         foreach (var row in await db.Set<FilmRow>().AsNoTracking().Select(f => new { f.Path, f.Size, f.ChangedAt, f.Facts }).ToListAsync(cancel))
             if (Read(row.Facts) is { } facts) known.TryAdd(row.Path, new(row.Size, row.ChangedAt, facts));
+        remembers = true;
     }
 
-    public async Task<Facts?> Of(string path, CancellationToken cancel)
+    volatile bool remembers;
+
+    /// <summary>Whole: also reads it again when an older movo didn't look for everything in it. That can wait until nobody plays anything.</summary>
+    public async Task<Facts?> Of(string path, CancellationToken cancel, bool whole = false)
     {
         if (Now(path) is not var (size, time)) return null;
         if (Fresh() is { } film) return film.Facts;
@@ -50,7 +73,8 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
             if (Fresh() is { } since) return since.Facts;
             await using var db = await dbs.CreateDbContextAsync(cancel);
             var row = await db.Set<FilmRow>().AsNoTracking().FirstOrDefaultAsync(f => f.Path == path, cancel);
-            if (row is not null && row.Size == size && row.ChangedAt == time && Read(row.Facts) is { } before) return Keep(before);
+            var before = row is not null && row.Size == size && row.ChangedAt == time ? Read(row.Facts) : null;
+            if (before is not null && !(whole && Old(before))) return Keep(before);
             Facts? facts;
             try { facts = await Reading.Of(path, programs, cancel); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or OverflowException)
@@ -59,7 +83,8 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
                 return null;
             }
 
-            if (facts is null) return Keep(null);
+            // It was a film before, so this time something came in between
+            if (facts is null) return Keep(before);
             // Two people can open the same new film at the same moment, and both find the same. Where it can be cut stays when only that was looked for in between
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "PlayFilms" ("Path", "Size", "ChangedAt", "Facts") VALUES ({path}, {size}, {time}, {JsonSerializer.Serialize(facts, Json.Options)})
@@ -70,7 +95,7 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
         }
         finally { looking.Release(); }
 
-        Film? Fresh() => known.TryGetValue(path, out var f) && f.Size == size && f.ChangedAt == time ? f : null;
+        Film? Fresh() => known.TryGetValue(path, out var f) && f.Size == size && f.ChangedAt == time && !(whole && f.Facts is { } had && Old(had)) ? f : null;
         Facts? Keep(Facts? facts) { known[path] = new(size, time, facts); return facts; }
     }
 
@@ -135,7 +160,10 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
 
     static (long Size, long Time)? Now(string path)
     {
-        try { return new FileInfo(path) is { Exists: true } f ? (f.Length, f.LastWriteTimeUtc.Ticks) : null; }
+        try { return Itself(path) is { Exists: true } f ? (f.Length, f.LastWriteTimeUtc.Ticks) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
+
+    /// <summary>Where a library is made of links, the size and the time of a link say nothing about the film.</summary>
+    internal static FileInfo Itself(string path) => new FileInfo(path) is var file && file.LinkTarget is null ? file : file.ResolveLinkTarget(true) as FileInfo ?? file;
 }

@@ -51,7 +51,7 @@ public sealed class PlayModule : IModule
         play.MapGet("/carry-on", (Places places, Caller me, CancellationToken cancel) => places.CarryOn(me.Id, cancel));
         play.MapDelete("/carry-on/{titleId}", async (string titleId, Places places, Caller me, CancellationToken cancel) => { await places.TakeOut(titleId, me.Id, cancel); return Results.NoContent(); });
         play.MapPost("/carry-on/{titleId}/undo", async (string titleId, Places places, Caller me, CancellationToken cancel) => { await places.PutBack(titleId, me.Id, cancel); return Results.NoContent(); });
-        play.MapGet("/unseen", (int? take, Places places, Caller me, CancellationToken cancel) => places.Unseen(take ?? 20, me, cancel));
+        play.MapGet("/unseen", (int? take, string? order, Places places, Caller me, CancellationToken cancel) => places.Unseen(take ?? 20, order == "best", me, cancel));
         play.MapGet("/seen", (Places places, Caller me, CancellationToken cancel) => places.Marks(me.Id, cancel));
         play.MapGet("/titles/{titleId}", (string titleId, Places places, Caller me, CancellationToken cancel) => places.Title(titleId, me.Id, cancel));
         play.MapPut("/titles/{titleId}/place", async (string titleId, PlayLate late, Places places, Caller me, CancellationToken cancel) => { await places.Late(titleId, late, me, cancel); return Results.NoContent(); });

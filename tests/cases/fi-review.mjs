@@ -8,10 +8,19 @@ export default async (t) => {
   await t.see('3 left');
   await t.look('first');
   const film = (l, name) => l.filter((f) => name.test(f.path) && /\.mkv$/.test(f.path)), done = [];
+  // The one that was answered stays readable while it leaves, next to the one that comes. So the next one is there when it stands alone and is another film
+  const next = async () => {
+    t.step = 'the next question';
+    for (const until = Date.now() + 5000; ;) {
+      const now = await t.words(), l = [...new Set(['Add Dune', 'Is this Dune', 'Where does Coco go', 'Add Shōgun', 'Is this Shōgun'].filter((x) => now.includes(x)).map((x) => /Dune|Coco|Shōgun/.exec(x)[0]))];
+      if (l.length === 1 && !done.includes(l[0])) return l[0];
+      if (Date.now() > until) throw new Error(`no new question, only: ${l.join(', ') || 'none'}`);
+      await t.page.waitForTimeout(80);
+    }
+  };
   // The order differs on purpose: movo shows the newest first, and in the prototype all three are from the same moment
   for (let i = 0; i < 3; i++) {
-    await t.page.waitForTimeout(600);
-    const now = await t.words(), what = ['Add Dune', 'Is this Dune', 'Where does Coco go', 'Add Shōgun', 'Is this Shōgun'].find((x) => now.includes(x)), name = /Dune|Coco|Shōgun/.exec(what ?? '')?.[0]; done.push(name);
+    const name = await next(); done.push(name);
     if (name === 'Dune') {
       await t.see('For Áron'); await t.press('More'); await t.see('Tags');
       await t.press('Kids'); await t.see('/media/Kids/Dune (2021)');

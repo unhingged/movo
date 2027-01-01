@@ -51,6 +51,9 @@ public interface ICatalogue
     /// <summary>What is in the library, the newest first, as the pages show it to this person. Without the titles somebody names. From movo's own tables, and never from outside.</summary>
     Task<IReadOnlyList<TitleCard>> Newest(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<TitleCard>>([]);
 
+    /// <summary>The same, the best rated first, and what only a few people rated after that. Each says how long it is and whether there is a lettering, as far as movo knows.</summary>
+    Task<IReadOnlyList<TitleCard>> Best(int take, IReadOnlyCollection<string> without, Caller who, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<TitleCard>>([]);
+
     /// <summary>The file with the poster on this server's disk, for a letter. Null when there is none, or when it can't be fetched now.</summary>
     Task<string?> Poster(string titleId, CancellationToken cancel = default) => Task.FromResult<string?>(null);
 
@@ -77,7 +80,14 @@ public sealed record LibraryFolder(string Id, string Path, TitleKind Kind, strin
 /// <summary>Path is the whole path as movo sees it.</summary>
 public sealed record HeldFile(string Path, long Size, ReleaseFacts Facts, IReadOnlyList<EpisodeRef> Episodes);
 
-public sealed record Holding(string TitleId, IReadOnlyList<HeldFile> Files);
+public sealed record Holding(string TitleId, IReadOnlyList<HeldFile> Files)
+{
+    /// <summary>The largest file says what quality a title is. Of two that are as large, the first.</summary>
+    public Outline Outline() => new(TitleId, [.. Files.Select(f => f.Path)], Files.MaxBy(f => f.Size)!.Facts);
+}
+
+/// <summary>A title of the library as far as its tags need it: where its files are, and the facts of the largest.</summary>
+public sealed record Outline(string TitleId, IReadOnlyList<string> Paths, ReleaseFacts Facts);
 
 /// <summary>One file as movo saw it the last time it looked. TitleId is null while nobody knows what it is. Lies is where it really is, when a link leads out of its folder.</summary>
 public sealed record SizedFile(string? TitleId, string FolderId, string Path, long Size, DateTimeOffset ChangedAt, DateTimeOffset AddedAt, int? Resolution, string? Lies = null);
@@ -95,6 +105,9 @@ public interface ILibrary
 
     /// <summary>Everything in the library. Downloads asks which titles a rule fits.</summary>
     Task<IReadOnlyList<Holding>> All(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<Holding>>([]);
+
+    /// <summary>The same titles in the same order, for a page that needs the tags of every one. With thousands of titles it takes half as long as <see cref="All"/>.</summary>
+    async Task<IReadOnlyList<Outline>> Outlines(CancellationToken cancel = default) => [.. (await All(cancel)).Where(h => h.Files.Count > 0).Select(h => h.Outline())];
 
     /// <summary>
     /// How large everything is, without a look at the disk: with thousands of titles that takes minutes on some of them. Without titleIds it is the whole library,
@@ -133,6 +146,22 @@ public interface IGlimpses
 
     /// <summary>Somebody is looking at these. Those that have none come next, the first one first.</summary>
     void Miss(IReadOnlyCollection<string> titleIds);
+}
+
+/// <summary>
+/// What movo found in a video when it read it. Resolution goes by the wider side, as in the player. Channels is the most that a sound track has. AudioDescription is null when movo read the file
+/// before it looked for that. Sdh and Subtitles are about the whole film, and not only its foreign words.
+/// </summary>
+public sealed record FilmFacts(int Resolution, bool Hdr, bool DolbyVision, bool Atmos, int Channels, bool Sdh, bool? AudioDescription, bool Subtitles);
+
+/// <summary>What movo has read in the videos of the library. It reads each of them once, when nobody watches.</summary>
+public interface IFilms
+{
+    /// <summary>
+    /// False when movo hasn't read this file yet, or when it has changed since. Found is null for a file that movo can't play. No disk and no database is asked, because this is for pages that
+    /// somebody only looks at.
+    /// </summary>
+    bool Read(string path, long size, DateTimeOffset changedAt, out FilmFacts? found);
 }
 
 // ---------- Indexers: finding a release and choosing one ----------
@@ -303,6 +332,14 @@ public interface ISubtitles
     /// subtitles, or when this person may not ask.
     /// </summary>
     Task<IReadOnlyList<PlayFind>?> Finds(string titleId, int? season, int? episode, Caller who, CancellationToken cancel = default);
+
+    /// <summary>
+    /// By the path of each video of a title: whether subtitles for all of it lie beside it that movo can show, and whether some of them also describe sounds. Those only for the foreign words
+    /// don't count. What movo hasn't looked at yet isn't in it.
+    /// No disk is asked.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, (bool Any, bool Sounds)>> Beside(string titleId, CancellationToken cancel = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, (bool Any, bool Sounds)>>(new Dictionary<string, (bool Any, bool Sounds)>());
 }
 
 // ---------- People ----------

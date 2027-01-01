@@ -16,11 +16,21 @@ const RECORD = () => {
 // A poster that leaned towards the mouse settles again. Safari's engine notices at another moment that a page moved under a mouse that stands
 // still, so there the lists leave this one out. That it leans and settles is looked at below, in both engines
 const TILT = 'moves: poster 420 ms glide transform';
+// Over when nothing is about to move or still moves, and three pictures in a row brought nothing new. How long that takes is up to the computer
+const rest = (t) => t.page.evaluate(() => new Promise((ok, no) => {
+  const until = performance.now() + 15_000; let calm = 0, n = -1;
+  const look = () => {
+    const moves = document.getAnimations().some((a) => a.timeline === document.timeline && (a.pending || a.playState === 'running') && a.effect.getComputedTiming().endTime !== Infinity);
+    calm = moves || window.moved.length !== n ? 0 : calm + 1; n = window.moved.length;
+    if (calm > 2) ok(); else if (performance.now() > until) no(new Error('it never came to rest')); else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}));
 const leans = (n) => !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(n).transform);
 
 export default async (t) => {
-  // Each thing once and in order of its name: how many posters there are is data
-  const moves = async (name, run) => { await t.page.evaluate(RECORD); await run(); await t.page.waitForTimeout(700); t.looks[name] = [...new Set(await t.page.evaluate(() => window.moved))].filter((m) => !t.safari || m !== TILT).sort(); };
+  // Each thing once and in order of its name: how many posters there are is data. `there`: what shows that the way is over
+  const moves = async (name, run, there) => { await t.page.evaluate(RECORD); await run(); await there(); t.step = name; await t.page.waitForTimeout(700); await rest(t); t.looks[name] = [...new Set(await t.page.evaluate(() => window.moved))].filter((m) => !t.safari || m !== TILT).sort(); };
   await t.go('discover');
   await t.see('Popular this week');
   // Chosen by hand, so the featured titles don't move on by themselves in between
@@ -28,19 +38,16 @@ export default async (t) => {
   await t.page.evaluate(RECORD);
   const poster = t.page.locator(`${t.scope} .card .poster`).first();
   await poster.hover();
-  await t.page.waitForTimeout(300);
-  t.is(await poster.evaluate(leans), true, 'a poster under the mouse leans');
+  await t.comes(() => poster.evaluate(leans), true, 'a poster under the mouse leans');
   await t.page.mouse.move(2, 2, { steps: 4 });
-  await t.page.waitForTimeout(700);
-  t.is(await poster.evaluate(leans), false, 'it still leans after the mouse has left');
-  await moves('a poster flies to its page', () => t.press('Paddington 2'));
-  await moves('and home again', () => t.press('Back'));
-  await t.see('Popular this week');
-  await moves('another section', () => t.press('Library'));
-  await moves('back to one that was seen', () => t.press('Discover'));
+  await t.comes(() => poster.evaluate(leans), false, 'it still leans after the mouse has left');
+  await moves('a poster flies to its page', () => t.press('Paddington 2'), () => t.see('More like this'));
+  await moves('and home again', () => t.press('Back'), () => t.see('Popular this week'));
+  await moves('another section', () => t.press('Library'), () => t.gone('Popular this week'));
+  await moves('back to one that was seen', () => t.press('Discover'), () => t.see('Popular this week'));
   await t.press('Paddington 2');
-  await moves('a sheet comes', () => t.press('Get it'));
-  await moves('and goes', () => t.press('Cancel'));
+  await moves('a sheet comes', () => t.press('Get it'), () => t.see('Cancel'));
+  await moves('and goes', () => t.press('Cancel'), () => t.gone('Cancel'));
   await t.press('Get it');
-  await moves('done, with a message', () => t.press('Get it'));
+  await moves('done, with a message', () => t.press('Get it'), () => t.gone('Cancel'));
 };

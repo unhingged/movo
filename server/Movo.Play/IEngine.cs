@@ -10,6 +10,8 @@ public sealed record VideoLook(double Length, int Height, IReadOnlyList<string> 
 {
     /// <summary>The same as in <see cref="Playing.Sounds"/>, with the same ids, so a remembered language can be chosen before it begins.</summary>
     public IReadOnlyList<PlaySound> Sounds { get; init; } = [];
+    /// <summary>For the page of a title, before anything plays.</summary>
+    public PlayTracks? Tracks { get; init; }
 }
 
 /// <summary>What somebody wants to see of a file. Sound and Burn are ids the engine gave before. Most is in kbit a second, and null is no limit.</summary>

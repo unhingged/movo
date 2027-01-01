@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Movo.Play;
 
@@ -20,6 +21,8 @@ sealed record Picture(int Index, string Codec, string? Profile, int Level, int B
 sealed record Sound(int Index, string Codec, string? Profile, int Channels, int Rate, long Bits, double Begins, double? Lasts, string? Language, string? Title, bool First, bool Comment, bool Atmos)
 {
     public string Id => $"in-{Index}";
+    /// <summary>It says what is to be seen, for somebody who can't see it. Null: movo read this file before it looked for that.</summary>
+    public bool? Describes { get; init; }
 }
 
 /// <summary>Path is null for one inside the video. Drawn: it is made of pictures, on a sheet of Width by Height. Stamp is when a file beside the video was written last.</summary>
@@ -85,7 +88,7 @@ static class Reading
                 // The poster inside a file is a picture too
                 case "video" when picture is null && !Is(s, "attached_pic") && !Is(s, "timed_thumbnails"): (picture, shown, begins) = (Look(s, index, codec), Lasts(s), Real(s, "start_time") ?? 0); break;
                 case "audio": sounds.Add(Hear(s, index, codec, Named(s), sounds.Count == 0)); break;
-                case "subtitle": words.Add(new($"in-{index}", index, null, codec, Tongue.Name(Tag(s, "language")), Named(s), Is(s, "forced"), Is(s, "hearing_impaired") || Says(Named(s), "SDH"), Drawn(codec), (int)(Real(s, "width") ?? 0), (int)(Real(s, "height") ?? 0))); break;
+                case "subtitle": words.Add(new($"in-{index}", index, null, codec, Tongue.Name(Tag(s, "language")), Named(s), Is(s, "forced"), Is(s, "hearing_impaired") || Marks.Deaf(Named(s)), Drawn(codec), (int)(Real(s, "width") ?? 0), (int)(Real(s, "height") ?? 0))); break;
             }
         }
 
@@ -101,7 +104,7 @@ static class Reading
         if (picture.Light is Light.Hdr10 && await Moving(path, form, picture.Index, programs, cancel)) picture = picture with { Light = Light.Hdr10Plus };
 
         var marks = all.RootElement.TryGetProperty("chapters", out var chapters) ? chapters.EnumerateArray().Select(c => new Mark(Math.Max(0, Real(c, "start_time") ?? 0), Tag(c, "title") ?? "")).Take(500).ToList() : [];
-        var rate = (long)(new FileInfo(path).Length * 8 / length);
+        var rate = (long)(Films.Itself(path).Length * 8 / length);
         return new(form, container, Math.Round(length, 3), Math.Round(Math.Min(length, shown is > 0.2 ? shown.Value : length), 3), rate, picture, sounds, words, marks, begins) { Begin = begin };
     }
 
@@ -127,10 +130,10 @@ static class Reading
 
     static Sound Hear(JsonElement s, int index, string codec, string? title, bool only)
     {
-        var profile = Text(s, "profile");
+        var (profile, comment) = (Text(s, "profile"), Is(s, "comment") || Says(title, "commentary"));
         codec = codec switch { "truehd" => "trueHd", _ when codec.StartsWith("pcm_", StringComparison.Ordinal) => "pcm", _ => codec };
         return new(index, codec, profile, (int)(Real(s, "channels") ?? 2), (int)(Real(s, "sample_rate") ?? 48000), (long)(Real(s, "bit_rate") ?? (double.TryParse(Tag(s, "BPS"), CultureInfo.InvariantCulture, out var n) ? n : 0)), Real(s, "start_time") ?? 0, Lasts(s), Tongue.Name(Tag(s, "language")), title, Is(s, "default"),
-            Is(s, "comment") || Says(title, "commentary"), Says(profile, "Atmos"));
+            comment, Says(profile, "Atmos")) { Describes = Is(s, "visual_impaired") || !comment && Marks.Blind(title) };
     }
 
     /// <summary>HDR10+ says something about the light with each picture, so one has to be looked at.</summary>
@@ -159,6 +162,28 @@ static class Reading
     static double? Lasts(JsonElement s) => Real(s, "duration") ?? (Tag(s, "DURATION")?.Split(':') is [var h, var m, var sec] && int.TryParse(h, out var hours) && int.TryParse(m, out var minutes) && double.TryParse(sec, CultureInfo.InvariantCulture, out var rest) ? hours * 3600 + minutes * 60 + rest : null);
 
     static double? Speed(string? says) => says?.Split('/') is [var a, var b] && double.TryParse(a, CultureInfo.InvariantCulture, out var x) && double.TryParse(b, CultureInfo.InvariantCulture, out var y) && x > 0 && y > 0 && x / y is >= 1 and <= 300 ? x / y : null;
+}
+
+/// <summary>Many files have no mark for whom a track is, and only say it in its name.</summary>
+static partial class Marks
+{
+    /// <summary>"English [SDH]", "English (CC)". Not "HI", which can also be Hindi.</summary>
+    public static bool Deaf(string? track) => track is not null && ForDeaf().IsMatch(track);
+
+    /// <summary>"English - Audio Description", "Descriptive", "English AD", "Audiodeskription".</summary>
+    public static bool Blind(string? track) => track is not null && ForBlind().IsMatch(track);
+
+    /// <summary>"English (Forced)", "Français forcés", "Foreign parts only", "Signs &amp; Songs": not for the whole film.</summary>
+    public static bool Few(string? track) => track is not null && ForFew().IsMatch(track);
+
+    [GeneratedRegex(@"(?<!\p{L})(sdh|hard[ -]of[ -]hearing|hearing[ -]impaired|closed captions?|h.rgesch.digt\p{L}*|hall.ss.r.lt\p{L}*|(?-i:CC))(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ForDeaf();
+
+    [GeneratedRegex(@"(?<!\p{L})(audio[ _-]?(des[ck]r|narr)\p{L}*|descri(ptive|bed)|vis(ually|ion)[ -]impaired|h.rfilm\p{L}*|(?-i:AD|DVS))(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ForBlind();
+
+    [GeneratedRegex(@"(?<!\p{L}|non[ -]|not )(forc(ed|é|és)|foreign|signs? ?(&|and|/) ?songs?)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ForFew();
 }
 
 /// <summary>Languages by the short words that stand in files, as English names.</summary>

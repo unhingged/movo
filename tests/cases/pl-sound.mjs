@@ -6,10 +6,10 @@ export default async (t) => {
   if (t.real) { await start(t); await plays(t); await wake(t); await t.press('Sound'); }
   await t.see('Dolby TrueHD 5.1'); await t.see('Dolby Digital stereo, commentary');
   await t.look('sound');
-  await t.press('Hungarian'); await t.page.waitForTimeout(300); t.is(await chosen(t), 'Hungarian', 'the sound');
+  await t.press('Hungarian'); await t.comes(() => chosen(t), 'Hungarian', 'the sound');
   await t.press('Subtitles'); await t.see('English, describes sounds'); await t.gone('Dolby TrueHD 5.1');
   await t.look('subtitles');
-  await t.press('Hungarian'); await t.page.waitForTimeout(300); t.is(await chosen(t), 'Hungarian', 'the subtitles');
+  await t.press('Hungarian'); await t.comes(() => chosen(t), 'Hungarian', 'the subtitles');
   await t.press('Large');
   // Half a second at a time, and back again
   await t.see('As they are'); await t.press('Later'); await t.press('Later'); await t.see('1 s later'); await t.press('Earlier'); await t.press('Earlier'); await t.press('Earlier'); await t.see('0.5 s earlier'); await t.press('Later'); await t.see('As they are');
@@ -39,5 +39,5 @@ export default async (t) => {
     while (!await there()) { if (Date.now() > until) throw new Error('they never came'); await t.page.waitForTimeout(150); }
   }
   await wake(t); await t.press('Subtitles');
-  t.is(await chosen(t), 'Hungarian', 'the subtitles the next time');
+  await t.comes(() => chosen(t), 'Hungarian', 'the subtitles the next time');
 };

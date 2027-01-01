@@ -42,7 +42,7 @@ export async function arrives(t, come, words, gone) {
   await come(); await t.see(words); await t.page.waitForTimeout(500);
   const jumps = await t.page.evaluate(() => { cancelAnimationFrame(window.movoFrame); window.movoShifts?.disconnect(); return window.movoJumps; });
   t.is(jumps, [], 'jumps while the first entry arrives'); await t.gone(gone);
-  t.is(await t.page.evaluate((scope) => document.querySelector(scope).querySelectorAll('.em').length, t.scope), 0, 'empty pages that are left');
+  await t.comes(() => t.page.evaluate((scope) => document.querySelector(scope).querySelectorAll('.em').length, t.scope), 0, 'empty pages that are left');
 }
 
 const TITLES = { dune: 'm-438631', 'past-lives': 'm-666277' };

@@ -1,6 +1,6 @@
 // "Make room" with answers of its own: movo looks at the requests that wait a moment after the room is there, and the page still says how many carried on. Then a large library: which titles
 // the sheet shows, the next ones, an answer that fails, an older movo, and a deletion that frees nothing.   node tests/room.mjs
-import { app, at, stop } from './_open.mjs';
+import { app, at, soon, stop } from './_open.mjs';
 
 let bad = 0;
 const ok = (yes, what, saw = '') => { if (!yes) bad++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${what}${yes || saw === '' ? '' : `: ${JSON.stringify(saw)}`}`); };
@@ -24,7 +24,7 @@ for (const [what, late, says, most] of [['late', [1200], '58 GB freed. 1 downloa
   await page.getByRole('button', { name: 'Make room' }).click(); await page.getByRole('checkbox', { name: /Dune/ }).click();
   await page.getByRole('button', { name: 'Delete 1 title' }).click(); await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
   // Something else loads the list anew while the page waits, as a live event does
-  await wait(550); const before = asked; await page.evaluate(() => import('/src/api/client.ts').then((m) => { m.queries.invalidateQueries({ queryKey: ['requests'] }); })); await wait(100); if (what === 'quick') ok(asked > before, 'the list was loaded again before the answer came', asked);
+  await wait(550); const before = asked; await page.evaluate(() => import('/src/api/client.ts').then((m) => { m.queries.invalidateQueries({ queryKey: ['requests'] }); })); if (what === 'quick') ok(await soon(() => asked, (n) => n > before) > before, 'the list was loaded again before the answer came', asked);
   const said = page.getByText(/GB freed/); await said.waitFor({ timeout: 6000 }).catch(() => {});
   const took = Date.now() - answered, saw = await said.count() ? (await said.first().innerText()).trim() : 'nothing';
   ok(saw === says, `looked ${what}: "${says}"`, saw); ok(took < most, 'and nobody waits longer than needed', took); ok(!await page.getByRole('dialog').count(), 'the sheet is closed'); ok(!errors.length, 'no errors', errors);
@@ -63,7 +63,7 @@ const focused = (s) => s.page.evaluate(() => (document.activeElement?.querySelec
   ok(note === "The next ones didn't load The disk is asleep. Try again", 'an answer that fails has its own words', note); ok(await s.rows() === 12 && !await s.more.count(), 'what was there stays, with one button', await s.rows());
   await s.again.click(); saw = await s.says('The 36 largest of 1,455 titles on /movies, the fullest disk.'); ok(/^The 36 /.test(saw) && await s.rows() === 36 && !await s.sheet.locator('.note').count(), 'Try again brings the next 24', [saw, await s.rows()]);
   ok(s.asked.at(-1) === '?skip=12&take=24', 'and asks for those only', s.asked); ok(await s.sheet.getByRole('checkbox', { checked: true }).count() === 1, 'what was chosen stays chosen');
-  await s.more.focus(); await s.page.keyboard.press('Enter'); saw = await s.says('The 60 largest of 1,455 titles on /movies, the fullest disk.'); await wait(150); const on = await focused(s); ok(/^The 60 /.test(saw) && on === 'Title 37', 'the keyboard goes on at the first new one', [saw, on]);
+  await s.more.focus(); await s.page.keyboard.press('Enter'); saw = await s.says('The 60 largest of 1,455 titles on /movies, the fullest disk.'); const on = await soon(() => focused(s), (x) => x === 'Title 37'); ok(/^The 60 /.test(saw) && on === 'Title 37', 'the keyboard goes on at the first new one', [saw, on]);
   // The posters of this library are missing. That is only found out on the way down, and nothing may jump then
   await s.page.evaluate(() => { window.moved = 0; const play = Element.prototype.animate; Element.prototype.animate = function (...x) { if (this.matches('.row') && /"translate":"0px -?[1-9]/.test(JSON.stringify(x[0]))) window.moved++; return play.apply(this, x); }; });
   await s.sheet.getByRole('checkbox').nth(38).hover(); for (let i = 0; i < 6; i++) { await s.page.mouse.wheel(0, 200); await wait(50); } await wait(500); const moved = await s.page.evaluate(() => window.moved); ok(moved === 0, 'no row moves by itself while somebody scrolls', moved);
@@ -72,8 +72,8 @@ const focused = (s) => s.page.evaluate(() => (document.activeElement?.querySelec
 }
 { // The last ones: the button goes, and the keyboard goes on at the first new one
   const s = await large({ total: 19, disks: 1, breaks: ['The disk is asleep.'] }); let saw = await s.says('The 12 largest of 19 titles.'); ok(saw === 'The 12 largest of 19 titles.', 'with one disk it has no name', saw);
-  await s.more.focus(); await s.page.keyboard.press('Enter'); await s.again.waitFor(); await wait(150); const back = await focused(s); ok(back === 'Try again', 'when it fails the keyboard is on Try again', back);
-  await s.page.keyboard.press('Enter'); saw = await s.says('19 titles, the largest first.'); await wait(150); const on = await focused(s); ok(saw === '19 titles, the largest first.' && !await s.more.count() && on === 'Title 13', 'after the last ones the keyboard is on the first new one', [saw, on]); await s.close();
+  await s.more.focus(); await s.page.keyboard.press('Enter'); await s.again.waitFor(); const back = await soon(() => focused(s), (x) => x === 'Try again'); ok(back === 'Try again', 'when it fails the keyboard is on Try again', back);
+  await s.page.keyboard.press('Enter'); saw = await s.says('19 titles, the largest first.'); const on = await soon(() => focused(s), (x) => x === 'Title 13'); ok(saw === '19 titles, the largest first.' && !await s.more.count() && on === 'Title 13', 'after the last ones the keyboard is on the first new one', [saw, on]); await s.close();
 }
 for (const [n, freed, says] of [[1, 0, '1 title deleted'], [3, 0, '3 titles deleted'], [1, 4e5, '1 MB freed']]) { const s = await large({ freed }); await pick(s, ...NAMES.slice(0, n)); await erase(s, n); const saw = await s.toast(/freed|deleted$/); ok(saw === says, `${freed} bytes measured: "${says}"`, saw); await s.close(); }
 { // It stops after the first part

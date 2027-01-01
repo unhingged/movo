@@ -7,13 +7,14 @@ import { Button, Field, Frames, Group, Icon, Page, Poster, Row, say, Seg, Sheet,
 const LIST = ['arrival', 'past-lives', 'whiplash', 'la-la-land', 'parasite'], WALL = ['coco', 'her', 'amelie', 'interstellar', 'get-out', 'paddington-2'];
 const STEPS: [RequestState, number?][] = [['approved'], ['searching'], ['found'], ['downloading', 8], ['downloading', 31], ['downloading', 56], ['downloading', 79], ['downloading', 96], ['importing'], ['ready']];
 const NAMES: Record<string, string> = { arrival: 'Arrival', 'past-lives': 'Past Lives', whiplash: 'Whiplash', 'la-la-land': 'La La Land', parasite: 'Parasite', coco: 'Coco', her: 'Her', amelie: 'Amélie', interstellar: 'Interstellar', 'get-out': 'Get Out', 'paddington-2': 'Paddington 2' };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), drawn = () => new Promise((r) => requestAnimationFrame(r)), here = () => [...document.querySelectorAll('.mo-wall')].some((n) => !n.closest('.mo-fx'));
 
 export default function Motion() {
   const navigate = useNavigate(), ask = useAsk(), toast = useToast(), turn = useRef(0);
   const [at, setAt] = useState<[RequestState, number?]>(['asked']), [list, setList] = useState(LIST), [ok, setOk] = useState<string[]>([]), [sheet, setSheet] = useState(false), [test, setTest] = useState<'busy' | 'ok'>(), [on, setOn] = useState(false), [tick, setTick] = useState(false), [seg, setSeg] = useState('day'), [bad, setBad] = useState(false), [wall, setWall] = useState(WALL.length);
   const r = { id: 'mo-show', titleId: 'dune', state: at[0], percent: at[1] ?? 0, stuck: null, holdUntil: null, paused: false };
-  const home = async (path: string, ms: number) => { void navigate(path); await wait(ms); void navigate(-1); };
+  // Its time begins when the other page is there: a slow computer needs a while until it has drawn it
+  const home = async (path: string, ms: number) => { void navigate(path); do await drawn(); while (here()); await drawn(); await wait(ms); void navigate(-1); };
   const play: Record<string, () => unknown> = {
     fly: () => home('/kit/title/dune', 1500), tabs: () => home('/kit/library', 1100), shelf: () => home('/kit/discover', 1700), sheet: () => setSheet(true), toast: () => toast('This is a message'),
     alert: () => ask({ title: 'Remove Dune?', text: 'Nothing is removed. This only shows how a question arrives.', ok: 'Remove', danger: true }),

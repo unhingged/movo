@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 namespace Movo.Contracts;
 
 public enum StandingKind { None, OnTheWay, Part, Here }
@@ -19,10 +20,10 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
     public bool HasPoster { get; init; }
     public bool HasBackdrop { get; init; }
 
-    /// <summary>Only on the titles that lead Discover: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in movo's own language, English, when there is one.</summary>
+    /// <summary>Only on the titles that lead Discover, and on the best rated that somebody hasn't seen: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in movo's own language, English, when there is one.</summary>
     public bool HasLettering { get; init; }
 
-    /// <summary>How long the movie is, or how many seasons the series has. Only on the titles that lead Discover, and in a search on what is in the library.</summary>
+    /// <summary>How long the movie is, or how many seasons the series has. Only on the titles that lead Discover, on the best rated that somebody hasn't seen, and in a search on what is in the library.</summary>
     public int? Minutes { get; init; }
     public int? Seasons { get; init; }
 
@@ -34,11 +35,25 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
 
     /// <summary>Only in Discover: one line of news about it, ready to be shown, such as "Here since yesterday". Null when movo knows none for sure.</summary>
     [Newer] public string? News { get; init; }
+
+    /// <summary>Only in Discover, on the titles that lead it and on what is new in the library: the same as on its page. Missing when movo knows none.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AgeRating? Age { get; init; }
+
+    /// <summary>
+    /// Only on the best rated that somebody hasn't seen: "Won 4 Oscars", as on its page. movo asks for it when somebody opens the page of a title, and only in a home with a key at OMDb, so many
+    /// don't have it.
+    /// </summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Awards { get; init; }
 }
 
 // ---------- Discover ----------
 
-public sealed record DiscoverRow(string Key, string Name, IReadOnlyList<TitleCard> Titles);
+/// <summary>All of a row is at /api/discover/rows/{key}, page after page.</summary>
+public sealed record DiscoverRow(string Key, string Name, IReadOnlyList<TitleCard> Titles)
+{
+    /// <summary>There is more than these titles, so the row is worth opening. Popular titles that lead Discover, or stand in another row, count as more.</summary>
+    [Newer] public bool More { get; init; }
+}
 
 /// <summary>OldSince is set when TMDB doesn't answer and this is what movo still knew.</summary>
 public sealed record DiscoverView(IReadOnlyList<TitleCard> Lead, IReadOnlyList<DiscoverRow> Rows, DateTimeOffset? OldSince)
@@ -97,6 +112,8 @@ public sealed record MakerTitles(int Id, string Name, IReadOnlyList<TitleCard> T
     [Newer] public string? Does { get; init; }
     /// <summary>What they are in each title, by its id: "Paul Atreides", "Director". A title where nobody says it isn't in here.</summary>
     [Newer] public IReadOnlyDictionary<string, string> Parts { get; init; } = new Dictionary<string, string>();
+    /// <summary>Who they are, in English, as everything movo shows. Only words, with an empty line between two paragraphs. It can be long, and it is missing when nobody has written anything.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Biography { get; init; }
 }
 
 // ---------- The page of a title ----------
@@ -124,8 +141,28 @@ public sealed record EpisodeView(int Season, int Number, string Name, DateOnly? 
     [Newer] public string? Overview { get; init; }
 }
 
-/// <summary>What the copy is like, as far as the file names say. Coming is true when it is still on its way.</summary>
-public sealed record CopyView(bool Coming, int? Resolution, bool Hdr, bool DolbyVision, string? Source, IReadOnlyList<string> Sound, IReadOnlyList<string> Subtitles, long Size);
+/// <summary>
+/// What the copy is like. Coming is true when it is still on its way. Resolution, Hdr and DolbyVision are for a sentence: from the file once movo has read it and until then from its name, and of
+/// a series the best episode. Everything below is only from the files themselves, for the small signs on the page: null means that movo doesn't know it yet, and never "no". Of a series it is
+/// what all episodes that are here have in common. Of several copies of one film it is enough when one of them has it.
+/// </summary>
+public sealed record CopyView(bool Coming, int? Resolution, bool Hdr, bool DolbyVision, string? Source, IReadOnlyList<string> Sound, IReadOnlyList<string> Subtitles, long Size)
+{
+    /// <summary>4320, 2160, 1440, 1080, 720, 576, 480 or less, in the way people name it: 3840 by 1600 is 2160. Of a series the smallest.</summary>
+    [Newer] public int? AllResolution { get; init; }
+    /// <summary>Also true for Dolby Vision.</summary>
+    [Newer] public bool? AllHdr { get; init; }
+    [Newer] public bool? AllDolbyVision { get; init; }
+    [Newer] public bool? Atmos { get; init; }
+    /// <summary>The most that a sound track has: 6 for 5.1, 8 for 7.1, and 0 without any sound. Of a series the fewest.</summary>
+    [Newer] public int? Channels { get; init; }
+    /// <summary>Subtitles of the whole film for the hard of hearing, inside or beside the file.</summary>
+    [Newer] public bool? Sdh { get; init; }
+    /// <summary>A sound track that says what is to be seen.</summary>
+    [Newer] public bool? AudioDescription { get; init; }
+    /// <summary>movo can show subtitles for the whole film, from inside the file or from beside it. Those only for the foreign words don't count.</summary>
+    [Newer] public bool? HasSubtitles { get; init; }
+}
 
 /// <summary>Set is the file's place in the library, to say that it is another title: PUT /api/library/unsure/{set}.</summary>
 public sealed record TitleFile(string Path, long Size, string Set, IReadOnlyList<EpisodeRef> Episodes, ReleaseFacts Facts);
@@ -154,9 +191,17 @@ public sealed record TitleView(
     public string? Awards { get; init; }
     /// <summary>Up to three, the best one first: in the language of the browser, in English, in the title's own.</summary>
     public IReadOnlyList<TrailerView> Trailers { get; init; } = [];
+    /// <summary>The same trailers, and then up to eight in all: teasers, clips and what was filmed beside it, in a language this browser asks for, in English or in the title's own.</summary>
+    [Newer] public IReadOnlyList<VideoView> Videos { get; init; } = [];
+    /// <summary>How many more wide pictures there are, without any words on them, at most four. They are at /api/art/{id}/scene/1 and so on.</summary>
+    [Newer] public int Scenes { get; init; }
     public string? Tagline { get; init; }
     public TitleStatus? Status { get; init; }
     public AgeRating? Age { get; init; }
+    /// <summary>What could upset somebody, ready to be shown: "Violence", "Strong language". In the words of the movie database, and empty when it says nothing, which is often.</summary>
+    [Newer] public IReadOnlyList<string> Warnings { get; init; } = [];
+    /// <summary>All similar titles are at /api/titles/{id}/alike, page after page. Only an older movo doesn't have that address.</summary>
+    [Newer] public bool Alike { get; init; }
     /// <summary>Where it was made, in English, and who made it. Networks are the channels and services a series was made for.</summary>
     public IReadOnlyList<string> Countries { get; init; } = [];
     public IReadOnlyList<string> Studios { get; init; } = [];

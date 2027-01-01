@@ -14,8 +14,8 @@ export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const seasons = (n: number[]) => `season${n.length > 1 ? 's' : ''} ${span(n)}`;
 export const res = (p: number | null | undefined) => (p === 2160 ? '4K' : p ? `${p}p` : '');
 export const length = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
-/** Something of it can be watched now. */
-export const here = (t: TitleCard) => t.standing.seasonsHere > 0 || t.standing.kind === 'here';
+/** Something of it can be watched now. With a few episodes of one season a series has no whole season, and is here all the same. */
+export const here = (t: TitleCard) => t.standing.seasonsHere > 0 || t.standing.kind === 'here' || t.standing.kind === 'part';
 /** Whether a number on one of these cards moves without a message from the server. */
 export const moving = (all: TitleCard[]) => all.some((t) => t.standing.state === 'downloading');
 export const kindOf = (kind: TitleKind) => (kind === 'series' ? 'Series' : 'Movie');

@@ -77,7 +77,7 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
             var look = best is null ? null : await Inside(best.Path, cancel);
             var copies = new List<PlayCopy>();
             if (files.Count > 1) foreach (var f in files) copies.Add(new(CopyId(f), f.Size, (await Inside(f.Path, cancel))?.Facts ?? []));
-            return new(titleId, film?.At, look?.Length ?? film?.Length, film?.Times > 0, look?.Facts ?? [], look?.Sound ?? [], look?.Subtitles ?? [], null, []) { Files = copies };
+            return new(titleId, film?.At, look?.Length ?? film?.Length, film?.Times > 0, look?.Facts ?? [], look?.Sound ?? [], look?.Subtitles ?? [], null, []) { Files = copies, Tracks = look?.Tracks };
         }
 
         var line = await Line(titleId, files, cancel);
@@ -86,7 +86,7 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
         var next = Story.Next(line, rows);
         var (place, inside) = (next is null ? null : rows.GetValueOrDefault((next.Season, next.Number)), next?.File is { } file ? await Inside(file, cancel) : null);
         return new(titleId, next?.Here is true ? place?.At : null, inside?.Length ?? place?.Length, episodes.Any(e => e.Here) && episodes.Where(e => e.Here).All(e => e.Watched), inside?.Facts ?? [], inside?.Sound ?? [],
-            inside?.Subtitles ?? [], next?.Here is true ? AsNext(next, await About(titleId, next.Season, next.Number, cancel), place) : null, episodes) { Waits = next is { Here: false } ? new(next.Season, next.Number) : null };
+            inside?.Subtitles ?? [], next?.Here is true ? AsNext(next, await About(titleId, next.Season, next.Number, cancel), place) : null, episodes) { Waits = next is { Here: false } ? new(next.Season, next.Number) : null, Tracks = inside?.Tracks };
     }
 
     /// <summary>The newest first, each title once, and only what is here.</summary>
@@ -164,12 +164,13 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
         return all;
     }
 
-    /// <summary>What is here and this person has watched nothing of, the newest first. Whoever says that they haven't seen a title gets it back in here.</summary>
-    public async Task<IReadOnlyList<TitleCard>> Unseen(int take, Caller me, CancellationToken cancel)
+    /// <summary>What is here and this person has watched nothing of, the newest first, or the best rated first. Whoever says that they haven't seen a title gets it back in here.</summary>
+    public async Task<IReadOnlyList<TitleCard>> Unseen(int take, bool best, Caller me, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var seen = await db.Set<PlaceRow>().AsNoTracking().Where(p => p.PersonId == me.Id && (p.At != null || p.Times > 0)).Select(p => p.TitleId).Distinct().ToListAsync(cancel);
-        return await catalogue.Newest(Math.Clamp(take, 1, 60), seen, me, cancel);
+        take = Math.Clamp(take, 1, 60);
+        return best ? await catalogue.Best(take, seen, me, cancel) : await catalogue.Newest(take, seen, me, cancel);
     }
 
     // ---------- What somebody says ----------

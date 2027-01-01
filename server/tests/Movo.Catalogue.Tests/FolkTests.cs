@@ -20,6 +20,60 @@ public sealed class FolkTests
     static async Task<MakerTitles> Maker(Fair fair, int id) => await (await fair.App.SignIn("Aron")).Send("GET", $"/api/discover/people/{id}").Read<MakerTitles>();
     static async Task<HttpStatusCode> Picture(Fair fair, int id) { using var got = await (await fair.App.SignIn("Aron")).GetAsync($"/api/art/person/{id}"); return got.StatusCode; }
 
+    static async Task<string?> Life(Fair fair, string name, string language)
+    {
+        var aron = await fair.App.SignIn("Aron");
+        aron.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+        var id = (await aron.Send("GET", $"/api/discover/search?q={Uri.EscapeDataString(name)}").Read<SearchView>()).People.Single(p => p.Name == name).Id;
+        var page = await aron.Send("GET", $"/api/discover/people/{id}").Read<JsonElement>();
+        // Without a text there is no field
+        return page.TryGetProperty("biography", out var life) ? Assert.IsType<string>(life.GetString()) : null;
+    }
+
+    const string Ines = "Ines Marlow makes films by the sea.\n\nShe was born in a lighthouse.\n\nDescription above from an encyclopedia, licensed under CC-BY-SA.";
+
+    [Theory]
+    // Paragraphs are parted in one way, and the source stays
+    [InlineData("Ines Marlow", "en", Ines)]
+    // movo is in English, whatever the device speaks
+    [InlineData("Ines Marlow", "hu-HU,en;q=0.5", Ines)]
+    [InlineData("Theo Brandt", "hu", null)]
+    // Only spaces, and nothing at all
+    [InlineData("Mira Colson", "en", null)]
+    [InlineData("Haru Minase", "en", null)]
+    public async Task A_person_has_a_few_lines_in_English_or_none(string name, string language, string? says)
+    {
+        await using var fair = await Fair.Start();
+        Assert.Equal(says, await Life(fair, name, language));
+        // "None" is an answer too
+        Assert.Equal(says, await Life(fair, name, language));
+        Assert.Single(fair.Tmdb.Asked, a => a.StartsWith("person/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_person_from_an_older_movo_is_asked_for_once_more()
+    {
+        await using var fair = await Fair.Start();
+        await Life(fair, "Ines Marlow", "en");
+        await fair.Rows(async db =>
+        {
+            var row = await db.Set<Answer>().SingleAsync(a => a.Key.StartsWith("person/"));
+            var all = System.Text.Json.Nodes.JsonNode.Parse(row.Json)!.AsObject();
+            Assert.True(all.Remove("biography"));
+            row.Json = all.ToJsonString();
+            return await db.SaveChangesAsync();
+        });
+        fair.Tmdb.Asked.Clear();
+        fair.Tmdb.Down = true;
+        Assert.Null(await Life(fair, "Ines Marlow", "en"));
+        fair.Tmdb.Down = false;
+        fair.Clock.Now = fair.Clock.Now.AddMinutes(1);
+        Assert.Equal(Ines, await Life(fair, "Ines Marlow", "en"));
+        fair.Tmdb.Asked.Clear();
+        await Life(fair, "Ines Marlow", "en");
+        Assert.DoesNotContain(fair.Tmdb.Asked, a => a.StartsWith("person/", StringComparison.Ordinal));
+    }
+
     /// <summary>What a movo of version 0.3.0 has written down: a few names, no pictures, and no word about how many there are.</summary>
     static Task Old(Fair fair, string id, string json) => fair.Rows(async db =>
     {

@@ -130,6 +130,31 @@ sealed class TestGlimpses : IGlimpses
     public bool Has(string titleId) => Some.Contains(titleId);
 }
 
+/// <summary>What movo has read in the files, by their names. A test says it, and a file that isn't in here wasn't read yet.</summary>
+sealed class TestFilms : IFilms
+{
+    public Dictionary<string, FilmFacts?> Some { get; } = [];
+    /// <summary>What the page said about each file it asked for.</summary>
+    public List<(string Name, long Size, DateTimeOffset ChangedAt)> Asked { get; } = [];
+
+    public bool Read(string path, long size, DateTimeOffset changedAt, out FilmFacts? found)
+    {
+        Asked.Add((Path.GetFileName(path), size, changedAt));
+        return Some.TryGetValue(Path.GetFileName(path), out found);
+    }
+}
+
+/// <summary>What lies beside the films. Null until a test says that movo looked.</summary>
+sealed class TestWords : ISubtitles
+{
+    public Dictionary<string, (bool Any, bool Sounds)>? Here { get; set; }
+
+    public Task<IReadOnlyDictionary<string, (bool Any, bool Sounds)>> Beside(string titleId, CancellationToken cancel = default) => Task.FromResult<IReadOnlyDictionary<string, (bool Any, bool Sounds)>>(Here ?? []);
+    public Task<IReadOnlyDictionary<string, SubtitleLack>> Lacking(Caller who, CancellationToken cancel = default) => Task.FromResult<IReadOnlyDictionary<string, SubtitleLack>>(new Dictionary<string, SubtitleLack>());
+    public Task<IReadOnlyDictionary<string, string>?> Behind(string titleId, IReadOnlyCollection<string> personIds, bool now, CancellationToken cancel = default) => throw new NotSupportedException();
+    public Task<IReadOnlyList<PlayFind>?> Finds(string titleId, int? season, int? episode, Caller who, CancellationToken cancel = default) => throw new NotSupportedException();
+}
+
 /// <summary>movo with the real Catalogue, an invented TMDB, and a folder for films. Restart keeps the data and the films.</summary>
 sealed class Home : IAsyncDisposable
 {
@@ -147,6 +172,8 @@ sealed class Home : IAsyncDisposable
     public TestLengths Lengths { get; } = new();
     public TestPress Press { get; } = new();
     public TestGlimpses Glimpses { get; } = new();
+    public TestFilms Films { get; } = new();
+    public TestWords Words { get; } = new();
     public IReleases Names { get; } = DispatchProxy.Create<IReleases, Reader>();
     public TestApp App { get; private set; } = null!;
     public string Movies => Path.Combine(folder, "Movies");
@@ -176,7 +203,7 @@ sealed class Home : IAsyncDisposable
     {
         s.AddHttpClient(Catalogue.Tmdb.Client).ConfigurePrimaryHttpMessageHandler(() => outside.GetTestServer().CreateHandler());
         s.AddLogging(l => l.AddProvider(Questions).AddFilter<Questions>("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information));
-        s.AddSingleton<TimeProvider>(Clock).AddSingleton<IHandle<LibraryChanged>>(Ears).AddSingleton<IHandle<Reachable>>(Ears).AddSingleton<Disk>(Disk).AddSingleton(Names).AddSingleton<IDisks>(Disks).AddSingleton<IPress>(Press).AddSingleton<IGlimpses>(Glimpses).AddSingleton<ILengths>(Lengths);
+        s.AddSingleton<TimeProvider>(Clock).AddSingleton<IHandle<LibraryChanged>>(Ears).AddSingleton<IHandle<Reachable>>(Ears).AddSingleton<Disk>(Disk).AddSingleton(Names).AddSingleton<IDisks>(Disks).AddSingleton<IPress>(Press).AddSingleton<IGlimpses>(Glimpses).AddSingleton<IFilms>(Films).AddSingleton<ISubtitles>(Words).AddSingleton<ILengths>(Lengths);
     }, [$"--data={Path.Combine(folder, "data")}", "--Outside:Tmdb=http://localhost/tmdb/", "--Outside:TmdbImages=http://localhost/tmdb/", .. settings]);
 
     public async Task Restart()

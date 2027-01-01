@@ -1,5 +1,5 @@
 // The page "movo asks" with answers of its own: one press answers, the next question comes, Undo, a failed answer, two tags pressed quickly on a slow network.   node tests/checks.mjs [folder for pictures]
-import { app, at, stop } from './_open.mjs';
+import { app, at, soon, stop } from './_open.mjs';
 
 const shots = process.argv[2]; let bad = 0;
 const ok = (yes, what, saw = '') => { if (!yes) bad++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${what}${yes || saw === '' ? '' : `: ${JSON.stringify(saw)}`}`); };
@@ -24,7 +24,7 @@ function movo({ checks = [], files = [], delays = [], fails = {} }) {
     '/library/asks/undo/u1': (r) => { has.files = has.undone.pop(); has.calls.push('undo'); return r.fulfill({ status: 204 }); },
     '/downloads/undo': (r) => { has.calls.push('undo'); return r.fulfill({ status: 204 }); },
     '/discover/search': (r) => r.fulfill({ json: { titles: [card('arrival', 'Arrival', 2016), card('dune-1984', 'Dune', 1984)], people: [], total: 2, pages: 1, page: 1 } }),
-    '/checks/c1': async (r) => { const c = r.request().postDataJSON(); await wait(delays[has.n++] ?? 0); if (c.tags) has.all = has.all.map((x) => ({ ...x, tags: x.tags.map((t) => ({ ...t, on: c.tags.includes(t.tag) })) })); has.calls.push(c); return r.fulfill({ status: 204 }); },
+    '/checks/c1': async (r) => { const c = r.request().postDataJSON(), late = delays[has.n++] ?? 0; await (late.then ? late : wait(late)); if (c.tags) has.all = has.all.map((x) => ({ ...x, tags: x.tags.map((t) => ({ ...t, on: c.tags.includes(t.tag) })) })); has.calls.push(c); return r.fulfill({ status: 204 }); },
     '/checks/c1/yes': (r) => { has.calls.push(['yes', r.request().postDataJSON()]); has.all = []; return r.fulfill({ json: settled() }); },
     '/checks/c1/leave': (r) => { has.calls.push(['leave']); has.all = []; return r.fulfill({ json: settled() }); },
   };
@@ -41,10 +41,10 @@ const picture = async (page, name) => { if (!shots) return; await wait(700); awa
   await picture(page, 'is');
   await page.locator('.as-do').getByRole('button', { name: /^Yes/ }).dblclick(); await says(page, 'Which Dune is it?');
   ok(await page.locator('.as-left').innerText() === '3 left', 'the next one comes before movo has answered', await page.locator('.as-left').innerText());
-  await wait(900); ok(has.calls.join() === 'f1=arrival', 'a double press answers one question', has.calls);
-  ok(await page.evaluate(() => document.activeElement?.tagName) === 'H2', 'the new question has the cursor');
-  await page.keyboard.press('2'); await says(page, 'Is this Coco?'); await wait(200); ok(has.calls.at(-1) === 'f2=dune', 'the second poster answers with 2', has.calls);
-  await page.keyboard.press('z'); await says(page, 'Which Dune is it?'); await wait(300); ok(has.calls.at(-1) === 'undo' && has.files.length === 3, 'Z puts it back', has.calls);
+  await wait(900); ok(await soon(() => has.calls.join(), Boolean) === 'f1=arrival', 'a double press answers one question', has.calls);
+  ok(await soon(() => page.evaluate(() => document.activeElement?.tagName), (x) => x === 'H2') === 'H2', 'the new question has the cursor');
+  await page.keyboard.press('2'); await says(page, 'Is this Coco?'); ok(await soon(() => has.calls.at(-1), (x) => x === 'f2=dune') === 'f2=dune', 'the second poster answers with 2', has.calls);
+  await page.keyboard.press('z'); await says(page, 'Which Dune is it?'); ok(await soon(() => has.calls.at(-1), (x) => x === 'undo') === 'undo' && has.files.length === 3, 'Z puts it back', has.calls);
   ok(await page.locator('.as-left').innerText() === '3 left', 'and it counts again', await page.locator('.as-left').innerText()); await picture(page, 'which');
   await page.keyboard.press('s'); await says(page, 'Is this Coco?'); await page.keyboard.press('Enter'); await page.getByText("movo couldn't do that").waitFor(); await says(page, 'Is this Coco?'); ok(true, 'an answer that failed brings its question back');
   await page.keyboard.press('Enter'); await says(page, 'What is this?'); ok(await page.getByLabel('Search for the title').inputValue() === 'Clip', 'the search starts with what movo read');
@@ -58,20 +58,22 @@ const picture = async (page, name) => { if (!shots) return; await wait(700); awa
   const { has, asks } = movo({ files: [ask('f1', [card('arrival', 'Arrival', 2016)]), ask('f2', [card('coco', 'Coco', 2017)]), ask('f3', [card('dune-1984', 'Dune', 1984), card('dune', 'Dune', 2021)])] }), { page, errors, close } = await app({ asks });
   await page.goto(`${at}/checks`); await page.getByRole('button', { name: 'Yes to the 2 clear ones' }).click(); await picture(page, 'clear'); await page.getByRole('button', { name: 'Yes to all 2' }).click(); await says(page, 'Which Dune is it?');
   await page.getByText('2 titles sorted').waitFor(); ok(has.calls.join() === 'f1=arrival,f2=coco', 'one call for all of them', has.calls);
-  await page.getByRole('button', { name: /^Undo/ }).click(); await says(page, 'Is this Arrival?'); await wait(300); ok(has.files.length === 3, 'one Undo for all of them'); ok(!errors.length, 'no errors', errors); await close();
+  await page.getByRole('button', { name: /^Undo/ }).click(); await says(page, 'Is this Arrival?'); ok(await soon(() => has.files.length, (n) => n === 3) === 3, 'one Undo for all of them'); ok(!errors.length, 'no errors', errors); await close();
 }
 
 // Tags are under More
 {
-  const { has, asks } = movo({ checks: [check({ tags: [tag('animation', 'Animation'), tag('family', 'Family'), tag('4k', '4K')] })], delays: [900, 60, 60] }), { page, errors, close } = await app({ asks });
+  // movo answers the first press only when both switches were seen
+  let free; const seenBoth = new Promise((r) => { free = r; });
+  const { has, asks } = movo({ checks: [check({ tags: [tag('animation', 'Animation'), tag('family', 'Family'), tag('4k', '4K')] })], delays: [seenBoth, 60, 60] }), { page, errors, close } = await app({ asks });
   await page.goto(`${at}/checks`); await page.getByRole('button', { name: 'More' }).click();
   const one = (n) => page.getByRole('switch', { name: n, exact: true }), on = async () => { const l = []; for (const n of ['Animation', 'Family', '4K']) if (await one(n).getAttribute('aria-checked') === 'true') l.push(n); return l.join(); };
-  await one('Animation').click(); await wait(300); await one('Family').click(); await wait(100);
-  ok(await on() === 'Animation,Family', 'both switches move at once', await on());
-  const seen = new Set(); for (let i = 0; i < 30; i++) { seen.add(await on()); await wait(40); }
+  await one('Animation').click(); await wait(300); await one('Family').click();
+  const both = await soon(on, (x) => x === 'Animation,Family'); ok(both === 'Animation,Family', 'both switches move before movo has answered', both);
+  const seen = new Set(); for (let i = 0; i < 30; i++) { if (i === 12) free(); seen.add(await on()); await wait(40); }
   ok(seen.size === 1, 'neither jumps back while movo is slow', [...seen]);
-  await one('4K').click(); await one('Animation').click(); await wait(700);
-  const now = has.all[0].tags.filter((t) => t.on).map((t) => t.name).join();
+  await one('4K').click(); await one('Animation').click();
+  const kept = () => has.all[0].tags.filter((t) => t.on).map((t) => t.name).join(), now = await soon(kept, (x) => x === 'Family,4K'); await soon(on, (x) => x === now);
   ok(now === 'Family,4K' && await on() === now, 'movo has what the page shows', [now, await on()]);
   await picture(page, 'more-open'); ok(!errors.length, 'no errors', errors); await close();
 }

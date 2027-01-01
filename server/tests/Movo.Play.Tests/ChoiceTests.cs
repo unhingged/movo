@@ -92,6 +92,61 @@ public sealed class ChoiceTests
         Assert.Equal("a1", (await home.Start(await home.App.SignIn("Bela"), Film)).Sounds.Single(s => s.On).Id);
     }
 
+    /// <summary>The file begins with the one for people who don't see the picture. Three languages, and the last has nothing else.</summary>
+    static readonly IReadOnlyList<PlaySound> Told =
+    [
+        new("a1", "English", "English, AAC stereo, describes the picture", "aac", 2, true), new("a2", "English", "English, AAC stereo, commentary", "aac", 2, false), new("a3", "English", "English, AAC stereo", "aac", 2, false),
+        new("a4", "Hungarian", "Hungarian, AAC stereo", "aac", 2, false), new("a5", "Hungarian", "Hungarian, AAC stereo, describes the picture", "aac", 2, false), new("a6", "German", "German, AAC stereo, describes the picture", "aac", 2, false),
+    ];
+
+    static string On(PlayStart start) => start.Sounds.Single(s => s.On).Id;
+
+    [Theory]
+    // In the film's own language, and in the language the file begins with when the film's own isn't there
+    [InlineData(Film)]
+    [InlineData(Other)]
+    public async Task No_film_begins_with_the_sound_that_describes_the_picture(string id)
+    {
+        await using var home = await Open();
+        home.Engine.Looks[$"/media/Movies/{id}.mkv"] = FakeEngine.Look(6000, Told);
+        Assert.Equal("a3", On(await home.Start(await home.App.SignIn("Nora"), id)));
+    }
+
+    [Fact]
+    public async Task Whoever_chose_the_sound_that_describes_the_picture_gets_it_again()
+    {
+        await using var home = await Open();
+        foreach (var id in new[] { Film, Other }) home.Engine.Looks[$"/media/Movies/{id}.mkv"] = FakeEngine.Look(6000, Told);
+        var nora = await home.App.SignIn("Nora");
+        var film = await home.Start(nora, Film);
+        async Task Choose(string sound) => Assert.Equal(sound, On(await nora.Send("PUT", $"/api/play/{film.Id}", new PlayChange(Sound: sound)).Read<PlayStart>()));
+        await Choose("a1");
+        // This film again, and one they never chose for
+        Assert.Equal(("a1", "a1"), (On(await home.Start(nora, Film)), On(await home.Start(nora, Other))));
+        await Choose("a5");
+        Assert.Equal("a5", On(await home.Start(nora, Film)));
+        // Subtitles say nothing about the sound
+        await nora.Send("PUT", $"/api/play/{film.Id}", new PlayChange(Subtitle: "")).Read<PlayStart>();
+        Assert.Equal("a5", On(await home.Start(nora, Film)));
+        await Choose("a4");
+        Assert.Equal(("a4", "a4"), (On(await home.Start(nora, Film)), On(await home.Start(nora, Other))));
+        Assert.Equal("a3", On(await home.Start(await home.App.SignIn("Bela"), Film)));
+        // Asked for by the screen, it is what they get
+        Assert.Equal("a6", On(await nora.Send("POST", "/api/play", new PlayAsk(Film, Theatre.Screen, Sound: "a6")).Read<PlayStart>()));
+    }
+
+    [Fact]
+    public async Task The_only_sound_in_a_language_is_taken_whatever_it_is()
+    {
+        await using var home = await Open();
+        home.Engine.Looks[$"/media/Movies/{Film}.mkv"] = FakeEngine.Look(6000, [Told[0], Told[3]]);
+        home.Engine.Looks[$"/media/Movies/{Other}.mkv"] = FakeEngine.Look(6000, [Told[1], Told[0]]);
+        var nora = await home.App.SignIn("Nora");
+        Assert.Equal("a1", On(await home.Start(nora, Film)));
+        // Better than somebody talking about the film
+        Assert.Equal("a1", On(await home.Start(nora, Other)));
+    }
+
     [Fact]
     public async Task What_somebody_chose_last_counts_for_a_title_they_have_not_chosen_for()
     {

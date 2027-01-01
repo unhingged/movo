@@ -3,13 +3,13 @@ import { finds, indexer } from './_indexers.mjs';
 // Find one site among 600: by two letters, without accents, by its address, with the arrow keys and with Enter
 const first = (t) => t.top().evaluate((e) => [...e.querySelectorAll('.si-item b')].slice(0, 3).map((b) => b.textContent));
 const at = (t) => t.page.evaluate(() => document.activeElement.querySelector('b')?.textContent ?? document.activeElement.tagName);
-const key = async (t, k) => { await t.page.keyboard.press(k); await t.page.waitForTimeout(60); };
+const key = (t, k) => t.page.keyboard.press(k);
 
 export default async (t) => {
   if (!t.real) await t.press('Cancel');
   await t.press('Add an indexer');
   await t.see('600 sites');
-  t.is(await at(t), 'INPUT', 'where typing goes when the list opens');
+  await t.comes(() => at(t), 'INPUT', 'where typing goes when the list opens');
   t.is(await first(t), ['Internet Archive', 'nCore', 'Apró Függöny'], 'the first ones without a search');
   await t.see('Built into movo');
   await t.see('In Hungarian');
@@ -17,7 +17,7 @@ export default async (t) => {
   t.is(await t.top().evaluate((e) => [...e.querySelectorAll('.si-item')].length), 600, 'rows');
   await t.type('Find a site', 'ke');
   await t.see('Kék Csengő');
-  t.is((await first(t))[0], 'Kék Csengő', 'two letters without an accent');
+  await t.comes(async () => (await first(t))[0], 'Kék Csengő', 'two letters without an accent');
   await t.look('two letters');
   await t.type('Find a site', 'KINOTAR.EX');
   await t.see('1 of 600 sites');
@@ -29,12 +29,12 @@ export default async (t) => {
   await t.see('Not yet');
   await t.look('not yet');
   await key(t, 'ArrowDown');
-  t.is(await at(t), 'Dusty Gramophone', 'one down');
+  await t.comes(() => at(t), 'Dusty Gramophone', 'one down');
   await key(t, 'ArrowDown');
-  t.is(await at(t), 'Dusty Harmonica', 'two down');
+  await t.comes(() => at(t), 'Dusty Harmonica', 'two down');
   await key(t, 'ArrowUp');
   await key(t, 'ArrowUp');
-  t.is(await at(t), 'INPUT', 'back in the field');
+  await t.comes(() => at(t), 'INPUT', 'back in the field');
   // Only its name is known. It comes up when somebody types it, and doesn't count
   await t.type('Find a site', 'velvet com');
   await t.see('Velvet Compass');

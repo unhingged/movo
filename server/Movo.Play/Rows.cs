@@ -27,6 +27,8 @@ public sealed class ChoiceRow
     public required string PersonId { get; init; }
     public required string TitleId { get; init; }
     public string? Sound { get; set; }
+    /// <summary>The kind that says what is to be seen, for people who don't see it.</summary>
+    public bool Describes { get; set; }
     public string? Subtitle { get; set; }
     /// <summary>The kind that describes sounds, for people who don't hear them.</summary>
     public bool Sounds { get; set; }

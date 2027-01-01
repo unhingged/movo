@@ -193,7 +193,7 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
         var folders = await where.Folders(cancel);
         var rule = folders.FirstOrDefault(f => f.Id == folderId && f.Tag is not null) ?? throw Problem.Missing("This rule isn't there any more.");
         var all = Desk.Strays(await desk.Tagged(cancel), folders, rule).ToArray();
-        return new(all.Length, [.. all.Take(200).Select(h => new StrayView(Ref(h.Title), Filing.Home([.. h.Holding.Files.Select(f => f.Path)])))]);
+        return new(all.Length, [.. all.Take(200).Select(h => new StrayView(Ref(h.Title), Filing.Home(h.Paths)))]);
     }
 
     // ---------- Download apps ----------

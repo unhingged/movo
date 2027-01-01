@@ -415,7 +415,7 @@ public static class EngineServices
 {
     /// <summary>Everything in <c>Engine/</c>. Its table is made by <see cref="EngineTables"/>.</summary>
     public static IServiceCollection AddEngine(this IServiceCollection services, IConfiguration settings) => services
-        .AddSingleton<Programs>().AddSingleton<Glow>().AddSingleton<Abilities>().AddSingleton<Shelf>().AddSingleton<Hurry>().AddSingleton<Disks>().AddSingleton<Films>().AddSingleton<Strips>().AddSingleton<IPress, Press>()
+        .AddSingleton<Programs>().AddSingleton<Glow>().AddSingleton<Abilities>().AddSingleton<Shelf>().AddSingleton<Hurry>().AddSingleton<Disks>().AddSingleton<Films>().AddSingleton<IFilms>(s => s.GetRequiredService<Films>()).AddSingleton<Strips>().AddSingleton<IPress, Press>()
         .AddSingleton<Glimpses>().AddSingleton<IGlimpses>(s => s.GetRequiredService<Glimpses>())
         .AddSingleton<Engine>().AddSingleton<IEngine>(s => s.GetRequiredService<Engine>()).AddHostedService<SweepLoop>();
 

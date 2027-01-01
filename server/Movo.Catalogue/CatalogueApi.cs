@@ -29,6 +29,7 @@ static class CatalogueApi
 
         var discover = api.MapGroup("/discover");
         discover.MapGet("", (Pages pages, Caller who, CancellationToken cancel) => pages.Discover(who, cancel));
+        discover.MapGet("/rows/{key}", (string key, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Row(key, page ?? 1, who, cancel));
         discover.MapGet("/filters", (Pages pages, CancellationToken cancel) => pages.Filters(cancel));
         discover.MapGet("/find", (string? kind, string? genre, int? year, int? until, double? rating, string? language, string? service, string? sort, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Find(Kind(kind), genre, year, until, rating, language, service, sort == "rating", page ?? 1, who, cancel));
         discover.MapGet("/search", (string? q, string? kind, string? only, bool? exact, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Search(q ?? "",
@@ -41,6 +42,7 @@ static class CatalogueApi
         titles.MapGet("/seasons/{season:int}", (string id, int season, Pages pages, CancellationToken cancel) => pages.Episodes(id, season, cancel));
         titles.MapGet("/people", (string id, Pages pages, CancellationToken cancel) => pages.People(id, cancel));
         titles.MapGet("/like", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Like(id, who, cancel));
+        titles.MapGet("/alike", (string id, int? page, Pages pages, Caller who, CancellationToken cancel) => pages.Alike(id, page ?? 1, who, cancel));
         titles.MapGet("/collection", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Collection(id, who, cancel));
         titles.MapGet("/play", (string id, Pages pages, CancellationToken cancel) => pages.Play(id, cancel));
         titles.MapGet("/place", (string id, Pages pages, Caller who, CancellationToken cancel) => pages.Place(id, who, cancel));
@@ -53,6 +55,7 @@ static class CatalogueApi
             ? Show(await wall.Of(id, Opens.By(c), c.RequestAborted) ?? throw new Problem("signed-out", "Sign in first.", status: 401), c)
             : Show(await Try(() => art.Of(id, false, Opens.By(c), c.RequestAborted)), c)).AllowAnonymous();
         api.MapGet("/art/{id}/backdrop", async (string id, string? size, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, Opens.By(c), c.RequestAborted, size == "large")), c));
+        api.MapGet("/art/{id}/scene/{number:int}", async (string id, int number, Art art, HttpContext c) => Show(await Try(() => art.Scene(id, number, Opens.By(c), c.RequestAborted)), c));
         api.MapGet("/art/{id}/lettering", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Lettering(id, Tmdb.Ours, Opens.By(c), c.RequestAborted)), c));
         api.MapGet("/art/person/{id:int}", async (int id, string? size, Art art, HttpContext c) => Show(await art.Of(id, size == "small", Opens.By(c), c.RequestAborted), c));
         api.MapGet("/art/{id}/{season:int}/{number:int}", async (string id, int season, int number, string? size, Art art, Stills stills, HttpContext c) =>

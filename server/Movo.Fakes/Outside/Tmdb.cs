@@ -147,8 +147,8 @@ public sealed class FakeTmdb : IOutside
             return Refuses || key.Length == 0 || key.Contains("wrong") ? Results.Json(new { StatusCode = 7, StatusMessage = "Invalid API key.", Success = false }, Snake, statusCode: 401) : await next(c);
         });
         api.MapGet("/authentication", () => Say(new { Success = true, StatusCode = 1, StatusMessage = "Success." }));
-        api.MapGet("/trending/all/week", () => Page(All.Where(t => t.Date <= Today && t.Votes > 1000).OrderByDescending(t => t.Date).Skip(Over).Select(t => Card(t, true)), 1));
-        api.MapGet("/{kind:regex(^(movie|tv)$)}/popular", (string kind) => Page(Some(kind).Where(t => t.Votes > 500).OrderByDescending(t => t.Popularity).Select(t => Card(t)), 1));
+        api.MapGet("/trending/all/week", (int? page) => Page(All.Where(t => t.Date <= Today && t.Votes > 1000).OrderByDescending(t => t.Date).Skip(Over).Select(t => Card(t, true)), page ?? 1));
+        api.MapGet("/{kind:regex(^(movie|tv)$)}/popular", (string kind, int? page) => Page(Some(kind).Where(t => t.Votes > 500).OrderByDescending(t => t.Popularity).Select(t => Card(t)), page ?? 1));
         api.MapGet("/discover/{kind:regex(^(movie|tv)$)}", (string kind, HttpContext c, int? page) => Page(Filter(Some(kind), c.Request.Query).OrderByDescending(t => c.Request.Query["sort_by"] == "vote_average.desc" ? t.Rating : t.Popularity).Select(t => Card(t)), page ?? 1));
         api.MapGet("/search/{kind:regex(^(movie|tv|multi|person)$)}", (string kind, string query, int? year, int? first_air_date_year, int? page) =>
         {
@@ -163,7 +163,7 @@ public sealed class FakeTmdb : IOutside
         api.MapGet("/{kind:regex(^(movie|tv)$)}/{id:int}/recommendations", (string kind, int id) => Find(kind, id) is { } t ? Page(Some(kind).Where(o => o != t && o.Votes > 100 && o.Genres.Intersect(t.Genres).Any()).OrderByDescending(o => o.Genres.Intersect(t.Genres).Count()).Select(o => Card(o)), 1) : None);
         api.MapGet("/collection/{id:int}", (int id) => Collections.FirstOrDefault(c => c.Id == id) is { Id: > 0 } c ? Say(new { c.Id, c.Name, Parts = All.Where(t => t.Movie && c.Films.Contains(t.Id)).OrderByDescending(t => t.Date).Select(t => Card(t)).Prepend(new Dictionary<string, object?> { ["id"] = 9000 + c.Id, ["title"] = "One More Time", ["release_date"] = "", ["overview"] = "" }) }) : None);
         api.MapGet("/tv/{id:int}/season/{n:int}", (int id, int n) => Find("tv", id) is { } t && t.Seasons.FirstOrDefault(s => s.Number == n) is { } s ? Say(new { SeasonNumber = n, Episodes = Enumerable.Range(1, s.Episodes).Select(e => Episode(t, s, e)) }) : None);
-        api.MapGet("/person/{id:int}", (int id) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, ProfilePath = Face(p), KnownForDepartment = Known(p), CombinedCredits = Made(p) }) : None);
+        api.MapGet("/person/{id:int}", (int id, string? language) => People.FirstOrDefault(p => PersonId(p) == id) is { } p ? Say(new { Id = id, Name = p, ProfilePath = Face(p), KnownForDepartment = Known(p), CombinedCredits = Made(p), Biography = Life(p, (language ?? "en")[..2]) ?? "" }) : None);
         api.MapGet("/find/{number}", (string number, string external_source) =>
         {
             var found = All.Where(t => external_source == "imdb_id" ? t.Imdb == number : t.Tvdb.ToString(CultureInfo.InvariantCulture) == number).ToList();
@@ -209,6 +209,13 @@ public sealed class FakeTmdb : IOutside
     }
 
     static string Known(string name) => All.Any(t => t.By == name) ? "Directing" : Crew.Contains(name) ? "Crew" : "Acting";
+
+    /// <summary>A few lines about somebody, in the language of the question. Most have none, and one has them only in Hungarian. Not everybody writes paragraphs in the same way.</summary>
+    static string? Life(string name, string language) => (name, language) switch
+    {
+        ("Ines Marlow", "en") => "Ines Marlow makes films by the sea.\r\n\r\n\r\nShe was born in a lighthouse. \n Description above from an encyclopedia, licensed under CC-BY-SA.\n",
+        ("Ines Marlow", "hu") => "Ines Marlow a tengernél forgat.", ("Theo Brandt", "hu") => "Theo Brandt színész.", ("Mira Colson", "en") => " \n ", _ => null,
+    };
 
     static object Made(string name)
     {
@@ -274,6 +281,21 @@ public sealed class FakeTmdb : IOutside
     static readonly (int Id, string Name, int[] Films)[] Collections = [(900, "Desert Kings Collection", [115, 116]), (901, "Mr. Pennywhistle Collection", [113, 114])];
 
     /// <summary>What is printed on it. Nothing in Hungary for every fourth title, and nothing anywhere for title 130.</summary>
+    /// <summary>One film has everything there is, and in four languages.</summary>
+    static IEnumerable<(string, string, string, string, string, bool)> Clips(Title t) => t.Id != 103 ? [] :
+    [
+        ("en", "YouTube", "Clip", "clip-103-a", "The fog", true), ("en", "YouTube", "Clip", "clip-103-b", "The table", false), ("en", "YouTube", "Clip", "clip-103-c", "The lights", false), ("en", "YouTube", "Clip", "clip-103-d", "The ship", false),
+        ("en", "YouTube", "Featurette", "feature-103", "", true), ("en", "YouTube", "Behind the Scenes", "behind-103", "", true), ("en", "YouTube", "Bloopers", "oops-103", "Oops", true), ("en", "YouTube", "Opening Credits", "opens-103", "", true),
+        ("fr", "YouTube", "Clip", "clip-103-fr", "Le brouillard", true), ("hu", "YouTube", "Clip", "clip-103-hu", "A köd", true), ("en", "YouTube", "Clip", "no key", "Bent", true),
+    ];
+
+    /// <summary>What could upset somebody. Most titles have nothing. How the real one writes it nobody has told, so there is everything that could be: words, letters, another language, and nonsense.</summary>
+    static object? Upsets(Title t, string country) => (t.Id, country) switch
+    {
+        (115, "HU") => new[] { "Erőszak" }, (115, "US") => new[] { "violence", " Strong language. ", "Violence", "x" }, (201, "US") => new[] { "V", "L", "Q" }, (107, "HU") => new[] { "Erőszak" },
+        (109, "US") => "violence", (105, "US") => null, (103, "US") => new object[] { 7, "Nudity" }, _ => Array.Empty<string>(),
+    };
+
     static IEnumerable<(string Country, string Label)> Printed(Title t) => t.Id == 130 ? [] : t.Id % 4 == 0 ? [("US", t.Movie ? "PG-13" : "TV-14"), ("DE", "12")] : [("US", t.Movie ? "PG-13" : "TV-14"), ("HU", "16"), ("DE", "12")];
 
     static object Whole(Title t, string? pictures, string? videos)
@@ -282,7 +304,7 @@ public sealed class FakeTmdb : IOutside
         var whole = (Dictionary<string, object?>)Card(t);
         whole["genres"] = t.Genres.Select(g => new { Id = g, Name = $"Genre {g}" });
         // A teaser, one from another site and one with a bent key are none movo can play
-        whole["videos"] = new { Results = new[] { ("en", "YouTube", "Teaser", $"tease-{t.Id}", "First look", true), ("en", "YouTube", "Trailer", $"early-{t.Id}xyz", "By somebody", false), ("en", "YouTube", "Trailer", $"fake-{t.Id}xyz", "Official Trailer", true), ("en", "Vimeo", "Trailer", $"{t.Id}999", "Elsewhere", true), ("en", "YouTube", "Trailer", "a\"b/../c", "Bent", true), ("hu", "YouTube", "Trailer", $"magyar-{t.Id}", "Magyar előzetes", true) }
+        whole["videos"] = new { Results = new[] { ("en", "YouTube", "Teaser", $"tease-{t.Id}", "First look", true), ("en", "YouTube", "Trailer", $"early-{t.Id}xyz", "By somebody", false), ("en", "YouTube", "Trailer", $"fake-{t.Id}xyz", "Official Trailer", true), ("en", "Vimeo", "Trailer", $"{t.Id}999", "Elsewhere", true), ("en", "YouTube", "Trailer", "a\"b/../c", "Bent", true), ("hu", "YouTube", "Trailer", $"magyar-{t.Id}", "Magyar előzetes", true) }.Concat(Clips(t))
             .Where(v => (videos ?? "en").Split(',').Contains(v.Item1) && (v.Item1 != "hu" || t.Others.Length > 0)).Select(v => new { Iso_639_1 = v.Item1, Site = v.Item2, Type = v.Item3, Key = v.Item4, Name = v.Item5, Official = v.Item6 }) };
         whole["tagline"] = t.Id % 3 == 0 ? "" : $"Nobody told them about {t.Name}.";
         whole["production_countries"] = new[] { t.Lang switch { "hu" => ("HU", "Hungary"), "ja" => ("JP", "Japan"), "fr" => ("FR", "France"), "de" => ("DE", "Germany"), _ => ("US", "United States of America") } }.Select(c => new { Iso_3166_1 = c.Item1, Name = c.Item2 });
@@ -296,12 +318,18 @@ public sealed class FakeTmdb : IOutside
         var others = t.Others.Select(o => new { Iso_3166_1 = "HU", Title = o });
         whole["alternative_titles"] = t.Movie ? new { Titles = others } : new { Results = others };
         whole["translations"] = new { Translations = Array.Empty<object>() };
-        whole["images"] = new { Logos = Logos(t).Where(l => (pictures ?? "en").Split(',').Contains(l.Iso_639_1 ?? "null")) };
+        whole["images"] = new
+        {
+            Logos = Logos(t).Where(l => (pictures ?? "en").Split(',').Contains(l.Iso_639_1 ?? "null")),
+            // The one at the top is among them, and one has words on it. m-101 has more than anybody needs, and m-130 has none
+            Backdrops = t.NoPoster ? [] : new[] { (Pic(t, 'b')!, (string?)null, 9.0), ($"/b-{t.Id}-words.png", "en", 8.9) }.Concat(Enumerable.Range(1, t.Id % 100 == 1 ? 7 : 2).Select(n => ($"/b-{t.Id}-{n}.png", (string?)null, n / 2.0)))
+                .Where(b => (pictures ?? "en").Split(',').Contains(b.Item2 ?? "null")).Select(b => new { FilePath = b.Item1, Iso_639_1 = b.Item2, VoteAverage = b.Item3, VoteCount = 3, Width = 3840, Height = 2160 }),
+        };
         if (t.Movie)
         {
             whole["runtime"] = t.Minutes;
             whole["belongs_to_collection"] = Collections.FirstOrDefault(c => c.Films.Contains(t.Id)) is { Id: > 0 } c ? new { c.Id, c.Name } : null;
-            whole["release_dates"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, ReleaseDates = new[] { new { Certification = "", Type = 1 }, new { Certification = p.Country == "HU" ? "18" : p.Label, Type = 4 }, new { Certification = p.Label, Type = 3 } } }) };
+            whole["release_dates"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, ReleaseDates = new[] { new { Certification = "", Type = 1, Descriptors = Upsets(t, p.Country) }, new { Certification = p.Country == "HU" ? "18" : p.Label, Type = 4, Descriptors = (object?)Array.Empty<string>() }, new { Certification = p.Label, Type = 3, Descriptors = Upsets(t, p.Country) } } }) };
             whole["status"] = t.Date <= Today ? "Released" : "Post Production";
             whole["credits"] = new { Cast = cast.Select(c => new { Id = PersonId(c.Name), c.Name, Character = c.Part, c.Order, ProfilePath = Face(c.Name) }), Crew = Did(t).Select(d => new { Id = PersonId(d.Name), d.Name, d.Job, ProfilePath = Face(d.Name) }) };
             return whole;
@@ -310,7 +338,7 @@ public sealed class FakeTmdb : IOutside
         var episodes = t.Seasons.Where(s => s.Number > 0).SelectMany(s => Enumerable.Range(1, s.Episodes).Select(n => (s, n, Day: s.Starts.AddDays((n - 1) * s.Apart)))).ToList();
         whole["episode_run_time"] = Array.Empty<int>();
         whole["networks"] = new[] { new { Id = 80, Name = "Channel Nine" } };
-        whole["content_ratings"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, Rating = p.Label }) };
+        whole["content_ratings"] = new { Results = Printed(t).Select(p => new { Iso_3166_1 = p.Country, Rating = p.Label, Descriptors = Upsets(t, p.Country) }) };
         whole["status"] = t.Running ? "Returning Series" : "Ended";
         whole["seasons"] = t.Seasons.Select(s => new { SeasonNumber = s.Number, EpisodeCount = s.Episodes, AirDate = Iso(s.Starts), Name = s.Number == 0 ? "Specials" : $"Season {s.Number}" });
         whole["created_by"] = new[] { new { Id = PersonId(t.By), Name = t.By, ProfilePath = Face(t.By) } };

@@ -8,6 +8,11 @@ import { createServer } from 'vite';
 // How long a step waits until something is there. The computers of GitHub are slow, and some tests open twenty pages at once
 const PATIENCE = process.env.CI ? 20_000 : 5000;
 
+/** Reads until it fits, for as long as a step may take, and gives what it read last: ok('…', await soon(read, fits) …). Never a pause and then one look, because no pause is long enough on a busy computer. */
+export async function soon(read, fits) { const until = Date.now() + PATIENCE; for (;;) { const now = await read(); if (fits(now) || Date.now() > until) return now; await new Promise((r) => setTimeout(r, 40)); } }
+/** Nothing on the page is about to move or still moves, three times in a row. */
+export const calm = (p) => p.waitForFunction(() => { const moves = document.getAnimations().some((a) => a.timeline === document.timeline && (a.pending || a.playState === 'running') && a.effect.getComputedTiming().endTime !== Infinity); window.movoCalm = moves ? 0 : (window.movoCalm ?? 0) + 1; if (window.movoCalm < 3) return false; window.movoCalm = 0; return true; });
+
 export const web = fileURLToPath(new URL('..', import.meta.url)), root = fileURLToPath(new URL('../..', import.meta.url));
 const from = process.env.MOVO_PLAYWRIGHT || `${web}node_modules/playwright-core`, pw = createRequire(`${from}/package.json`)(from);
 const store = `${homedir()}/Library/Caches/ms-playwright`, shells = existsSync(store) ? readdirSync(store).filter((d) => d.startsWith('chromium_headless_shell-')).sort() : [];

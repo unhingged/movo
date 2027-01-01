@@ -55,9 +55,9 @@ A movo that was built without `movo.pub` asks nobody. Its Server page says that 
 
 ## A release for Docker
 
-1. Give `Directory.Build.props` the new number, say 0.2.0, and write down what this version saves with the command below. Commit both.
+1. Give `Directory.Build.props` the new number, say 0.2.0, and write down what this version saves with the command below. Write its release notes into `CHANGELOG.md`, above the others: what is new and what is fixed, in words for the people who use movo. Commit all three. Without the notes a test fails.
 2. Tag that commit `v0.2.0` and push the tag. GitHub builds the image and publishes it.
-3. **Wait until the workflow "Image" is finished.** Otherwise people hear of an image that isn't there yet.
+3. **Wait until the workflow "Image" is finished.** Otherwise people hear of an image that isn't there yet. Then make the release on GitHub with the same notes as in `CHANGELOG.md`.
 4. Write `news.txt`: what is new, in one to six lines of up to 120 letters. People read exactly these.
 5. `MOVO_KEY=~/somewhere/safe/movo.key install/release/make.sh 0.2.0 out/0.2.0 news.txt docker`. It takes a second, builds nothing, and writes `release.json` and `release.json.sig`.
 6. On GitHub, make a release for the tag `v0.2.0`, attach both files, and only then publish it. Not as a draft or a pre-release: movo reads the latest release.

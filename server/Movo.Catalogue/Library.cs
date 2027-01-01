@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Movo.Contracts;
@@ -96,6 +97,17 @@ public sealed class Library(IDbContextFactory<Db> dbs, Titles titles, Tmdb tmdb,
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var rows = await db.Set<HeldRow>().AsNoTracking().Where(r => r.State == FileState.Held).Select(r => new { r.TitleId, r.Path, r.Size, r.Facts, r.Episodes }).ToListAsync(cancel);
         return [.. rows.GroupBy(r => r.TitleId!).Select(g => new Holding(g.Key, [.. g.OrderBy(r => r.Path, StringComparer.Ordinal).Select(r => new HeldFile(r.Path, r.Size, r.Facts, r.Episodes))]))];
+    }
+
+    sealed record Raw(string TitleId, string Path, long Size, string Facts);
+
+    public async Task<IReadOnlyList<Outline>> Outlines(CancellationToken cancel = default)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        // The facts come as text. Only those of the largest file are taken apart, because doing that for all of them takes longer than everything else. To let the database choose takes longer too
+        var rows = await db.Database.SqlQuery<Raw>($"select TitleId, Path, Size, Facts from CatalogueFiles where State = 'Held'").ToListAsync(cancel);
+        return [.. rows.GroupBy(r => r.TitleId).Select(g => g.OrderBy(r => r.Path, StringComparer.Ordinal).ToArray())
+            .Select(f => new Outline(f[0].TitleId, [.. f.Select(r => r.Path)], JsonSerializer.Deserialize<ReleaseFacts>(f.MaxBy(r => r.Size)!.Facts, Json.Options)!))];
     }
 
     sealed record Line(string? TitleId, string FolderId, string Path, long Size, long ChangedAt, long AddedAt, int? Resolution, string? Lies);
