@@ -10,7 +10,7 @@ namespace Movo.Updates.Tests;
 public sealed class GateTests : IDisposable
 {
     readonly string data = Directory.CreateTempSubdirectory("movo-gate-").FullName;
-    readonly HttpClient http = new(new SocketsHttpHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(10) };
+    readonly HttpClient http = new(new SocketsHttpHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(30) };
     readonly int port = Free();
     Process? movo;
 

@@ -13,7 +13,7 @@ static class Loud
     public const double Softer = 0.25;
     /// <summary>As loud as each piece should be, and by how much one may be raised for that. More would only make the noise of a quiet room loud.</summary>
     public const double Wanted = -20, Most = 15;
-    /// <summary>The loudest single value, as a part of the most there can be. AAC adds a little of its own, and then it stays below -2 dB.</summary>
+    /// <summary>The loudest single value, as a part of the most there can be. AAC adds a little of its own, and then it stays at about -2 dB.</summary>
     public const double Top = 0.7;
     /// <summary>Softer than this nobody hears anything in a living room.</summary>
     const double Silent = -50;

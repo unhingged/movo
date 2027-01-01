@@ -342,7 +342,8 @@ public sealed class EveningTests(Clips clips)
         var film = await movo.Engine.Start("one", path, Projector.AppleTv, new(190));
         var part = await movo.Put(film, "in-1", clips, 94, 95).WaitAsync(TimeSpan.FromSeconds(20));
         var old = clips.In("old.mka");
-        Clips.Make("-i", path, "-map", "0:a", "-ar", "48000", "-c:a", "pcm_f32le", old);
+        // The sound before it became MP3. What ffmpeg 6 reads from the start of an MP3 is 25 ms late itself, and what movo cuts out of the middle isn't
+        Clips.Make("-f", "lavfi", "-i", "anoisesrc=r=44100:a=0.3:seed=7:d=200", "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le", old);
         Assert.InRange(Later(Wave(old, 179, 0.4), Wave(part, 189, 0.4), 2), -0.005, 0.05);
     }
 

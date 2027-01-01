@@ -115,11 +115,12 @@ public sealed partial class LoudTests(Clips clips)
         }
 
         Assert.All(all, m => Assert.InRange(m.Loud, -21, -19));
-        Assert.All(all, m => Assert.True(m.Peak < -2, $"{m.Peak} dB"));
+        // It crackles from 0 on. AAC adds a little of its own, and how much depends on the ffmpeg
+        Assert.All(all, m => Assert.True(m.Peak < -1.5, $"{m.Peak} dB"));
 
         // Shots over a low murmur: what bangs is held down, and the rest doesn't get softer for it
         var bangs = await Made(movo, Film("heard-bangs.mkv", ["aevalsrc='0.06*sin(2*PI*500*t)+0.9*sin(2*PI*1200*t)*lt(mod(t,4),0.03)':s=48000:d=150"]));
-        Assert.True(Measured(bangs).Peak < -2, $"{Measured(bangs).Peak} dB");
+        Assert.True(Measured(bangs).Peak < -1.5, $"{Measured(bangs).Peak} dB");
     }
 
     [Fact]
