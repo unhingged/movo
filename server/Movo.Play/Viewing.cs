@@ -73,7 +73,10 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         var (length, credits) = (look.Length, Credits(look));
         var from = Math.Clamp(ask.From ?? await places.From(me.Id, ask.TitleId, season, number, cancel), 0, Math.Max(0, length - 5));
         var before = await places.Chosen(me.Id, ask.TitleId, cancel);
-        var wish = new Wish(from, ask.Sound ?? Speaks(look.Sounds, before?.Sound, before) ?? Speaks(look.Sounds, await places.Own(ask.TitleId, cancel), before) ?? Speaks(look.Sounds, look.Sounds.FirstOrDefault(s => s.On)?.Language, before), Limit(ask.Most ?? ask.Screen.Most));
+        // The language of the film is only asked for when it's needed, because that can take a moment
+        var wish = new Wish(from, ask.Sound ?? Speaks(look.Sounds, before?.Sound, before) ?? First(look.Sounds, before, await places.Own(ask.TitleId, cancel)), Limit(ask.Most ?? ask.Screen.Most));
+        // An app that doesn't know it couldn't turn it off either
+        if (ask.Screen.Evens) wish = wish with { Even = await places.Even(me.SessionId, cancel) };
         var covers = kind is TitleKind.Movie ? [(season, number)] : new[] { (season, number) }.Concat(file.Episodes.Select(x => (x.Season, x.Number)).Where(x => x.Season == season && x.Number > number)).Distinct().Order().ToArray();
 
         var title = await catalogue.Known([ask.TitleId], cancel);
@@ -89,7 +92,7 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         {
             Id = key, PersonId = me.Id, SessionId = me.SessionId, TitleId = ask.TitleId, Covers = covers, Length = length, End = Math.Min(credits ?? double.MaxValue, length * Places.Seen), Wish = wish, HeardAt = clock.GetUtcNow(),
             Say = v => v.Now is not { } p ? throw new InvalidOperationException() : new(key, p.How, p.Why, p.Url, p.Hls, p.From, p.Length, ask.TitleId, name, film ? null : season, film ? null : number, episode, p.Facts, p.Sounds,
-                [.. p.Subtitles.Select(s => s with { Fresh = !v.Had.Contains(s.Id) })], p.Chapters, after) { Subtitle = v.Subtitle, Rate = p.Rate, Intro = Intro(look), Credits = credits, Waits = waits, Strip = p.Strip, OneSound = p.OneSound },
+                [.. p.Subtitles.Select(s => s with { Fresh = !v.Had.Contains(s.Id) })], p.Chapters, after) { Subtitle = v.Subtitle, Rate = p.Rate, Intro = Intro(look), Credits = credits, Waits = waits, Strip = p.Strip, OneSound = p.OneSound, Even = p.Even },
             Now = began, Subtitle = Reads(began, before), Had = began.Subtitles.Select(s => s.Id).ToHashSet(),
         };
         foreach (var old in all.Values.Where(x => x.PersonId == me.Id).OrderByDescending(x => x.HeardAt).Skip(Most - 1)) await Drop(old);
@@ -155,6 +158,15 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         : sounds.Where(s => s.Language == language).OrderBy(s => s.Name.Contains("comment", StringComparison.OrdinalIgnoreCase)).ThenBy(s => Describes(s) != (chosen?.Describes is true)).ThenByDescending(s => s.On).FirstOrDefault()?.Id;
     static bool Describes(PlaySound s) => s.Name.Contains(Telling.Described, StringComparison.Ordinal);
 
+    /// <summary>The sound a film begins with for somebody: in the language they chose last, or else in its own, or else in the one the file begins with. Null leaves it to the file.</summary>
+    static string? First(IReadOnlyList<PlaySound> sounds, ChoiceRow? chosen, string? own) =>
+        Speaks(sounds, chosen?.Sound, chosen) ?? Speaks(sounds, own, chosen) ?? Speaks(sounds, sounds.FirstOrDefault(s => s.On)?.Language, chosen);
+
+    /// <summary>The one it begins with for most of them. When two are even, it is the one the file begins with.</summary>
+    internal static string? ForMost(IReadOnlyList<PlaySound> sounds, Household home) =>
+        home.People.DefaultIfEmpty(null).Select(p => First(sounds, p, home.Own) ?? sounds.FirstOrDefault(s => s.On)?.Id).OfType<string>()
+            .GroupBy(id => id).OrderByDescending(g => g.Count()).ThenByDescending(g => sounds.Any(s => s.On && s.Id == g.Key)).FirstOrDefault()?.Key;
+
     /// <summary>Only ones made of words, because pictures would have to be put into the film. Whoever wants none still sees what is said in a foreign language.</summary>
     static string? Reads(Playing p, ChoiceRow? chosen)
     {
@@ -193,11 +205,13 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
         try
         {
             var wish = new Wish(change.From is { } from ? Math.Clamp(from, 0, Math.Max(0, v.Length - 5)) : v.Wish.From, change.Sound ?? v.Wish.Sound, change.Most is { } most ? Limit(most) : v.Wish.Most,
-                change.Burn is { } burn ? burn is "" ? null : burn : v.Wish.Burn);
+                change.Burn is { } burn ? burn is "" ? null : burn : v.Wish.Burn, change.Even ?? v.Wish.Even);
             await chosen.AtOnce(cancel);
             // Subtitles made of words are the screen's own business, and nothing has to begin again for them
             if (change with { Subtitle = null } != new PlayChange()) v.Now = await engine.Change(id, wish, cancel);
             (v.Wish, v.HeardAt) = (wish, clock.GetUtcNow());
+            // What can't be for this film isn't what they want for the next one
+            if (change.Even is { } even && v.Now!.Even == even) await places.Evens(me.SessionId, even, cancel);
             var (sound, text) = (change.Sound is null ? null : v.Now!.Sounds.FirstOrDefault(s => s.Id == change.Sound), v.Now!.Subtitles.FirstOrDefault(s => s.Id == (change.Subtitle ?? change.Burn)));
             if (change.Subtitle is not null) v.Subtitle = text?.Id;
             if (sound?.Language is not null || text?.Language is not null || change.Subtitle is "")

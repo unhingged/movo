@@ -1,3 +1,5 @@
+using Movo.Contracts;
+
 namespace Movo.Play;
 
 /// <summary>
@@ -32,6 +34,16 @@ public sealed class ChoiceRow
     public string? Subtitle { get; set; }
     /// <summary>The kind that describes sounds, for people who don't hear them.</summary>
     public bool Sounds { get; set; }
+}
+
+/// <summary>
+/// How even the sound is for one person on one device, whatever they watch. A sign-in is exactly that, so it goes with it. It isn't kept with the languages, because those belong to a film, and a TV
+/// needs something else than headphones do. No row is off.
+/// </summary>
+public sealed class EvenRow
+{
+    public required string SessionId { get; init; }
+    public required PlayEven Even { get; set; }
 }
 
 /// <summary>Somebody took this title out of "Carry on". Places from before that don't count any more, and it comes back when they watch it again.</summary>

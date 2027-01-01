@@ -23,41 +23,55 @@ public sealed class Meanwhile : IDisposable
     static readonly byte[] Api = JsonSerializer.SerializeToUtf8Bytes(new { Code = "updating", Message = Words, Field = (string?)null }, Json.Options);
     static readonly byte[] Ready = JsonSerializer.SerializeToUtf8Bytes(new { MovoHost.Version, Ok = false, Why = Words }, Json.Options);
 
-    readonly TcpListener door;
+    readonly Socket door;
     readonly CancellationTokenSource stop = new();
+    readonly Task runs;
 
-    Meanwhile(TcpListener door)
+    Meanwhile(Socket door)
     {
         this.door = door;
-        _ = Run();
+        runs = Run();
     }
 
     /// <summary>Null when it can't: movo says what is wrong with the port itself. Not with the keeper, which takes any answer for the one of the new version.</summary>
     public static Meanwhile? Open(IConfiguration settings)
     {
         if (settings["kept"] is not null) return null;
-        var door = new TcpListener(settings["listen"] == "any" ? IPAddress.Any : IPAddress.Loopback, settings.GetValue("port", 6686));
-        try { door.Start(); }
-        catch (SocketException) { return null; }
+        var door = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        try
+        {
+            door.Bind(new IPEndPoint(settings["listen"] == "any" ? IPAddress.Any : IPAddress.Loopback, settings.GetValue("port", 6686)));
+            door.Listen();
+        }
+        catch (SocketException) { door.Dispose(); return null; }
         return new(door);
     }
 
-    public int Port => ((IPEndPoint)door.LocalEndpoint).Port;
+    public int Port => ((IPEndPoint)door.LocalEndPoint!).Port;
+
+    /// <summary>The open port itself, for whoever answers from now on. Nobody is turned away in between: who comes now waits in it.</summary>
+    public Socket? Given { get; private set; }
+
+    public async Task Give()
+    {
+        await stop.CancelAsync();
+        await runs;
+        Given = door;
+    }
 
     async Task Run()
     {
-        try { while (true) _ = Say(await door.AcceptTcpClientAsync(stop.Token)); }
+        try { while (true) _ = Say(await door.AcceptAsync(stop.Token)); }
         catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException) { }
     }
 
-    async Task Say(TcpClient who)
+    static async Task Say(Socket who)
     {
-        using var one = who;
-        using var time = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-        time.CancelAfter(Patience);
+        using var stream = new NetworkStream(who, ownsSocket: true);
+        using var time = new CancellationTokenSource(Patience);
         try
         {
-            var (stream, asked, n) = (who.GetStream(), new byte[8192], 0);
+            var (asked, n) = (new byte[8192], 0);
             while (n < asked.Length && asked.AsSpan(0, n).IndexOf("\r\n\r\n"u8) < 0)
                 if (await stream.ReadAsync(asked.AsMemory(n), time.Token) is var got and > 0) n += got;
                 else return;
@@ -67,7 +81,7 @@ public sealed class Meanwhile : IDisposable
             await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 503 Service Unavailable\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nRetry-After: 3\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n"), time.Token);
             if (line[0] != "HEAD") await stream.WriteAsync(body, time.Token);
             // Whoever still sends would otherwise lose the answer
-            who.Client.Shutdown(SocketShutdown.Send);
+            who.Shutdown(SocketShutdown.Send);
             while (await stream.ReadAsync(asked, time.Token) > 0) { }
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
@@ -76,6 +90,6 @@ public sealed class Meanwhile : IDisposable
     public void Dispose()
     {
         stop.Cancel();
-        door.Dispose();
+        if (Given is null) door.Dispose();
     }
 }

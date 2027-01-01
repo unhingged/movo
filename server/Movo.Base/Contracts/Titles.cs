@@ -30,7 +30,7 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
     /// <summary>The day a movie comes out that isn't out yet. Null for everything else.</summary>
     public DateOnly? Comes { get; init; }
 
-    /// <summary>There is a short silent piece of it, at /api/art/glimpse/{id}. When there isn't, don't ask for it: the picture stays. Every list says it.</summary>
+    /// <summary>There is a short piece of it, at /api/art/glimpse/{id}, with sound unless the film has none. One that an older movo made has none until movo has made it again. When there isn't, don't ask for it: the picture stays. Every list says it.</summary>
     [Newer] public bool Glimpse { get; init; }
 
     /// <summary>Only in Discover: one line of news about it, ready to be shown, such as "Here since yesterday". Null when movo knows none for sure.</summary>

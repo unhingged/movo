@@ -62,13 +62,15 @@ public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> opt
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        if (Context.Features.Get<Inside>() is { Who: var me }) return Are(me.Id, me.Name, me.Role, me.SessionId);
         var header = Request.Headers.Authorization.ToString();
         var token = header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..] : Request.Cookies[Sessions.Cookie];
         if (string.IsNullOrEmpty(token) || await sessions.Find(token, Context.RequestAborted) is not var (person, session)) return AuthenticateResult.NoResult();
-
-        var identity = new ClaimsIdentity([new(ClaimTypes.NameIdentifier, person.Id), new(ClaimTypes.Name, person.Name), new(ClaimTypes.Role, person.Role.ToString()), new("session", session.Id)], Scheme.Name);
-        return AuthenticateResult.Success(new(new(identity), Scheme.Name));
+        return Are(person.Id, person.Name, person.Role, session.Id);
     }
+
+    AuthenticateResult Are(string id, string name, Role role, string session) =>
+        AuthenticateResult.Success(new(new(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Name, name), new(ClaimTypes.Role, role.ToString()), new("session", session)], Scheme.Name)), Scheme.Name));
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties) => Say(401, "signed-out", "Sign in first.");
 

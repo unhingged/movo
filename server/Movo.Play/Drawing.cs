@@ -4,14 +4,17 @@ namespace Movo.Play;
 
 /// <summary>
 /// When films are read, and when small pictures and short pieces of them are made: one thing at a time. The small pictures of what somebody has just started come first. Everything else follows
-/// while nobody watches: the pieces of the titles somebody saw at the top of Home, reading what is in each film, which takes a moment and is done once, the small pictures of all films, and then the
-/// other pieces, each from the newest to the oldest. Between two of them movo rests as long as it worked. Nothing is made while a film is being converted, and a piece and the reading also stop when
+/// while nobody watches: the pieces of the titles somebody saw at the top of Home, reading what is in each film, which takes a moment and is done once, the pieces that are still without sound, and
+/// then in turns the small pictures of one film and the piece of another, each from the newest to the oldest. Between two of them movo rests as long as it worked. Nothing is made while a film is being converted, and a piece and the reading also stop when
 /// somebody only starts one. Small pictures go on later from the same place, a piece begins anew.
 /// </summary>
 sealed class Drawing : Loop, IHandle<LibraryChanged>
 {
     static readonly TimeSpan Longest = TimeSpan.FromMinutes(1), Anew = TimeSpan.FromHours(12);
     readonly Queue<string> unread = new(), others = new(), pieces = new();
+    /// <summary>Pieces that are still without sound although movo has just tried. They wait until it looks at the library anew.</summary>
+    readonly HashSet<string> still = new(StringComparer.Ordinal);
+    bool piece = true;
     readonly Strips strips;
     readonly Glimpses glimpses;
     readonly Engine engine;
@@ -79,7 +82,9 @@ sealed class Drawing : Loop, IHandle<LibraryChanged>
                     }
                     else if (title is not null)
                     {
-                        await glimpses.Make(title, path, stop.Token);
+                        var home = services.GetService<Places>() is { } places ? await places.Everybody(title, stop.Token) : null;
+                        await glimpses.Make(title, path, stop.Token, home is null ? null : new Func<IReadOnlyList<PlaySound>, string?>(sounds => Watching.ForMost(sounds, home)));
+                        if (glimpses.Mute(title)) still.Add(title);
                         if (pieces.TryPeek(out var same) && same == title) pieces.Dequeue();
                     }
                     else
@@ -135,6 +140,7 @@ sealed class Drawing : Loop, IHandle<LibraryChanged>
             unread.Clear();
             others.Clear();
             pieces.Clear();
+            still.Clear();
             await reader.Remember(cancel);
             foreach (var file in (await library.Sizes(null, cancel)).Where(f => f.TitleId is not null && reader.Lacks(f)).OrderByDescending(f => f.AddedAt)) unread.Enqueue(file.Path);
             foreach (var path in all.Where(strips.Lacks).OrderByDescending(Written)) others.Enqueue(path);
@@ -152,15 +158,18 @@ sealed class Drawing : Loop, IHandle<LibraryChanged>
 
         if (!broken && !glimpses.Off)
             foreach (var title in glimpses.Wanted())
-                if (films.TryGetValue(title, out var seen) && File.Exists(seen) && glimpses.Lacks(title, true)) return (seen, title, false);
+                if (films.TryGetValue(title, out var seen) && File.Exists(seen) && (glimpses.Lacks(title, true) || glimpses.Mute(title) && !still.Contains(title))) return (seen, title, false);
         if (unread.TryPeek(out var film)) return (film, null, true);
-        while (!strips.Full && others.TryPeek(out var path))
-            if (strips.Lacks(path)) return (path, null, false);
-            else others.Dequeue();
-        while (!glimpses.Off && !glimpses.Full && pieces.TryPeek(out var title))
-            if (glimpses.Lacks(title) && File.Exists(films[title])) return (films[title], title, false);
-            else pieces.Dequeue();
-        return default;
+        if (!broken && !glimpses.Off)
+            foreach (var title in glimpses.Mutes())
+                if (!still.Contains(title) && films.TryGetValue(title, out var mute) && File.Exists(mute)) return (mute, title, false);
+
+        while (others.TryPeek(out var path) && !strips.Lacks(path)) others.Dequeue();
+        while (pieces.TryPeek(out var title) && !(glimpses.Lacks(title) && File.Exists(films[title]))) pieces.Dequeue();
+        var (strip, glimpse) = (strips.Full ? null : others.FirstOrDefault(), glimpses.Off || glimpses.Full ? null : pieces.FirstOrDefault());
+        // In turns, or the pieces of a large library would wait for weeks. Where there is only one of the two left, it goes on alone
+        piece = glimpse is not null && (strip is null || !piece);
+        return piece ? (films[glimpse!], glimpse, false) : (strip, null, false);
     }
 
     static DateTime Written(string path)

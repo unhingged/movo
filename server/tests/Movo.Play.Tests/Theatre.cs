@@ -33,6 +33,9 @@ public sealed class FakeEngine : IEngine
     public int Converting { get; set; }
     public bool Breaks { get; set; }
 
+    /// <summary>Films whose sound can't be made even.</summary>
+    public HashSet<string> Uneven { get; } = [];
+
     /// <summary>A computer without ffmpeg.</summary>
     public bool Absent { get; set; }
 
@@ -63,7 +66,7 @@ public sealed class FakeEngine : IEngine
     Playing Say(string id, string path, Wish wish)
     {
         var look = Inside(path)!;
-        return new(PlayHow.AsIs, [], $"/api/play/s/token-{id}/film.mp4", false, wish.From, look.Length, look.Facts, [.. look.Sounds.Select(s => s with { On = wish.Sound is null ? s.On : s.Id == wish.Sound })], Subtitles, look.Chapters) { OneSound = Screen?.Calms is true };
+        return new(PlayHow.AsIs, [], $"/api/play/s/token-{id}/film.mp4", false, wish.From, look.Length, look.Facts, [.. look.Sounds.Select(s => s with { On = wish.Sound is null ? s.On : s.Id == wish.Sound })], Subtitles, look.Chapters) { OneSound = Screen?.Calms is true, Even = Screen?.Evens is true && !Uneven.Contains(path) ? wish.Even : null };
     }
 
     public Task<Playing> Start(string id, string path, PlayScreen screen, Wish wish, CancellationToken cancel = default)

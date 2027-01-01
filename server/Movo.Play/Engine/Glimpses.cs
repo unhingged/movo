@@ -10,8 +10,8 @@ namespace Movo.Play;
 enum GlimpseEnd { Made, Never, Later, Room }
 
 /// <summary>
-/// Short silent pieces of the films in the library, for the top of Home on a TV: twenty seconds from the first fifth of a film. movo makes them itself, one at a time and gently, while nobody
-/// watches. Each lies in the data folder under the id of its title, with a small file beside it that says what it was made from. That one is written last, and without it there is no piece.
+/// Short pieces of the films in the library, for the top of Home on a TV: twenty seconds from the first fifth of a film, with their sound. movo makes them itself, one at a time and gently, while
+/// nobody watches. Each lies in the data folder under the id of its title, with a small file beside it that says what it was made from. That one is written last, and without it there is no piece.
 /// They can be made again at any time, so no backup has them.
 /// </summary>
 sealed class Glimpses : IGlimpses
@@ -35,8 +35,11 @@ sealed class Glimpses : IGlimpses
     readonly DataFolder data;
     readonly long most;
 
-    /// <summary>Of is the path without saying it, Size and Time are those of the film, and Bytes is how large the piece is.</summary>
-    internal sealed record Kept(GlimpseEnd End, string Of, long Size, long Time, long Bytes, int Tries, DateTimeOffset? Again)
+    /// <summary>
+    /// Of is the path without saying it, Size and Time are those of the film, and Bytes is how large the piece is. Sound: whether the piece has one. Null is a piece from a movo that made them all
+    /// without, and then Tries and Again count how often movo tried to give it one.
+    /// </summary>
+    internal sealed record Kept(GlimpseEnd End, string Of, long Size, long Time, long Bytes, int Tries, DateTimeOffset? Again, bool? Sound = null)
     {
         [JsonIgnore] public long UsedAt { get; set; }
     }
@@ -44,7 +47,7 @@ sealed class Glimpses : IGlimpses
     public Glimpses(DataFolder data, IConfiguration settings, Programs programs, Films films, Shelf shelf, Abilities abilities, TimeProvider clock, ILogger<Glimpses> log)
     {
         (this.data, this.programs, this.films, this.shelf, this.abilities, this.clock, this.log, Folder) = (data, programs, films, shelf, abilities, clock, log, data.In("glimpses"));
-        // One takes 1 to 7 MB. 0 is none at all
+        // One takes 1 to 8 MB. 0 is none at all
         most = settings.GetValue<long?>("Play:GlimpseRoom") ?? 2L << 30;
         try
         {
@@ -93,7 +96,7 @@ sealed class Glimpses : IGlimpses
     {
         if (most <= 0) return;
         lock (wanted)
-            foreach (var id in titleIds.Where(id => !kept.TryGetValue(id, out var k) || k.End is GlimpseEnd.Room).Reverse())
+            foreach (var id in titleIds.Where(id => !kept.TryGetValue(id, out var k) || k.End is GlimpseEnd.Room || IsMute(k)).Reverse())
             {
                 wanted.Remove(id);
                 wanted.AddFirst(id);
@@ -107,6 +110,7 @@ sealed class Glimpses : IGlimpses
     public (string File, string Mark)? Take(string titleId)
     {
         if (!kept.TryGetValue(titleId, out var k) || k.End is not GlimpseEnd.Made || !File.Exists(Piece(titleId))) return null;
+        shownAt[titleId] = clock.GetTimestamp();
         var now = clock.GetUtcNow();
         if (now.UtcTicks - k.UsedAt > TimeSpan.TicksPerHour)
         {
@@ -118,12 +122,20 @@ sealed class Glimpses : IGlimpses
         return (Piece(titleId), $"{k.Time:x}-{k.Bytes:x}");
     }
 
-    /// <summary>What somebody looks at and doesn't have one, the last one first.</summary>
-    public IReadOnlyList<string> Wanted() { lock (wanted) return [.. wanted]; }
+    /// <summary>What somebody looks at and doesn't have one, the last one first, and behind those the ones that are still without sound.</summary>
+    public IReadOnlyList<string> Wanted() { lock (wanted) return [.. wanted.OrderBy(Mute)]; }
     void Done(string titleId) { lock (wanted) wanted.Remove(titleId); }
 
     /// <summary>Whether something is to do for this title. Asked: somebody looks at it, so it also comes when it had to go once.</summary>
     public bool Lacks(string titleId, bool asked = false) => !kept.TryGetValue(titleId, out var k) || k.End is GlimpseEnd.Later && k.Again <= clock.GetUtcNow() || asked && k.End is GlimpseEnd.Room;
+
+    bool IsMute(Kept k) => k is { End: GlimpseEnd.Made, Sound: null } && (k.Again is null || k.Again <= clock.GetUtcNow());
+
+    /// <summary>There is a piece, and it is from the time when they had no sound. It stays until the new one is ready.</summary>
+    public bool Mute(string titleId) => kept.TryGetValue(titleId, out var k) && IsMute(k);
+
+    /// <summary>All of those, and the one that was on a screen last is the first.</summary>
+    public IReadOnlyList<string> Mutes() => [.. kept.Where(k => IsMute(k.Value)).OrderByDescending(k => k.Value.UsedAt).Select(k => k.Key)];
 
     /// <summary>The file a piece is taken from. Of a series it is always the first episode, so that nothing is given away. Of several copies it is the one with the least work.</summary>
     public static string? From(Holding title)
@@ -136,23 +148,36 @@ sealed class Glimpses : IGlimpses
 
     // ---------- Making one ----------
 
-    /// <summary>True when there is a piece now. Stopped in the middle, nothing of it stays, and it begins anew next time.</summary>
-    public async Task<bool> Make(string titleId, string path, CancellationToken cancel)
+    /// <summary>
+    /// True when there is a piece now. Stopped in the middle, nothing of it stays, and it begins anew next time. Speaks chooses one of the sounds it is given, by its id. Without it, or when it has no
+    /// answer, it is the one the file begins with.
+    /// </summary>
+    public async Task<bool> Make(string titleId, string path, CancellationToken cancel, Func<IReadOnlyList<PlaySound>, string?>? speaks = null)
     {
         if (Stamp(path) is not var (size, time)) { Done(titleId); return false; }
         Directory.CreateDirectory(Folder);
         // Never the same names: on some disks a file that was just deleted is still there for a moment
-        var (first, second) = (Path.Combine(Folder, $"{Ids.New()}.part"), Path.Combine(Folder, $"{Ids.New()}.part"));
+        var (first, second, heard) = (Path.Combine(Folder, $"{Ids.New()}.part"), Path.Combine(Folder, $"{Ids.New()}.part"), Path.Combine(Folder, $"{Ids.New()}.part"));
+        var old = kept.GetValueOrDefault(titleId) is { End: GlimpseEnd.Made } had && File.Exists(Piece(titleId)) ? had : null;
         try
         {
-            var end = await Make(path, first, second, cancel);
+            var (end, sound) = await Make(path, first, second, heard, speaks, cancel);
             // It was replaced while this worked, or somebody is still copying it. The library says when it has changed
             if (Stamp(path) != (size, time)) { Done(titleId); return false; }
             var tries = end is GlimpseEnd.Later ? (kept.GetValueOrDefault(titleId)?.Tries ?? 0) + 1 : 0;
             if (tries >= Tries) end = GlimpseEnd.Never;
             var made = end is GlimpseEnd.Made;
+            // The silent one is better than none. It isn't tried again, unless the film came too slowly
+            if (old is not null && !made)
+            {
+                Write(titleId, old with { Sound = end is GlimpseEnd.Later ? null : false, Tries = tries, Again = end is GlimpseEnd.Later ? clock.GetUtcNow() + Rest : null }, old.UsedAt);
+                Done(titleId);
+                return true;
+            }
+
+            if (old is not null) await Unseen(titleId, cancel);
             if (made) File.Move(first, Piece(titleId), true);
-            Write(titleId, new(end, Ids.Hash(path)[..32], size, time, made ? new FileInfo(Piece(titleId)).Length : 0, tries, end is GlimpseEnd.Later ? clock.GetUtcNow() + Rest : null));
+            Write(titleId, new(end, Ids.Hash(path)[..32], size, time, made ? new FileInfo(Piece(titleId)).Length : 0, tries, end is GlimpseEnd.Later ? clock.GetUtcNow() + Rest : null, made ? sound : null), old?.UsedAt);
             if (made) Shrink(titleId);
             Done(titleId);
             return made;
@@ -161,13 +186,28 @@ sealed class Glimpses : IGlimpses
         {
             Clear(first);
             Clear(second);
+            Clear(heard);
         }
     }
 
-    async Task<GlimpseEnd> Make(string path, string first, string second, CancellationToken cancel)
+    /// <summary>
+    /// A screen that is in the middle of the old one would get the end of the new one. It is over soon, and a screen that shows it again and again doesn't hold this up for long. Whoever starts a film
+    /// meanwhile doesn't look at it any more, and the new one is finished, so then it takes its place at once.
+    /// </summary>
+    async Task Unseen(string titleId, CancellationToken cancel)
     {
-        if (await films.Of(path, cancel) is not { } f) return GlimpseEnd.Later;
-        if (f.Shown < Shortest || f.Picture.Under is Light.DolbyVision || f.Picture.Width * (long)f.Picture.Height is <= 0 or > Making.MostPoints) return GlimpseEnd.Never;
+        for (var i = 0; i < 60 && shownAt.TryGetValue(titleId, out var at) && clock.GetElapsedTime(at) < TimeSpan.FromSeconds(25) && !cancel.IsCancellationRequested; i++)
+            await Task.Delay(TimeSpan.FromSeconds(2), cancel).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    readonly ConcurrentDictionary<string, long> shownAt = new(StringComparer.Ordinal);
+
+    async Task<(GlimpseEnd End, bool Sound)> Make(string path, string first, string second, string heard, Func<IReadOnlyList<PlaySound>, string?>? speaks, CancellationToken cancel)
+    {
+        // Whole, because what an older movo read doesn't say yet which sound describes the picture
+        if (await films.Of(path, cancel, whole: true) is not { } f) return (GlimpseEnd.Later, false);
+        if (f.Shown < Shortest || f.Picture.Under is Light.DolbyVision || f.Picture.Width * (long)f.Picture.Height is <= 0 or > Making.MostPoints) return (GlimpseEnd.Never, false);
+        var sound = Telling.Plain(f) is { Count: > 0 } plain ? f.Sounds.FirstOrDefault(s => s.Id == (speaks?.Invoke(plain) ?? plain.FirstOrDefault(p => p.On)?.Id)) ?? f.Sounds.First(s => s.Id == plain[0].Id) : null;
         var calm = f.Picture.Under is not Light.Normal;
         if (calm) shelf.Lay(Colours.File(f.Picture.Under is Light.Hlg), () => Colours.Table(f.Picture.Under is Light.Hlg));
         var zscale = calm && (await abilities.Of(cancel)).Zscale;
@@ -182,13 +222,13 @@ sealed class Glimpses : IGlimpses
         {
             if (b - a < Moments.Lasts) continue;
             var (place, late) = await Choose(a, b);
-            if (late) return GlimpseEnd.Later;
+            if (late) return (GlimpseEnd.Later, false);
             if (place is null) continue;
             shape ??= await Shape();
-            if (await Finish(place, Bars.Stay(shape, place.Pictures) ? shape : Inside.All) is { } end) return end;
+            if (await Finish(place, Bars.Stay(shape, place.Pictures) ? shape : Inside.All) is { } end) return (end, place.Sound is not null);
         }
 
-        return GlimpseEnd.Never;
+        return (GlimpseEnd.Never, false);
 
         // Late: the file comes too slowly, or not at all
         async Task<(Place? Place, bool Late)> Choose(double a, double b)
@@ -211,15 +251,40 @@ sealed class Glimpses : IGlimpses
             foreach (var n in Moments.Places(shots).Take(3))
             {
                 var at = Math.Max(0, a + n * Every - Before);
-                var raw = await programs.Quietly(Making.Grey(path, f, at, Math.Min(Around, f.Shown - at), speed, zscale), (long)(Around * 32) * Moments.Size, Read * Patience, path, Trouble, cancel);
+                var raw = await Grey(at);
+                // A sound that can't be read must not cost the film its piece
+                if (raw is { Length: 0 } && sound is not null)
+                {
+                    sound = null;
+                    raw = await Grey(at);
+                }
+
                 if (raw is null) return (null, true);
                 var all = Enumerable.Range(0, raw.Length / Moments.Size).Select(i => raw[(i * Moments.Size)..((i + 1) * Moments.Size)]).ToList();
-                if (Moments.Best(all, speed) is { } m && (best is null || m.Worth > best.Moment.Worth)) best = new(at, m, m.AtCut ? all[m.First - 1] : null, all.GetRange(m.First, m.Count));
+                if (Moments.Best(all, speed) is { } m)
+                {
+                    var aloud = sound is null ? null : await Part((m.First + 0.25) / speed, (m.Count - 0.5) / speed);
+                    // Silence isn't wrong, and among good places one where somebody speaks is better. Without any sound in the film all are the same
+                    var silent = aloud is not null && Loud.Quiet(aloud) > 0.5;
+                    if (best is null || (!m.Good, silent, -m.Worth).CompareTo((!best.Moment.Good, best.Silent, -best.Moment.Worth)) < 0) best = new(at, m, m.AtCut ? all[m.First - 1] : null, all.GetRange(m.First, m.Count), aloud, silent);
+                }
+
                 // The next place costs as much again, and a film in 4K would take minutes
-                if (best is { Moment.Good: true } || best is not null && clock.GetElapsedTime(began) > Enough) break;
+                if (best is { Moment.Good: true, Silent: false } || best is not null && clock.GetElapsedTime(began) > Enough) break;
             }
 
             return (best, false);
+
+            Task<byte[]?> Grey(double at) =>
+                programs.Quietly(Making.Grey(path, f, at, Math.Min(Around, f.Shown - at), speed, zscale, sound, heard), (long)(Around * 32) * Moments.Size, Read * Patience, path, Trouble, cancel);
+
+            // Only what belongs to the piece. The file is small, and the next place writes over it
+            async Task<byte[]?> Part(double from, double lasts)
+            {
+                if (!File.Exists(heard)) return null;
+                var (all, start, length) = (await File.ReadAllBytesAsync(heard, cancel), (int)Math.Round(from * Loud.Rate) * 4, (int)Math.Ceiling(lasts * Loud.Rate) * 4);
+                return start >= all.Length ? null : all[start..Math.Min(all.Length, start + length)];
+            }
         }
 
         // Without its black bars. A place that can't be read says nothing, and then the picture rather stays as it is
@@ -242,7 +307,9 @@ sealed class Glimpses : IGlimpses
         {
             // A quarter of a picture later, because the times in a file are rounded. So it begins with the first or the second picture of the scene, and never with the last one of the scene before
             var (at, lasts) = (p.At + (p.Moment.First + 0.25) / speed, (p.Moment.Count - 0.5) / speed);
-            if (await programs.Quietly(Making.Piece(path, f, at, lasts, inside, Widest, Rate, zscale, first), 1024, Work * Patience, path, Trouble, cancel) is not { } said) return GlimpseEnd.Later;
+            if (p.Sound is not null) await File.WriteAllBytesAsync(heard, p.Sound, cancel);
+            var aloud = p.Sound is null ? null : new Making.Aloud(heard, 0, Loud.By(Loud.Of(p.Sound)));
+            if (await programs.Quietly(Making.Piece(path, f, at, lasts, inside, Widest, Rate, zscale, aloud, first), 1024, Work * Patience, path, Trouble, cancel) is not { } said) return GlimpseEnd.Later;
             // Nothing came out, or only half of it. That can also be a full disk, or one that went away
             if (!File.Exists(first) || await Wait(first, cancel) is not { } wait) return GlimpseEnd.Later;
             if (wait > Soon)
@@ -262,8 +329,8 @@ sealed class Glimpses : IGlimpses
         void Trouble(string why) => log.LogDebug("A piece of a film: {Trouble}", why);
     }
 
-    /// <summary>Before is the last picture of the scene before it.</summary>
-    sealed record Place(double At, Moment Moment, byte[]? Before, IReadOnlyList<byte[]> Pictures);
+    /// <summary>Before is the last picture of the scene before it. Sound is what is to be heard meanwhile, and Silent says that this is hardly anything.</summary>
+    sealed record Place(double At, Moment Moment, byte[]? Before, IReadOnlyList<byte[]> Pictures, byte[]? Sound, bool Silent);
 
     /// <summary>How long somebody waits for it on a slow line. Null when it can't be read.</summary>
     async Task<double?> Wait(string piece, CancellationToken cancel)
@@ -275,12 +342,14 @@ sealed class Glimpses : IGlimpses
         return Moments.Wait(packets.EnumerateArray().Select(p => ((long)(Real(p, "pos") + Real(p, "size")), Real(p, "pts_time"))), Slow);
     }
 
-    void Write(string titleId, Kept said)
+    /// <summary>Used is when somebody saw the one before. Its new one counts as seen then, and not now.</summary>
+    void Write(string titleId, Kept said, long? used = null)
     {
         var file = Beside(titleId);
         File.WriteAllText(file + ".part", JsonSerializer.Serialize(said, Json.Options));
         File.Move(file + ".part", file, true);
-        said.UsedAt = clock.GetUtcNow().UtcTicks;
+        said.UsedAt = used ?? clock.GetUtcNow().UtcTicks;
+        if (used is { } at) File.SetLastWriteTimeUtc(file, new DateTime(at, DateTimeKind.Utc));
         kept[titleId] = said;
     }
 
@@ -294,7 +363,7 @@ sealed class Glimpses : IGlimpses
         {
             if (size <= most * 9 / 10) return;
             size -= k.Bytes;
-            Write(id, k with { End = GlimpseEnd.Room, Bytes = 0 });
+            Write(id, k with { End = GlimpseEnd.Room, Bytes = 0, Sound = null, Tries = 0, Again = null });
             Clear(Piece(id));
         }
     }

@@ -48,7 +48,7 @@ sealed class Plan : IAsyncDisposable
             var parts = order.One ? cuts.Along(frame) : Cuts.Even(each, facts.Shown);
             // A few frames earlier, because the first ones of a new sound aren't clean
             var before = voice.Way is Way.Copy ? 0 : frame * 6;
-            Sounds[voice.Sound.Id] = new(voice.Sound.Id, Folder, parts, true, false, async (n, early, own) =>
+            Sounds[voice.Id] = new(voice.Id, Folder, parts, true, false, async (n, early, own) =>
             {
                 var at = Math.Max(0, parts.Starts[n] - before - early);
                 var given = own ? null : await Given(voice.Sound.Index, 2, voice.Sound.Codec, at);
@@ -94,7 +94,7 @@ sealed class Plan : IAsyncDisposable
     public void Prepare()
     {
         Picture?.Prepare(Picture.Cuts.At(From));
-        if (Order.On is { } on && Sounds.TryGetValue(on.Id, out var sound)) sound.Prepare(sound.Cuts.At(From));
+        if (Order.Heard is { } on && Sounds.TryGetValue(on, out var sound)) sound.Prepare(sound.Cuts.At(From));
     }
 
     // ---------- Playlists ----------
@@ -115,8 +115,8 @@ sealed class Plan : IAsyncDisposable
         var list = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
         if (From > 0) list.Append("#EXT-X-START:TIME-OFFSET=").Append(N(From)).Append(",PRECISE=YES\n");
         foreach (var v in Order.Voices)
-            list.Append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=").Append(Quoted($"{v.Sound.Index}. {Telling.Name(v.Sound)}")).Append(Tongue.Code(v.Sound.Language) is { } l ? $",LANGUAGE=\"{l}\"" : "")
-                .Append(v.Sound == Order.On ? ",DEFAULT=YES,AUTOSELECT=YES" : ",DEFAULT=NO,AUTOSELECT=NO").Append(CultureInfo.InvariantCulture, $",CHANNELS=\"{v.Channels}\",URI=\"{v.Sound.Id}.m3u8\"\n");
+            list.Append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=").Append(Quoted($"{v.Sound.Index}. {Telling.Name(v.Sound)}{v.Even switch { PlayEven.Little => ", a little even", PlayEven.Lot => ", a lot even", _ => "" }}")).Append(Tongue.Code(v.Sound.Language) is { } l ? $",LANGUAGE=\"{l}\"" : "")
+                .Append(v.Id == Order.Heard ? ",DEFAULT=YES,AUTOSELECT=YES" : ",DEFAULT=NO,AUTOSELECT=NO").Append(CultureInfo.InvariantCulture, $",CHANNELS=\"{v.Channels}\",URI=\"{v.Id}.m3u8\"\n");
         var texts = Words.Where(w => !w.Drawn).ToList();
         // None is called FORCED: Apple's player fetches such a one by itself. movo's players choose and draw them, so it would only be read twice, and in some files that means the whole film
         foreach (var (w, i) in texts.Select((w, i) => (w, i)))

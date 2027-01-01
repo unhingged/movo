@@ -8,6 +8,20 @@ To update, type this in the folder with your compose file. Your data stays, and 
 docker compose pull && docker compose up -d
 ```
 
+## 0.6.0
+
+1 January 2027
+
+### New
+- The previews that play by themselves on a TV now have sound, a little quieter than the film. You can turn it off in the TV app's settings. movo also gives the ones it made before their sound, one after the other while nobody watches. That can take a few days in a large library.
+- movo can make the sound of a film more even: voices come forward, and loud scenes and music go down. The server can do it from this version on. The button for it comes with the next version of the apps and the browser.
+- Where movo turns surround sound into stereo, for example on a slow connection, voices are easier to understand. You don't have to turn anything on for that.
+
+### Fixed
+- While movo started after an update, nothing answered for about eight seconds. Now it says that it is starting until it is ready.
+- The list of what you haven't seen yet came slowly the first time after a start.
+- Films with MP3 or other sound of 44,100 samples a second could be silent on an Apple TV when you jumped far into them.
+
 ## 0.5.1
 
 1 January 2027

@@ -5,6 +5,9 @@ using Movo.Contracts;
 namespace Movo.Play;
 
 /// <summary>Where each person is in what they watch. Everything here is about whoever asks, and nobody else is ever told.</summary>
+/// <summary>People has one place for each of them.</summary>
+internal sealed record Household(IReadOnlyList<ChoiceRow?> People, string? Own);
+
 public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalogue catalogue, IEngine engine, Live live, TimeProvider clock, ILogger<Places> log)
 {
     /// <summary>Less than a minute is only a look, and at 92 % the rest is the credits.</summary>
@@ -275,6 +278,18 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
         return await db.Set<ChoiceRow>().AsNoTracking().Where(c => c.PersonId == personId && (c.TitleId == titleId || c.TitleId == "")).OrderByDescending(c => c.TitleId).FirstOrDefaultAsync(cancel);
     }
 
+    /// <summary>
+    /// What everybody who uses this movo chose last of all, null for those who never did, and the language the title was made in. Not what they chose for this title: everybody can hear a piece of a
+    /// film, and it must not say that somebody here has watched it in Hungarian.
+    /// </summary>
+    internal async Task<Household> Everybody(string titleId, CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var people = await db.People.AsNoTracking().Select(p => p.Id).ToListAsync(cancel);
+        var chose = await db.Set<ChoiceRow>().AsNoTracking().Where(c => c.TitleId == "").ToDictionaryAsync(c => c.PersonId, cancel);
+        return new([.. people.Select(p => chose.GetValueOrDefault(p))], await Own(titleId, cancel));
+    }
+
     internal async Task Choose(string personId, string titleId, Action<ChoiceRow> change, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
@@ -297,6 +312,26 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
     {
         try { return await Try(async () => (await catalogue.Title(titleId, cancel)).OriginalLanguage, cancel) is { Length: 2 } code ? System.Globalization.CultureInfo.GetCultureInfo(code, predefinedOnly: true).EnglishName : null; }
         catch (System.Globalization.CultureNotFoundException) { return null; }
+    }
+
+    internal async Task<PlayEven> Even(string sessionId, CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await db.Set<EvenRow>().AsNoTracking().FirstOrDefaultAsync(e => e.SessionId == sessionId, cancel))?.Even ?? PlayEven.Off;
+    }
+
+    internal async Task Evens(string sessionId, PlayEven even, CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        await db.InTurn(async () =>
+        {
+            // Signed out meanwhile
+            if (!await db.Sessions.AnyAsync(s => s.Id == sessionId, cancel)) return;
+            var row = await db.Set<EvenRow>().FindAsync([sessionId], cancel);
+            if (row is null) db.Add(new EvenRow { SessionId = sessionId, Even = even });
+            else row.Even = even;
+            await db.SaveChangesAsync(cancel);
+        }, cancel);
     }
 
     /// <summary>The newest place of everybody who watches, until it is saved.</summary>

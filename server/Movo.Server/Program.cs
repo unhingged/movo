@@ -18,7 +18,8 @@ WebApplication app;
 for (var listening = false;;)
 {
     // In there it copies its data after an update, and takes it over
-    using (Meanwhile.Open(settings)) app = await MovoHost.Build(args, MovoHost.Find());
+    var meanwhile = Meanwhile.Open(settings);
+    app = await MovoHost.Build(args, MovoHost.Find(), b => Opening.Last(b.Services, meanwhile));
     var ending = app.Services.GetRequiredService<Ending>();
     try { await app.StartAsync(); }
     catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException) { return Taken(said); }

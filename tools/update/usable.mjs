@@ -1,6 +1,7 @@
 // After an update movo is usable right away. The version that people have gets a full data folder, then the new one starts over it on a slow disk, and a clock runs:
 //   within 5 s     a line in the log, and something answers at the port
-//   within 30 s    signing in, who I am, Discover, a title, the library and the start of a film, each in less than a second
+//   until then     nobody is left without an answer for longer than a second: an app that hears nothing says that movo is gone
+//   within 30 s    signing in, who I am, Discover, a title, the library, the best rated and the start of a film, each in less than a second, also the first time
 //   after that     the same for some minutes, also thirty at once, while movo does its work in the background and makes a backup
 //   little memory  all of this once more with 1 GB, which is full of files that were read before. Linux keeps those, and on Windows Docker's Linux keeps them until nothing is left
 //   busy           and once more while something else wants both processors and the whole disk all the time. movo gets half of the disk then, so the start may take twice as long and an answer 3 s
@@ -11,6 +12,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { Worker } from 'node:worker_threads';
 import { FIRST, nameOf, world, yearOf } from './world.mjs';
 
 const flags = {}, plain = []; for (let i = 2; i < process.argv.length; i++) { const a = process.argv[i]; if (a === '--keep') flags.keep = true; else if (a.startsWith('--')) flags[a.slice(2)] = process.argv[++i]; else plain.push(a); }
@@ -90,10 +92,19 @@ d.commit(); d.close()`, `${scratch}/movo.db`, size('base', 200)], { encoding: 'u
 
 // ---------- The clock ----------
 const SCREEN = { kind: 'browser', containers: ['mp4', 'mkv'], video: [{ codec: 'h264', width: 3840, height: 2160, depth: 8 }], hdr: [], sound: [{ codec: 'aac', channels: 6 }], most: null };
-const asks = (n) => [['who I am', nora, '/api/me'], ['Discover', nora, '/api/discover'], ['a title', ben, `/api/titles/m-${FIRST + (n * 37) % FILMS}`], ['the library', nora, '/api/library']];
+const asks = (n) => [['who I am', nora, '/api/me'], ['Discover', nora, '/api/discover'], ['a title', ben, `/api/titles/m-${FIRST + (n * 37) % FILMS}`], ['the library', nora, '/api/library'], ['the best rated', nora, '/api/play/unseen?take=60&order=best']];
 const film = async (n) => { const titleId = `m-${FIRST + (n * 53) % FILMS}`, r = await ask(ben, '/api/play', { method: 'POST', body: { titleId, screen: SCREEN, season: null, episode: null, fileId: null, from: 0, sound: null, most: null } }); if (r.body?.id) await ask(ben, `/api/play/${r.body.id}`, { method: 'DELETE' }); return r; };
 const watched = async (what, asking) => { let saw; const late = setTimeout(() => (saw = meanwhile()), SECOND), r = await asking(); clearTimeout(late); return { what, ...r, saw }; };
 const round = async (n) => { const all = [await watched('signing in', () => signIn({ name: nora.name, password: nora.password }))]; for (const [what, who, path] of asks(n)) all.push(await watched(what, () => ask(who, path))); all.push(await watched('the start of a film', () => film(n))); return all; };
+/** Asks again and again from now on, until movo itself answers: the longest time without any answer after the first one. In a thread of its own, because this one often waits for Docker. */
+const silence = () => new Promise((tell) => new Worker(`(async () => {
+  let last, all = 0, most = 0, at = 0; const from = Date.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let own = false; !own && Date.now() - from < 900000; await wait(20)) {
+    const said = await fetch('${base}/api/me', { headers: { connection: 'close' }, signal: AbortSignal.timeout(60000) }).then(async (r) => (await r.text(), r.status), () => 0), now = Date.now();
+    if (!said) continue; if (last && now - last > most) { most = now - last; at = now - from; } last = now; all++; own = said === 200;
+  }
+  require('node:worker_threads').parentPort.postMessage({ all, most: most / 1000, at: at / 1000, until: (last - from) / 1000 });
+})()`, { eval: true }).on('message', tell));
 // Signing in comes from another browser every time. The same one would end its session from before
 /** What goes on in the container when an answer takes more than a second: the files that movo writes or flushes in that moment, where the kernel tells that, the films it looks into, and how long everybody waits for the disk and the processors. */
 const meanwhile = () => docker('exec', N, 'bash', '-c', `[ $(uname -m) = aarch64 ] && calls='64 writes|68 writes|82 flushes|83 flushes' || calls='1 writes|18 writes|74 flushes|75 flushes'
@@ -117,12 +128,14 @@ async function clock(how, minutes, kind, backup) {
   // What was just fetched is still in the computer's memory
   root(fresh, `find /app /usr/share/dotnet -type f -exec cat {} + > /dev/null; ${kind === 'little' ? 'truncate -s 3G /media/large' : 'touch /media/busy; chown 1000 /media/busy'}`);
   if (kind) { start(fresh, next, [...how, '--entrypoint', 'sh'], ['-c', `${BEFORE[kind]}; exec movo`]); await until('everything is as movo should find it', () => docker('exec', N, 'test', '-s', '/tmp/begins').code === 0, 300); }
-  const from = Date.now(), since = () => (Date.now() - from) / 1000; if (!kind) start(fresh, next, how); let line, answer, works, last;
+  const from = Date.now(), since = () => (Date.now() - from) / 1000, silent = silence(); if (!kind) start(fresh, next, how); let line, answer, works, last, first;
   const watch = (async () => { while (line === undefined && since() < 900) { if (log()) line = since(); else await wait(100); } })();
   while (answer === undefined && since() < 900) { const r = await ask(null, '/live/ready', { most: SECOND }); if (r.status) answer = since(); else await wait(50); } await watch; const wrote = written(); if (kind) console.log(`      ${docker('exec', N, 'cat', '/tmp/begins').out}`);
   ok(line < 5, `the first line in the log after ${line?.toFixed(1)} s (at most 5)`); ok(answer < 5, `the first answer after ${answer?.toFixed(1)} s (at most 5), movo had written ${wrote} MB`);
-  for (let n = 1; works === undefined && since() < 900; n++) { const signed = { what: 'signing in', ...await signIn(nora) }; if (signed.status === 200) await signIn(ben); last = [signed, ...(signed.status === 200 ? await round(n) : [])]; if (!last.some(bad)) works = since(); else await wait(500); if (works === undefined && since() > answer + 90) break; }
+  for (let n = 1; works === undefined && since() < 900; n++) { const signed = { what: 'signing in', ...await signIn(nora) }; if (signed.status === 200) await signIn(ben); last = [signed, ...(signed.status === 200 ? await round(n) : [])]; if (signed.status === 200) first ??= last; if (!last.some(bad)) works = since(); else await wait(500); if (works === undefined && since() > answer + 90) break; }
   ok(works < ready_, `everything works after ${works?.toFixed(1) ?? `more than ${since().toFixed(0)}`} s (at most ${ready_}): ${last.map(say).join(', ')}`);
+  ok(first && !first.some(bad), `the first time anybody asked: ${first?.filter(bad).map(say).join(', ') || 'nothing took longer'}`);
+  const heard = await silent; ok(heard.most < most / SECOND, `from the first answer until movo's own after ${heard.until.toFixed(1)} s nobody waited longer than ${heard.most.toFixed(2)} s for one (less than ${most / SECOND}), ${heard.all} asked${heard.most > 0.5 ? `, and the longest ended after ${heard.at.toFixed(1)} s` : ''}`);
 
   // Every night at 3, and whenever somebody wants one, movo copies its whole database. People watch films then too
   const all = [], ends = Date.now() + minutes * 60 * SECOND, made = backup && wait(minutes * 20 * SECOND).then(() => ask(nora, '/api/backup', { method: 'POST', most: 600 * SECOND })); let crowd = 0;

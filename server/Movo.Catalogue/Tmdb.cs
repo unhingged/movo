@@ -431,6 +431,17 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         return (await db.Set<Answer>().AsNoTracking().Where(a => paths.Keys.Contains(a.Key)).ToListAsync(cancel)).ToDictionary(a => paths[a.Key], a => JsonSerializer.Deserialize<Full>(a.Json, Snake)!);
     }
 
+    sealed class Count { public string Key { get; init; } = ""; public int? Votes { get; init; } }
+
+    /// <summary>How many people rated these, as far as their pages say. 0 for whatever has no page yet.</summary>
+    public async Task<IReadOnlyDictionary<string, int>> Votes(IReadOnlyCollection<string> titleIds, CancellationToken cancel)
+    {
+        var paths = titleIds.ToDictionary(AboutPath);
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var said = (await db.Database.SqlQueryRaw<Count>("""SELECT "Key", json_extract("Json", '$.vote_count') AS "Votes" FROM "CatalogueAnswers" WHERE "Key" IN (SELECT value FROM json_each({0}))""", JsonSerializer.Serialize(paths.Keys)).ToListAsync(cancel)).ToDictionary(c => c.Key, c => c.Votes ?? 0);
+        return paths.ToDictionary(p => p.Value, p => said.GetValueOrDefault(p.Key));
+    }
+
     /// <summary>What movo asks since 0.1.1 has more parts. The answers stay where an older movo has put them, or a library of thousands would have to be asked for again at once.</summary>
     static string Question(string titleId) =>
         $"{AboutPath(titleId).Replace(",images&", $",images,{(Read(titleId).Kind is TitleKind.Movie ? "release_dates" : "content_ratings")},watch/providers&", StringComparison.Ordinal)}&include_video_language={string.Join(',', Pages.Languages.Keys)},null";

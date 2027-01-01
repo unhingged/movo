@@ -44,6 +44,13 @@ static partial class Telling
     public static PlayTracks Tracks(Facts f, IReadOnlyList<Words> beside) => new([.. f.Sounds.Select(s => new TrackSound(s.Language, Name(s), s.Channels, s.Atmos, Describes(s), s.Comment))],
         [.. beside.Concat(f.Words).Where(w => w.Codec is not "unknown").Select(w => new TrackWords(w.Language, Name(w), Deaf(w), Few(w)))]);
 
+    /// <summary>Those that simply belong to the film: nobody talks about it, nobody says what is to be seen, and movo can read them.</summary>
+    public static IReadOnlyList<PlaySound> Plain(Facts f)
+    {
+        var all = f.Sounds.Where(s => s is { Comment: false, Codec: not "unknown", Channels: > 0 } && !Describes(s)).Select(s => s.Id).ToHashSet();
+        return [.. Sounds(f, f.Sounds.FirstOrDefault(s => s.First)).Where(s => all.Contains(s.Id))];
+    }
+
     public static IReadOnlyList<PlaySound> Sounds(Facts f, Sound? on) => [.. f.Sounds.Select(s => new PlaySound(s.Id, s.Language, Name(s), s.Codec, s.Channels, s == on))];
 
     /// <summary>Those that lie beside the film come first: somebody put them there, or movo did.</summary>

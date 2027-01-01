@@ -31,6 +31,12 @@ public sealed class PlayModule : IModule
             c.HasKey(x => new { x.PersonId, x.TitleId });
             c.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Cascade);
         });
+        model.Entity<EvenRow>(e =>
+        {
+            e.ToTable("PlayEvens");
+            e.HasKey(x => x.SessionId);
+            e.HasOne<Session>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<TakenOutRow>(t =>
         {
             t.ToTable("PlayTakenOut");

@@ -15,7 +15,7 @@ public sealed record VideoLook(double Length, int Height, IReadOnlyList<string> 
 }
 
 /// <summary>What somebody wants to see of a file. Sound and Burn are ids the engine gave before. Most is in kbit a second, and null is no limit.</summary>
-public sealed record Wish(double From, string? Sound = null, int? Most = null, string? Burn = null);
+public sealed record Wish(double From, string? Sound = null, int? Most = null, string? Burn = null, PlayEven Even = PlayEven.Off);
 
 /// <summary>Url begins with /api/play/s/ and holds the token.</summary>
 public sealed record Playing(
@@ -28,6 +28,8 @@ public sealed record Playing(
     public PlayStrip? Strip { get; init; }
     /// <summary>Another sound needs another address.</summary>
     public bool OneSound { get; init; }
+    /// <summary>How even the sound is now. Null when it can't be for this film or this screen.</summary>
+    public PlayEven? Even { get; init; }
 }
 
 /// <summary>How many films may be converted at the same time. The engine reads it whenever somebody starts or changes something, and what runs already goes on.</summary>

@@ -11,6 +11,7 @@ public sealed class CatalogueModule : IModule
         // The key goes with every question, so an answer that points somewhere else is not followed
         services.AddHttpClient(Tmdb.Client, c => { c.Timeout = TimeSpan.FromSeconds(12); c.MaxResponseContentBufferSize = 8 << 20; })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+        services.AddHostedService<ReadLoop>();
         services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Finder>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Scan>().AddSingleton<Pages>().AddSingleton<Asks>();
         services.AddSingleton<ICatalogue>(s => s.GetRequiredService<Titles>()).AddSingleton<ILibrary>(s => s.GetRequiredService<Library>());
         services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>().AddHostedService<FolkLoop>();

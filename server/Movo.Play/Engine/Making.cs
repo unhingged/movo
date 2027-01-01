@@ -1,4 +1,5 @@
 using System.Globalization;
+using Movo.Contracts;
 
 namespace Movo.Play;
 
@@ -118,31 +119,41 @@ static class Making
 
     /// <summary>
     /// Every picture of a short time, small and grey, from 0 for black to 255 for white, whatever shape the film has. Nobody has asked for it, so it takes one core. A film in 4K is read a little
-    /// carelessly: what that leaves in a picture can't be seen in one this small, and it saves a quarter of the work.
+    /// carelessly: what that leaves in a picture can't be seen in one this small, and it saves a quarter of the work. The sound of the same time goes into a file of its own, because the film is being
+    /// read anyway: bare stereo, as <see cref="Loud"/> wants it, and always as long as the pictures. Voices come from the speaker in the middle, so that one counts fully and those behind only half.
     /// </summary>
-    public static string[] Grey(string path, Facts f, double at, double lasts, double speed, bool zscale)
+    public static string[] Grey(string path, Facts f, double at, double lasts, double speed, bool zscale, Sound? sound = null, string? to = null)
     {
         var calm = f.Picture.Under is Light.Hdr10 or Light.Hdr10Plus or Light.Hlg;
-        var steps = $"{(f.Picture.Woven ? "bwdif=mode=send_frame," : "")}fps={N(speed)},scale={Moments.Wide}:{Moments.High}:flags=area{(calm ? "" : $":{Matrix(f)}:out_range=pc")}";
+        var steps = $"{(f.Picture.Woven ? "bwdif=mode=send_frame," : "")}fps={N(speed)}:start_time=0,scale={Moments.Wide}:{Moments.High}:flags=area{(calm ? "" : $":{Matrix(f)}:out_range=pc")}";
         if (calm) steps += "," + Calmer(f.Picture.Under is Light.Hlg, zscale) + ",scale=out_range=pc";
         return
         [
             "-threads", "1", "-filter_threads", "1", "-max_pixels", N(MostPoints), .. f.Picture.Unit > 1080 ? (string[])["-skip_loop_filter", "all"] : [], .. f.Picture.Speed > 31 ? (string[])["-skip_frame", "noref"] : [],
             .. From(f, at)[1..], "-t", N(lasts), .. Programs.In(path, f.Form), "-map", $"0:{f.Picture.Index}", "-vf", steps + ",format=gray", "-f", "rawvideo", "pipe:1",
+            .. sound is null || to is null ? (string[])[] :
+            [
+                "-map", $"0:{sound.Index}", "-af", $"aresample={Loud.Rate}:async=1:min_hard_comp=0.1:first_pts=0:osf=flt:ochl=stereo:clev=1:slev=0.5:lfe_mix_level=0,volume={N(Loud.Softer)},apad=whole_dur={N(lasts)}", "-t", N(lasts),
+                "-c:a", "pcm_s16le", "-f", "s16le", "-y", "file:" + to,
+            ],
         ];
     }
 
     static string Matrix(Facts f) => $"in_color_matrix={(f.Picture.Unit >= 720 ? "bt709" : "bt601")}";
 
     /// <summary>
-    /// The piece itself: a normal picture without sound, at most this wide, and its head in front so that it begins at once. Rate is the most it takes in any one second, in kbit, so a slow line
-    /// never has to wait for a wild scene.
+    /// The piece itself: a normal picture, at most this wide, and its head in front so that it begins at once. Rate is the most the picture takes in any one second, in kbit, so a slow line never has
+    /// to wait for a wild scene. Heard is the sound movo has read already, and null for a piece without.
     /// </summary>
-    public static string[] Piece(string path, Facts f, double at, double lasts, Inside inside, int wide, int rate, bool zscale, string to)
+    public static string[] Piece(string path, Facts f, double at, double lasts, Inside inside, int wide, int rate, bool zscale, Aloud? heard, string to)
     {
-        List<string> steps = [];
+        // In a file as TV stations send it, a jump ends behind the picture that the next ones need. So it goes a little further back, and what is too early falls away
+        var back = f.Form is "mpegts" or "mpeg" ? Math.Min(3, at) : 0;
+        List<string> steps = back > 0 ? [$"trim=start={N(back)},setpts=PTS-{N(back)}/TB"] : [];
         if (f.Picture.Woven) steps.Add("bwdif=mode=send_frame");
         if (f.Picture.Speed > 31) steps.Add("framestep=2");
+        // The jump ends between two pictures. The first one counts from the beginning, like the sound, and all others keep their time
+        steps.Add("setpts=if(N\\,PTS\\,0)");
         if (!inside.Whole) steps.Add($"crop=w=trunc(iw*{N(inside.Wide)}/2)*2:h=trunc(ih*{N(inside.High)}/2)*2:x=iw*{N(inside.Left)}:y=ih*{N(inside.Top)}");
         var calm = f.Picture.Under is Light.Hdr10 or Light.Hdr10Plus or Light.Hlg;
         // What a picture says about the shape of its points counts, and afterwards they are square
@@ -150,14 +161,28 @@ static class Making
         if (calm) steps.Add(Calmer(f.Picture.Under is Light.Hlg, zscale) + "," + (zscale ? "zscale=matrix=709:range=tv:dither=ordered" : "scale=out_color_matrix=bt709:out_range=tv"));
         return
         [
-            "-y", "-threads", "1", "-filter_threads", "1", "-max_pixels", N(MostPoints), .. From(f, at)[1..], .. Programs.In(path, f.Form), "-map", $"0:{f.Picture.Index}", "-t", N(lasts), "-vf", string.Join(',', [.. steps, Square]),
+            "-y", "-threads", "1", "-filter_threads", "1", "-max_pixels", N(MostPoints), .. From(f, at - back)[1..], .. Programs.In(path, f.Form),
+            .. heard is null ? (string[])[] : ["-ss", N(heard.At), "-ar", N(Loud.Rate), "-ac", "2", .. Programs.In(heard.File, "s16le")],
+            "-map", $"0:{f.Picture.Index}", .. heard is null ? (string[])[] : ["-map", "1:0", "-af", Even(heard.By, lasts), "-c:a", "aac", "-b:a", "128k"], "-t", N(lasts), "-vf", string.Join(',', [.. steps, Square]),
             .. Small264(rate, Math.Min(f.Picture.Speed, 60) / (f.Picture.Speed > 31 ? 2 : 1), to),
         ];
     }
 
-    /// <summary>The same piece once more, lighter, and narrower if it was wide. From the piece and not from the film, because reading a film in 4K again is most of the work.</summary>
+    /// <summary>Sound that lies in a file, as <see cref="Grey"/> writes it. At is where the piece begins in it, and By by how many dB it gets louder.</summary>
+    public sealed record Aloud(string File, double At, double By);
+
+    /// <summary>
+    /// As loud as every other piece, without a click at the beginning or the end. The same for all of it, because a voice that gets louder while somebody speaks sounds wrong. Only a bang that would be
+    /// too loud is held down.
+    /// </summary>
+    static string Even(double by, double lasts) =>
+        $"aformat=sample_fmts=fltp:channel_layouts=stereo,volume={N(Math.Pow(10, by / 20) / Loud.Softer)},alimiter=limit={N(Loud.Top)}:level=disabled:attack=5:release=80,afade=t=in:d={N(Fade)},afade=t=out:st={N(lasts - Fade)}:d={N(Fade)}";
+
+    const double Fade = 0.3;
+
+    /// <summary>The same piece once more, lighter, and narrower if it was wide. From the piece and not from the film, because reading a film in 4K again is most of the work. Its sound stays as it is.</summary>
     public static string[] Lighter(string from, double speed, int wide, int rate, string to) =>
-        ["-y", "-threads", "1", "-filter_threads", "1", .. Programs.In(from, "mov"), "-map", "0:0", "-vf", $"scale=min({N(wide)}\\,iw):-2:flags=bicubic,{Square}", .. Small264(rate, speed, to)];
+        ["-y", "-threads", "1", "-filter_threads", "1", .. Programs.In(from, "mov"), "-map", "0:0", "-map", "0:a?", "-c:a", "copy", "-vf", $"scale=min({N(wide)}\\,iw):-2:flags=bicubic,{Square}", .. Small264(rate, speed, to)];
 
     /// <summary>What a picture says about itself counts more than what the encoder is told, so an old film without a word about its colours gets it here.</summary>
     const string Square = "setsar=1,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
@@ -204,15 +229,21 @@ static class Making
     // ---------- The sound ----------
 
     /// <summary>Each frame comes as a piece of its own. For a new sound, at has to be a whole number of frames.</summary>
-    public static string[] Heard(string path, Facts f, Voice v, double at, bool given = false) =>
-    [
-        .. Film(path, f, v.Way is Way.Copy ? Math.Max(0, at - 0.2) : at, given), "-map", Only(v.Sound.Index, given),
-        .. v.Way is Way.Copy ? (string[])["-c:a", "copy"] :
+    public static string[] Heard(string path, Facts f, Voice v, double at, bool given = false)
+    {
+        var steps = Evening.Steps(v);
+        return
         [
-            // Holes and a late beginning are filled with silence, and at the end it goes on until the picture ends
-            "-af", $"{(given && at > 0 ? $"atrim=start={N(f.Start + at)}," : "")}aresample=48000:async=1:min_hard_comp=0.1:first_pts={((long)Math.Round((f.Start + at) * 48000)).ToString(CultureInfo.InvariantCulture)},apad", "-ac", N(v.Channels),
-            .. v.Way is Way.Eac3 ? (string[])["-c:a", "eac3", "-b:a", "640k"] : ["-c:a", "aac", "-b:a", v.Channels > 2 ? "384k" : v.Channels == 2 ? "192k" : "96k"],
-        ],
-        .. Shift(f), .. Pieces, "+frag_every_frame+delay_moov" + Each, "pipe:1",
-    ];
+            // ffmpeg evens Dolby sound a little by itself, and players that get it untouched don't. Where movo makes it anew anyway it stays, or a step could be less even than none
+            .. v.Bare && v.Sound.Codec is "ac3" or "eac3" ? (string[])["-drc_scale", "0"] : [],
+            .. Film(path, f, v.Way is Way.Copy ? Math.Max(0, at - 0.2) : at, given), "-map", Only(v.Sound.Index, given),
+            .. v.Way is Way.Copy ? (string[])["-c:a", "copy"] :
+            [
+                // Holes and a late beginning are filled with silence, and at the end it goes on until the picture ends. ffmpeg counts first_pts in the rate that comes in, so that is changed before
+                "-af", $"{(given && at > 0 ? $"atrim=start={N(f.Start + at)}," : "")}aresample=48000{(steps is null && v.Sound.Rate is 48000 ? ":" : ",aresample=")}async=1:min_hard_comp=0.1:first_pts={((long)Math.Round((f.Start + at) * 48000)).ToString(CultureInfo.InvariantCulture)},{(steps is null ? "" : steps + ",")}apad", "-ac", N(v.Channels),
+                .. v.Way is Way.Eac3 ? (string[])["-c:a", "eac3", "-b:a", "640k"] : ["-c:a", "aac", "-b:a", v.Channels > 2 ? "384k" : v.Channels == 2 ? "192k" : "96k"],
+            ],
+            .. Shift(f), .. Pieces, "+frag_every_frame+delay_moov" + Each, "pipe:1",
+        ];
+    }
 }

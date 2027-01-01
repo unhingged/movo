@@ -78,8 +78,17 @@ public sealed partial class Pages
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var skip = without.ToHashSet();
-        var all = (await db.Set<HeldTitle>().Where(t => t.GoneAt == null).Join(db.Set<Known>(), t => t.TitleId, k => k.Id, (t, k) => new { k.Id, k.Rating }).ToListAsync(cancel)).Where(k => !skip.Contains(k.Id)).ToList();
-        var votes = await finder.Votes([.. all.Select(k => k.Id)], cancel);
+        var all = (await db.Set<HeldTitle>().Where(t => t.GoneAt == null).Join(db.Set<Known>(), t => t.TitleId, k => k.Id, (t, k) => new { k.Id, k.Rating }).ToListAsync(cancel)).Where(k => !skip.Contains(k.Id)).OrderByDescending(k => k.Rating).ToList();
+        // How many rated a title stands in its page, and a large library has thousands of those. So it reads from the top, always all with the same rating, until there are enough
+        var votes = new Dictionary<string, int>();
+        for (var some = 2 * take; votes.Count < all.Count && votes.Values.Count(v => v >= Enough) < take; some *= 2)
+        {
+            var last = all[Math.Min(some, all.Count) - 1].Rating;
+            string[] more = [.. all.Skip(votes.Count).TakeWhile(k => k.Rating >= last || last is null).Select(k => k.Id)];
+            foreach (var (id, count) in await tmdb.Votes(more, cancel)) votes[id] = count;
+        }
+
+        all.RemoveRange(votes.Count, all.Count - votes.Count);
         string[] best = [.. all.OrderBy(k => k.Rating is null ? 2 : votes.GetValueOrDefault(k.Id) < Enough ? 1 : 0).ThenByDescending(k => k.Rating).ThenByDescending(k => votes.GetValueOrDefault(k.Id)).ThenBy(k => k.Id, StringComparer.Ordinal).Take(take).Select(k => k.Id)];
         var known = await db.Set<Known>().AsNoTracking().Where(k => best.Contains(k.Id)).ToDictionaryAsync(k => k.Id, cancel);
         var had = await tmdb.Had(best, cancel);

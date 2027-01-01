@@ -1,11 +1,17 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Movo.Contracts;
+using Movo.Fakes;
 
 namespace Movo.Tests;
 
@@ -51,6 +57,54 @@ public sealed class OpeningTests
         var movo = new TcpListener(IPAddress.Loopback, port);
         movo.Start();
         movo.Stop();
+    }
+
+    sealed class Part : IModule
+    {
+        public ConcurrentQueue<string?> By { get; } = [];
+        public void Services(IServiceCollection services, IConfiguration settings) { }
+        public void Endpoints(IEndpointRouteBuilder api) => api.MapGet("/library", (Caller me) => { By.Enqueue(me.Name); return By.Count; });
+    }
+
+    [Fact]
+    public async Task Whoever_asks_while_movo_takes_its_port_always_hears_something_and_movo_has_asked_itself_before()
+    {
+        var folder = Directory.CreateTempSubdirectory("movo-test-").FullName;
+        try
+        {
+            // She is there from an earlier start. movo looks for its owner as soon as its parts are made
+            await using (var before = await MovoHost.Build(["--port", "0", "--data", folder], [new StandIns()]))
+            await using (var db = await before.Services.GetRequiredService<IDbContextFactory<Db>>().CreateDbContextAsync())
+            {
+                db.People.Add(new() { Id = "nora", Name = "Nora", Role = Role.Owner, JoinedAt = DateTimeOffset.UtcNow });
+                await db.SaveChangesAsync();
+            }
+
+            var (part, meanwhile) = (new Part(), Meanwhile.Open(Settings())!);
+            await using var app = await MovoHost.Build(["--port", "0", "--data", folder], [part, new StandIns()], b => Opening.Last(b.Services, meanwhile));
+
+            // Every question comes over a connection of its own, and one that breaks off ends the test
+            using var http = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.Zero }) { BaseAddress = new($"http://127.0.0.1:{meanwhile.Port}") };
+            var asks = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+            {
+                var said = new List<HttpStatusCode>();
+                while (said.LastOrDefault() is not HttpStatusCode.OK)
+                {
+                    using var answer = await http.GetAsync("/live/ready");
+                    said.Add(answer.StatusCode);
+                }
+
+                return said;
+            })).ToList();
+            await Task.Delay(200);
+            await app.StartAsync();
+            foreach (var said in await Task.WhenAll(asks).WaitAsync(TimeSpan.FromSeconds(30)))
+                Assert.Equal([HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK], said.Distinct());
+            Assert.Equal(["Nora"], part.By);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/library")).StatusCode);
+            await app.StopAsync();
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     [Fact]

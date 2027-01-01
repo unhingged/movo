@@ -119,7 +119,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         try
         {
             var old = show.Plan;
-            var plan = await Make(show.Path, show.Facts, show.Screen, wish, cancel);
+            var plan = await Make(show.Path, show.Facts, show.Screen, wish, cancel, old.Order.Apart);
             // Every sound is in the list already, so the player changes by itself and the picture goes on
             if (Same(old.Order, plan.Order))
             {
@@ -156,7 +156,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         }
         finally { show.Turn.Release(); }
 
-        static bool Same(Order a, Order b) => a with { On = null, Why = b.Why, Voices = b.Voices } == b with { On = null } && a.Voices.SequenceEqual(b.Voices);
+        static bool Same(Order a, Order b) => a with { On = null, Even = b.Even, Why = b.Why, Voices = b.Voices } == b with { On = null } && a.Voices.SequenceEqual(b.Voices);
     }
 
     public event Action<string>? Drawn;
@@ -219,16 +219,16 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
             else foreach (var lane in show.Plan.Lanes) await lane.Rested(Idle);
     }
 
-    async Task<Plan> Make(string path, Facts f, PlayScreen screen, Wish wish, CancellationToken cancel)
+    async Task<Plan> Make(string path, Facts f, PlayScreen screen, Wish wish, CancellationToken cancel, bool apart = false)
     {
         wish = wish with { From = Math.Clamp(double.IsFinite(wish.From) ? wish.From : 0, 0, Math.Max(0, f.Shown - 1)) };
         IReadOnlyList<double> keys = [];
-        var order = Choice.Of(f, screen, wish, true, false);
+        var order = Choice.Of(f, screen, wish, true, false, apart);
         if (order is { How: PlayHow.Repack }) keys = await films.Cuts(path, f, cancel);
         if (order is { How: PlayHow.Convert } || order is { How: PlayHow.Repack } && keys.Count == 0)
         {
             able ??= await abilities.Of(cancel);
-            order = Choice.Of(f, screen, wish, false, able.Hevc);
+            order = Choice.Of(f, screen, wish, false, able.Hevc, apart);
             if (order is { Calm: true }) shelf.Lay(Colours.File(f.Picture.Under is Light.Hlg), () => Colours.Table(f.Picture.Under is Light.Hlg));
         }
 
@@ -246,7 +246,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
     Playing Tell(Show show, double from)
     {
         var (f, plan) = (show.Facts, show.Plan);
-        return new(plan.Order.How, plan.Order.Why, plan.Url, plan.Picture is not null, Math.Clamp(double.IsFinite(from) ? from : 0, 0, f.Length), plan.Picture is null ? f.Length : f.Shown, Telling.Facts(f), Telling.Sounds(f, plan.Order.On), Telling.Subtitles(plan.Words, plan.Token), Telling.Chapters(f)) { Rate = (int)Math.Min(int.MaxValue, f.Rate / 1000), Strip = strips.Of(show.Path, plan.Token), OneSound = plan.Order.One };
+        return new(plan.Order.How, plan.Order.Why, plan.Url, plan.Picture is not null, Math.Clamp(double.IsFinite(from) ? from : 0, 0, f.Length), plan.Picture is null ? f.Length : f.Shown, Telling.Facts(f), Telling.Sounds(f, plan.Order.On), Telling.Subtitles(plan.Words, plan.Token), Telling.Chapters(f)) { Rate = (int)Math.Min(int.MaxValue, f.Rate / 1000), Strip = strips.Of(show.Path, plan.Token), OneSound = plan.Order.One, Even = plan.Order.Even };
     }
 
     // ---------- Sending ----------
@@ -400,7 +400,7 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
         ".mp4" => "video/mp4", ".mov" => "video/quicktime", ".mkv" => "video/x-matroska", ".webm" => "video/webm", ".ts" or ".m2ts" => "video/mp2t", ".avi" => "video/x-msvideo", _ => "application/octet-stream",
     };
 
-    [GeneratedRegex(@"^(picture|film|in-\d{1,4})(?:-(\d{1,6})\.m4s|\.(m3u8|mp4))$")] private static partial Regex Piece();
+    [GeneratedRegex(@"^(picture|film|in-\d{1,4}(?:-little|-lot)?)(?:-(\d{1,6})\.m4s|\.(m3u8|mp4))$")] private static partial Regex Piece();
     [GeneratedRegex(@"^words/((?:in|by)-[0-9a-f]{1,12})(?:/(\d{1,6}))?\.(vtt|m3u8)$")] private static partial Regex Subtitle();
 
     [GeneratedRegex(@"^strip/(\d{1,4})\.jpg$")] private static partial Regex Small();

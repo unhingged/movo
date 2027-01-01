@@ -4,14 +4,24 @@ namespace Movo.Play;
 
 enum Way { Copy, Aac, Eac3 }
 
-/// <summary>One sound and what happens to it.</summary>
-sealed record Voice(Sound Sound, Way Way, int Channels);
+/// <summary>One sound and what happens to it. Id is its name in the addresses. Bare: without even sound this screen gets it untouched, so nothing else may change only because movo makes it anew.</summary>
+sealed record Voice(Sound Sound, Way Way, int Channels, PlayEven Even = PlayEven.Off, bool Bare = false)
+{
+    public string Id => Named(Sound, Even);
+
+    public static string Named(Sound s, PlayEven even) => even switch { PlayEven.Little => s.Id + "-little", PlayEven.Lot => s.Id + "-lot", _ => s.Id };
+}
 
 /// <summary>
 /// What will be done with a film for one screen. Codec, Width, Height and Rate (kbit a second) are of a new picture and mean nothing while the old one is copied. Calm: HDR becomes a normal
 /// picture. Vision: the screen shows Dolby Vision. Strip: what only a Dolby Vision screen understands is left out. One: the picture and the chosen sound come in the same parts, in one list.
+/// Even: how even the chosen sound is, and null when it can't be. Apart: only for that it isn't the file as it is.
 /// </summary>
-sealed record Order(PlayHow How, IReadOnlyList<string> Why, bool Copy, string Codec, int Width, int Height, int Rate, bool Calm, bool Vision, bool Strip, IReadOnlyList<Voice> Voices, Sound? On, Words? Burn, bool One = false);
+sealed record Order(PlayHow How, IReadOnlyList<string> Why, bool Copy, string Codec, int Width, int Height, int Rate, bool Calm, bool Vision, bool Strip, IReadOnlyList<Voice> Voices, Sound? On, Words? Burn, bool One = false, PlayEven? Even = null, bool Apart = false)
+{
+    /// <summary>The name of the chosen sound in the addresses.</summary>
+    public string? Heard => On is null ? null : Voice.Named(On, Even ?? PlayEven.Off);
+}
 
 /// <summary>Chooses the least work that lets a screen play a film, and says why. It only thinks: it reads nothing and starts nothing.</summary>
 static class Choice
@@ -20,8 +30,11 @@ static class Choice
     static readonly (int Height, int Rate, int From)[] Steps = [(2160, 22000, 16000), (1080, 9000, 5500), (720, 5000, 2600), (480, 2200, 1100), (360, 1000, 0)];
     const int ForSound = 200;
 
-    /// <summary>Null when this screen can't show the film's colours, whatever movo does.</summary>
-    public static Order? Of(Facts f, PlayScreen screen, Wish wish, bool cuts, bool hevc)
+    /// <summary>
+    /// Null when this screen can't show the film's colours, whatever movo does. Apart: it goes in parts already because of even sound, and stays so without it, so that nothing has to begin again
+    /// while somebody tries both.
+    /// </summary>
+    public static Order? Of(Facts f, PlayScreen screen, Wish wish, bool cuts, bool hevc, bool apart = false)
     {
         var (p, why) = (f.Picture, new List<string>());
         var most = wish.Most;
@@ -48,7 +61,11 @@ static class Choice
         var chosen = on is null || on.First || screen.Kind is not ScreenKind.Browser;
         // The same picture, but Apple's players only know it by the other name
         var named = p.Tag is not "hev1" and not "dvhe" || screen.Kind is ScreenKind.Android or ScreenKind.AndroidTv;
-        if (copy && !calms && contained && chosen && named && (on is null || Hears(screen, on))) return new(PlayHow.AsIs, ["This screen plays the file as it is."], true, "", 0, 0, 0, false, light is Light.DolbyVision, false, [], on, null);
+        PlayEven? even = screen.Evens && on is not null ? wish.Even : null;
+        var whole = copy && !calms && contained && chosen && named && (on is null || Hears(screen, on));
+        // Never a new picture only for the sound
+        if (whole && !(Packs(p.Codec) && cuts)) even = null;
+        if (whole && (even is null || even is PlayEven.Off && !apart)) return new(PlayHow.AsIs, ["This screen plays the file as it is."], true, "", 0, 0, 0, false, light is Light.DolbyVision, false, [], on, null, Even: even);
 
         if (copy && !Packs(p.Codec)) { why.Add($"{Named(p.Codec)} pictures can't be sent in parts, so movo makes the picture anew."); copy = false; }
         else if (copy && !cuts) { why.Add("This file doesn't say where it can be cut, so movo makes its picture anew."); copy = false; }
@@ -59,11 +76,16 @@ static class Choice
         if (copy && !calms && !contained) why.Add($"This screen can't open {f.Container.ToUpperInvariant()} files, so movo wraps the film anew. The picture stays as it is.");
         if (copy && !calms && !chosen) why.Add("A browser can't change the sound inside a file, so movo sends picture and sound apart. The picture stays as it is.");
 
+        if (even is PlayEven.Little or PlayEven.Lot) why.Add($"Even sound is on, so movo makes the sound anew.{(copy && why.Count == 0 ? " The picture stays as it is." : "")}");
+        else if (whole) why.Add("movo sends picture and sound apart, so that even sound can come and go without a stop. Both stay as they are.");
+
         var voices = f.Sounds.Select(s => For(screen, s, f, most < 3000)).ToList();
         if (on is not null && voices.First(v => v.Sound == on) is { Way: not Way.Copy } voice && !Hears(screen, on))
             why.Add($"This screen can't play {Named(on.Codec)}{(Plays(screen, on) ? " with this many speakers" : "")}, so {(copy ? "only the sound is changed" : "the sound is changed too")}. It gets {(voice.Way is Way.Eac3 ? "Dolby Digital Plus" : voice.Channels > 2 ? "AAC surround" : "stereo")}.");
-        if (calms) voices = [.. voices.Where(v => v.Sound == on)];
-        if (copy) return new(PlayHow.Repack, why, true, p.Codec, p.Width, p.Height, 0, false, light is Light.DolbyVision, p.Vision is 7 || calms && p.Vision is not null, voices, on, null, calms);
+        if (calms) voices = on is null ? [] : [For(screen, on, f, most < 3000, even ?? PlayEven.Off)];
+        // They only stand in the list. movo makes one when a player asks for it
+        else if (even is not null) voices.AddRange(new[] { PlayEven.Little, PlayEven.Lot }.SelectMany(e => f.Sounds.Select(s => For(screen, s, f, most < 3000, e))));
+        if (copy) return new(PlayHow.Repack, why, true, p.Codec, p.Width, p.Height, 0, false, light is Light.DolbyVision, p.Vision is 7 || calms && p.Vision is not null, voices, on, null, calms, even, whole);
 
         // ---------- A new picture ----------
         // With a graphics card, HDR can stay HDR
@@ -79,7 +101,7 @@ static class Choice
         }
 
         var by = Math.Min(1, unit / (double)p.Unit);
-        return new(PlayHow.Convert, why, false, keeps ? "hevc" : "h264", Even(p.Width * by), Even(p.Height * by), rate, !keeps && p.Under is not Light.Normal, false, p.Vision is 7, voices, on, burn);
+        return new(PlayHow.Convert, why, false, keeps ? "hevc" : "h264", Even(p.Width * by), Even(p.Height * by), rate, !keeps && p.Under is not Light.Normal, false, p.Vision is 7, voices, on, burn, Even: even);
     }
 
     static int Even(double n) => Math.Max(16, (int)Math.Round(n / 2) * 2);
@@ -107,16 +129,17 @@ static class Choice
     static bool Plays(PlayScreen screen, Sound s) => screen.Sound.Any(x => x.Codec.Equals(s.Codec, StringComparison.OrdinalIgnoreCase));
     static bool Hears(PlayScreen screen, Sound s) => screen.Sound.Any(x => x.Codec.Equals(s.Codec, StringComparison.OrdinalIgnoreCase) && x.Channels >= s.Channels);
 
-    static Voice For(PlayScreen screen, Sound s, Facts f, bool slow)
+    static Voice For(PlayScreen screen, Sound s, Facts f, bool slow, PlayEven even = PlayEven.Off)
     {
         // On a slow line the sound may not take most of the room
-        if (slow && s.Bits is 0 or > 256_000) return new(s, Way.Aac, Math.Min(2, s.Channels));
+        if (slow && s.Bits is 0 or > 256_000 || slow && even is not PlayEven.Off) return new(s, Way.Aac, Math.Min(2, s.Channels), even);
         // Where it begins later than the picture or ends before it, silence has to fill the hole, and that is only possible in a new one
         var whole = s.Begins - f.Start < 0.3 && (s.Lasts is not { } lasts || s.Begins + lasts > f.Start + f.Shown - 1);
-        if (whole && Hears(screen, s) && s.Codec is "aac" or "ac3" or "eac3" or "opus" or "flac" or "mp3") return new(s, Way.Copy, s.Channels);
+        var bare = whole && Hears(screen, s) && s.Codec is "aac" or "ac3" or "eac3" or "opus" or "flac" or "mp3";
+        if (even is PlayEven.Off && bare) return new(s, Way.Copy, s.Channels);
         int Most(string codec) => screen.Sound.Where(x => x.Codec.Equals(codec, StringComparison.OrdinalIgnoreCase)).Select(x => x.Channels).DefaultIfEmpty(0).Max();
-        if (s.Channels > 2 && Most("eac3") >= 6) return new(s, Way.Eac3, 6);
-        return new(s, Way.Aac, s.Channels > 2 && Most("aac") >= 6 ? 6 : Math.Min(2, s.Channels));
+        if (s.Channels > 2 && Most("eac3") >= 6) return new(s, Way.Eac3, 6, even, bare);
+        return new(s, Way.Aac, s.Channels > 2 && Most("aac") >= 6 ? 6 : Math.Min(2, s.Channels), even, bare);
     }
 
     public static string Named(string codec) => codec.ToLowerInvariant() switch

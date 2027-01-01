@@ -31,14 +31,12 @@ public sealed class Finder : IDisposable
     static readonly JsonSerializerOptions Snake = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     readonly Tmdb tmdb;
     readonly IDbContextFactory<Db> dbs;
-    readonly TimeProvider clock;
     readonly SemaphoreSlim one = new(1);
     ConcurrentDictionary<string, Entry>? known;
-    DateTimeOffset since;
 
-    public Finder(Tmdb tmdb, IDbContextFactory<Db> dbs, TimeProvider clock)
+    public Finder(Tmdb tmdb, IDbContextFactory<Db> dbs)
     {
-        (this.tmdb, this.dbs, this.clock) = (tmdb, dbs, clock);
+        (this.tmdb, this.dbs) = (tmdb, dbs);
         tmdb.Learned += Learn;
     }
 
@@ -63,14 +61,18 @@ public sealed class Finder : IDisposable
 
     static Entry New(string id, TitleKind kind, int? year, int votes, IEnumerable<string> names) => new(id, kind, year, votes, [.. names.Distinct().Select(n => new Near.Name(n))]);
 
-    /// <summary>Read once, then kept up to date by every answer. Once a day it is read again, because TMDB's answers may not be kept for ever.</summary>
-    async Task<ConcurrentDictionary<string, Entry>> All(CancellationToken cancel)
+    /// <summary>Read once, then kept up to date by every answer. Whoever searches before <see cref="ReadLoop"/> has read it waits for it.</summary>
+    async Task<ConcurrentDictionary<string, Entry>> All(CancellationToken cancel) => known ?? await Read(false, cancel);
+
+    /// <param name="anew">Also when it was read before. Until that is done everybody searches in what was there.</param>
+    public Task Prepare(bool anew, CancellationToken cancel) => Read(anew, cancel);
+
+    async Task<ConcurrentDictionary<string, Entry>> Read(bool anew, CancellationToken cancel)
     {
-        if (known is { } all && clock.GetUtcNow() - since < TimeSpan.FromDays(1)) return all;
         await one.WaitAsync(cancel);
         try
         {
-            if (known is { } now && clock.GetUtcNow() - since < TimeSpan.FromDays(1)) return now;
+            if (!anew && known is { } now) return now;
             await using var db = await dbs.CreateDbContextAsync(cancel);
             // The pages of titles say what each is called elsewhere. SQLite takes only that out of them. An older movo asked for less of a page, so a title can have two
             var pages = (await db.Database.SqlQueryRaw<Row>("""
@@ -89,8 +91,7 @@ public sealed class Finder : IDisposable
                 read[k.Id] = New(k.Id, k.Kind, k.Year, Math.Max(page?.Votes ?? 0, listed?.Votes ?? 0), [k.Name, .. new[] { page?.First ?? listed?.First }.Concat(page?.Others is { } o ? JsonSerializer.Deserialize<List<OtherName>>(o, Snake)!.Select(x => x.Title) : []).OfType<string>()]);
             }
 
-            (known, since) = (read, clock.GetUtcNow());
-            return read;
+            return known = read;
         }
         finally { one.Release(); }
     }
@@ -128,13 +129,6 @@ public sealed class Finder : IDisposable
     /// <summary>The best known first, for the browser to look through while somebody types: its first name, its own, and how many rated it.</summary>
     public async Task<IReadOnlyDictionary<string, (int Votes, IReadOnlyList<string> Names)>> Famous(int count, IReadOnlySet<string> held, CancellationToken cancel) =>
         (await All(cancel)).Values.OrderByDescending(e => held.Contains(e.Id)).ThenByDescending(e => e.Votes).Take(count).ToDictionary(e => e.Id, e => (e.Votes, (IReadOnlyList<string>)[.. e.Names.Skip(1).Take(1).Select(n => n.Text)]));
-
-    /// <summary>How many people rated these, as far as movo has heard.</summary>
-    public async Task<IReadOnlyDictionary<string, int>> Votes(IReadOnlyCollection<string> ids, CancellationToken cancel)
-    {
-        var all = await All(cancel);
-        return ids.Distinct().ToDictionary(id => id, id => all.GetValueOrDefault(id)?.Votes ?? 0);
-    }
 
     // ---------- Finding ----------
 
@@ -300,5 +294,20 @@ public sealed class Finder : IDisposable
         var single = words.Where(w => w.Was.Length > 2).OrderByDescending(w => w.Is == w.Was).ThenByDescending(w => w.Was.Length).Select(w => Start(w.Is ?? w.Was));
         return new[] { words.Any(w => w.Is is not null && w.Is != w.Was) ? string.Join(' ', words.Select(w => w.Is ?? w.Was)) : "", string.Join(' ', words.Select(w => Start(w.Is ?? w.Was))) }
             .Concat(single).Append(words is [{ Was.Length: > 5 } only] ? only.Was[..3] : "").Where(w => w.Length > 0).Distinct().Take(3);
+    }
+}
+
+/// <summary>All names are in movo's memory before anybody searches. It takes seconds on a small computer, because it reads every answer movo has kept. Once a day it is done again, because those may not be kept for ever.</summary>
+public sealed class ReadLoop(IServiceScopeFactory scopes, ILogger<ReadLoop> log, Finder finder) : Loop(scopes, log)
+{
+    bool anew;
+    protected override TimeSpan Every => TimeSpan.FromDays(1);
+    protected override TimeSpan Begins => TimeSpan.FromSeconds(10);
+    protected override string What => "reading the names of titles";
+
+    public override async Task Once(IServiceProvider services, CancellationToken cancel)
+    {
+        await finder.Prepare(anew, cancel);
+        anew = true;
     }
 }

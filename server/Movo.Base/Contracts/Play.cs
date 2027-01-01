@@ -22,6 +22,8 @@ public sealed record PlayScreen(ScreenKind Kind, IReadOnlyList<string> Container
 {
     /// <summary>It has no HDR, but makes a normal picture of it by itself, as long as picture and sound come in one list. Then movo needn't convert the film.</summary>
     [Newer] public bool Calms { get; init; }
+    /// <summary>It knows <see cref="PlayStart.Even"/>, and finds every sound three times in the list. Without this movo neither offers even sound nor remembers it here.</summary>
+    [Newer] public bool Evens { get; init; }
 }
 
 // ---------- Playing ----------
@@ -33,7 +35,14 @@ public sealed record PlayAsk(string TitleId, PlayScreen Screen, int? Season = nu
 /// Another sound, other subtitles, a smaller picture, another place, or subtitles that are pictures in the picture (Burn). What is null stays as it is. Most 0 is no limit, and an empty
 /// Subtitle or Burn is none. movo remembers the languages of Sound and Subtitle for this person and this title.
 /// </summary>
-public sealed record PlayChange(string? Sound = null, int? Most = null, double? From = null, string? Burn = null, string? Subtitle = null);
+public sealed record PlayChange(string? Sound = null, int? Most = null, double? From = null, string? Burn = null, string? Subtitle = null)
+{
+    /// <summary>How even the sound is. movo remembers it for this person on this device, for every film. An older movo doesn't know it and changes nothing.</summary>
+    [Newer] public PlayEven? Even { get; init; }
+}
+
+/// <summary>Voices come forward, and loud scenes and music go down: not at all, a little or a lot. Little still sounds like a film, and Lot is for the night.</summary>
+public enum PlayEven { Off, Little, Lot }
 
 /// <summary>AsIs is the file itself. Repack only puts it into parts, and Convert makes another picture of it, which is work for the server.</summary>
 public enum PlayHow { AsIs, Repack, Convert }
@@ -92,6 +101,12 @@ public sealed record PlayStart(
     public PlayStrip? Strip { get; init; }
     /// <summary>Only the chosen sound is in what movo sends. Another one comes from another address, and the old one ends at once, as with another picture. Only said when it is so.</summary>
     [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OneSound { get; init; }
+    /// <summary>
+    /// How even the sound is now. Not said by an older movo, for a screen that doesn't know it, and for a film where it can't be, so then there is nothing to choose. Another one is asked for with
+    /// PUT /play/{id}. When the address stays, the player only changes its sound: the list holds all <see cref="Sounds"/> as they are, then all of them a little even, then all of them a lot, each
+    /// time in the same order.
+    /// </summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PlayEven? Even { get; init; }
     /// <summary>Those this person reads come first. Null when movo doesn't look for subtitles, or when this person may not ask.</summary>
     public IReadOnlyList<PlayFind>? Finds { get; init; }
 }

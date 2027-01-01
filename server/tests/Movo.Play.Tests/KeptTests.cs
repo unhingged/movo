@@ -25,7 +25,7 @@ public sealed class KeptTests
     static Task<int> Count(Theatre home) => home.App.With(async s =>
     {
         var db = s.GetRequiredService<Db>();
-        return await db.Set<PlaceRow>().CountAsync() + await db.Set<TakenOutRow>().CountAsync() + await db.Set<ChoiceRow>().CountAsync();
+        return await db.Set<PlaceRow>().CountAsync() + await db.Set<TakenOutRow>().CountAsync() + await db.Set<ChoiceRow>().CountAsync() + await db.Set<EvenRow>().CountAsync();
     });
 
     [Fact]
@@ -39,8 +39,12 @@ public sealed class KeptTests
         await Fine(nora.Send("DELETE", $"/api/play/carry-on/{Film}"));
         var (hers, theirs) = (await home.Start(nora, Horses), await home.Start(owner, Film));
         await nora.Send("PUT", $"/api/play/{hers.Id}", new PlayChange(Sound: "a1")).Read<PlayStart>();
-        // Two places, one taken out, and the language for the series and as chosen last
-        Assert.Equal(5, await Count(home));
+        var even = await nora.Send("POST", "/api/play", new PlayAsk(Film, Theatre.Screen with { Evens = true })).Read<PlayStart>();
+        await nora.Send("PUT", $"/api/play/{even.Id}", new PlayChange { Even = PlayEven.Lot }).Read<PlayStart>();
+        await home.Engine.End(even.Id);
+        before++;
+        // Two places, one taken out, the language for the series and as chosen last, and how even the sound is
+        Assert.Equal(6, await Count(home));
         await Theatre.Went(owner.Send("DELETE", "/api/people/nora"));
         Assert.Equal(1, await Count(home));
         Assert.Equal([hers.Id], home.Engine.Ended.Skip(before));

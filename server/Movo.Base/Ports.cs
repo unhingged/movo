@@ -138,7 +138,7 @@ public interface ILibrary
     Task<IDisposable> Hold(string titleId, CancellationToken cancel = default) => Task.FromResult<IDisposable>(new MemoryStream());
 }
 
-/// <summary>The short silent pieces of films that movo makes for the top of Home on a TV. Only titles of the library have one.</summary>
+/// <summary>The short pieces of films that movo makes for the top of Home on a TV. Only titles of the library have one.</summary>
 public interface IGlimpses
 {
     /// <summary>Whether this title has one now. No disk and no database is asked, because pages with hundreds of titles want to know.</summary>

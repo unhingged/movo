@@ -1309,6 +1309,7 @@ export interface PlayChange {
   from: number | null;
   burn: string | null;
   subtitle: string | null;
+  even?: PlayEven | null;
 }
 
 export interface PlayChapter {
@@ -1330,6 +1331,8 @@ export interface PlayEpisode {
   length: number | null;
   watched: boolean;
 }
+
+export type PlayEven = 'off' | 'little' | 'lot';
 
 export interface PlayFind {
   language: SubtitleLanguage;
@@ -1369,6 +1372,7 @@ export interface PlayScreen {
   sound: ScreenSound[];
   most: number | null;
   calms?: boolean;
+  evens?: boolean;
 }
 
 export interface PlaySettings {
@@ -1414,6 +1418,7 @@ export interface PlayStart {
   waits: EpisodeRef | null;
   strip: PlayStrip | null;
   oneSound?: boolean;
+  even?: PlayEven | null;
   finds: PlayFind[] | null;
 }
 
