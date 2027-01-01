@@ -8,6 +8,21 @@ To update, type this in the folder with your compose file. Your data stays, and 
 docker compose pull && docker compose up -d
 ```
 
+## 0.5.1
+
+1 January 2027
+
+### Fixed
+- After an update, movo can be used right away. It no longer copies preview pictures, films it had prepared and other things it can make again, it answers from the first moment, and it says in its log what it is doing. Before, the first start could take many minutes, and nothing told you why.
+- While movo was busy in the background, pages could fail after 15 seconds, and the apps then said that movo doesn't answer. Looking at something no longer waits for that.
+- While movo wrote a large file, such as a backup or a film it filed, nothing else could be saved for up to 15 seconds. It writes them in small pieces now, and a backup that was missed waits until nobody uses movo.
+- When something holds up the database, the log says what it was.
+- On a slow or busy disk, movo now answers much faster when several people use it at once.
+- A short message at the edge of the screen no longer catches a press that was meant for the button below it.
+
+### New
+- The guide has steps for Windows that keep Docker from taking all of the computer's memory.
+
 ## 0.5.0
 
 1 January 2027

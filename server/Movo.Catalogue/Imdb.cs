@@ -363,6 +363,7 @@ public sealed class ScoreLoop : Loop
         imdb.Soon = Nudge;
     }
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(3);
     protected override TimeSpan Every => TimeSpan.FromMinutes(15);
     public override Task Once(IServiceProvider services, CancellationToken cancel) => imdb.Look(cancel);
 }

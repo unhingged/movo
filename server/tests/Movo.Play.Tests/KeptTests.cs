@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -103,6 +104,30 @@ public sealed class KeptTests
         await Task.WhenAll(Enumerable.Range(0, 20).Select(i => Fine(nora.Send("PUT", $"/api/play/{start.Id}/place", new PlayPlace(1000 + i, true)))));
         Assert.InRange((await Title(nora, Film)).At!.Value, 1000, 1019);
         Assert.Equal(1, await Count(home));
+    }
+
+    /// <summary>The screen says its last place once and is gone. Longer than movo waits for the database, so the first try fails.</summary>
+    [Fact]
+    public async Task A_place_that_could_not_be_saved_is_not_lost()
+    {
+        await using var home = await Open();
+        var nora = await home.App.SignIn("Nora");
+        var start = await home.Start(nora, Film);
+        await using var other = new SqliteConnection($"Data Source={home.App.Services.GetRequiredService<DataFolder>().In("movo.db")}");
+        await other.OpenAsync();
+        await using (var holds = other.BeginTransaction())
+        {
+            var clock = Stopwatch.StartNew();
+            await Fine(nora.Send("DELETE", $"/api/play/{start.Id}?at=1900"));
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0, 5);
+            await Task.Delay(TimeSpan.FromSeconds(18) - clock.Elapsed);
+            Assert.Null((await Title(nora, Film)).At);
+            // Whoever goes on meanwhile begins there all the same
+            Assert.Equal(1890, (await home.Start(nora, Film)).From);
+        }
+
+        for (var i = 0; i < 100 && (await Title(nora, Film)).At is null; i++) await Task.Delay(200);
+        Assert.Equal(1900, (await Title(nora, Film)).At);
     }
 
     [Fact]

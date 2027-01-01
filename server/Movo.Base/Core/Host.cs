@@ -28,6 +28,8 @@ public sealed record DataFolder(string Path)
 public static class MovoHost
 {
     public static readonly string Version = typeof(MovoHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0";
+    /// <summary>Under this name the log file hears that movo is open. The window hears it in other words, for people.</summary>
+    public const string Opened = "Movo";
 
     /// <summary>Every module in the folder movo runs from. A stand-in steps back when the real part is there.</summary>
     public static IReadOnlyList<IModule> Find() =>
@@ -48,11 +50,12 @@ public static class MovoHost
         // The HTTP client's own log lines hold whole addresses, and those can hold keys
         builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning).AddFilter("Microsoft.AspNetCore", LogLevel.Warning).AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning)
             // movo says itself that it runs and where. That its keys lie next to its data is known: the folder is only for movo, and while movo can't write there it says so in its own words
-            .AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning).AddFilter("Microsoft.AspNetCore.DataProtection", level => level >= (gate.Trouble is null ? LogLevel.Error : LogLevel.None));
+            .AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning).AddFilter<Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider>(Opened, LogLevel.None).AddFilter("Microsoft.AspNetCore.DataProtection", level => level >= (gate.Trouble is null ? LogLevel.Error : LogLevel.None));
 
         var services = builder.Services;
         services.AddSingleton(data).AddSingleton(_ => gate).AddSingleton<Ending>();
-        services.AddDbContextFactory<Db>(o => Db.At(data, o));
+        var line = new Line();
+        services.AddSingleton(line).AddSingleton<Pulse>().AddHostedService<PulseRuns>().AddHostedService<Carry>().AddDbContextFactory<Db>(o => Db.At(data, o, line));
         services.AddDataProtection().SetApplicationName("movo").PersistKeysToFileSystem(new(data.In("keys")));
         services.AddAuthentication("session").AddScheme<AuthenticationSchemeOptions, SessionAuth>("session", null);
         services.AddAuthorization(Access.Policies);
@@ -63,7 +66,7 @@ public static class MovoHost
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<Bus>().AddSingleton<Live>().AddSingleton<Tries>().AddSingleton<Secrets>().AddSingleton<Proof>().AddSingleton<IHandle<DataRestored>>(s => s.GetRequiredService<Proof>()).AddHostedService<ProofLoop>().AddSingleton<IPasswordHasher<Person>, PasswordHasher<Person>>();
-        services.AddScoped<Sessions>().AddScoped<Settings>();
+        services.AddSingleton<Seen>().AddHostedService<SeenLoop>().AddScoped<Sessions>().AddScoped<Settings>();
         foreach (var module in modules)
         {
             services.AddSingleton(module);
@@ -87,12 +90,12 @@ public static class MovoHost
         app.Use(Small);
 
         var api = app.MapGroup("/api");
-        api.MapGet("/me", async (HttpContext c, Db db, Settings all, Proof proof, IConfiguration config) =>
+        api.MapGet("/me", async (HttpContext c, Db db, Settings all, Proof proof, Seen seen, IConfiguration config) =>
         {
             var server = await all.Get<ServerInfo>(c.RequestAborted);
             var me = Caller.Of(c.User) is { } caller ? await db.People.FindAsync([caller.Id], c.RequestAborted) : null;
             // People call their server "Nóra's movo", and that is nobody's business before they signed in
-            return new Me(me?.View(), server.SetupDone, me is null ? "" : server.Name, Version) { Key = me is null ? null : await proof.Half(c.RequestAborted), SharpStills = me is not null && config.SmallerPictures() };
+            return new Me(me is null ? null : seen.View(me), server.SetupDone, me is null ? "" : server.Name, Version) { Key = me is null ? null : await proof.Half(c.RequestAborted), SharpStills = me is not null && config.SmallerPictures() };
         }).AllowAnonymous();
         foreach (var module in modules) module.Endpoints(api);
         api.MapFallback(() => { throw Problem.Missing("There is nothing at this address."); }).AllowAnonymous();
@@ -150,10 +153,22 @@ public static class MovoHost
             // A page somewhere else can't send this header, so it can't act for somebody who is signed in here
             if (path.StartsWithSegments("/api") && !HttpMethods.IsGet(c.Request.Method) && !HttpMethods.IsHead(c.Request.Method) && c.Request.Headers["X-Movo"] != "1")
                 throw Problem.NotAllowed("This has to come from movo itself.");
-            await next(c);
+            if (c.GetEndpoint() is not RouteEndpoint { RoutePattern.RawText: { } address } || !path.StartsWithSegments("/api")) { await next(c); return; }
+            using var doing = Doing.Start($"{c.Request.Method} {address.TrimEnd('/')}", asked: true);
+            var question = Doing.Now!;
+            try { await next(c); }
+            finally { c.RequestServices.GetRequiredService<Pulse>().Answered(question); }
         }
         catch (Problem p) when (!c.Response.HasStarted) { await Say(p.Status, new(p.Code, p.Message, p.Field)); }
         catch (Exception e) when (e is BadHttpRequestException or JsonException && !c.Response.HasStarted) { await Say(400, new("request", "movo didn't understand that.", null)); }
+        // Nothing is broken, somebody else only wrote for too long
+        catch (Exception e) when (e.Busy())
+        {
+            c.RequestServices.GetRequiredService<ILogger<Db>>().SayBusy(e);
+            if (c.Response.HasStarted || c.RequestAborted.IsCancellationRequested) return;
+            c.Response.ContentLength = null;
+            await Say(503, new("busy", "movo is very busy right now, so this wasn't saved. Try again in a moment.", null));
+        }
         // Whoever left isn't waiting for an answer
         catch (Exception e) when (!c.Response.HasStarted && !c.RequestAborted.IsCancellationRequested)
         {

@@ -2,7 +2,7 @@
 
 People at home ask for a movie or a series. movo finds it, downloads it, puts it in the right folder and tells everybody when it can be watched. It is one program, it runs at home, and it is free and open source.
 
-**This is an early version, for trying out.** Its web app and server are finished and tested. There is no phone app yet, and nobody has run it on Windows or for a long time. An update keeps your data, and movo makes a copy of it first.
+**This is an early version, for trying out.** Its web app and server are finished and tested. There is no phone app yet, and nobody has run it for a long time. An update keeps your data, and movo makes a copy of it first.
 
 ## Try it on Windows
 
@@ -35,6 +35,41 @@ docker logs movo
 ```
 
 To stop everything, type `docker compose down`. Your settings stay. `docker compose down -v` deletes them too, but never your films.
+
+### Leave Windows enough memory
+
+Do this once when movo stays on a Windows computer with 16 GB of memory. Docker runs inside WSL 2, a small Linux within Windows, and that keeps the files it has just read in memory, until little is left for Windows, for movo and for everything else. These steps set a limit. They are only for Docker with WSL 2: in Docker Desktop's settings, under General, **Use the WSL 2 based engine** is on.
+
+**1. Open the file with the limit.** Open the Command Prompt and type this. If Notepad asks whether it should make a new file, say yes.
+
+```sh
+notepad "%UserProfile%\.wslconfig"
+```
+
+**2. Write these two lines into it and save it.** If the file has a line `[wsl2]` already, only write the second line below that one.
+
+```ini
+[wsl2]
+memory=6GB
+```
+
+**3. Close Docker Desktop.** Click its whale next to the clock with the right button and choose **Quit Docker Desktop**. Everything that runs in Docker stops for a moment now, also what belongs to other programs.
+
+**4. Stop WSL**, because it only reads the file when it starts. This also closes every other Linux window that you have open.
+
+```sh
+wsl --shutdown
+```
+
+**5. Wait ten seconds and open Docker Desktop again.** movo and the programs from its file start by themselves. If another one doesn't, start it as you did before.
+
+**6. See that it worked.** This shows a little less than 6 GB. If it shows more, look whether the file is really called `.wslconfig`, without `.txt` at the end.
+
+```sh
+docker info | findstr Memory
+```
+
+Microsoft describes the file [on its own page](https://learn.microsoft.com/windows/wsl/wsl-config#wslconfig). On newer computers you also find **WSL Settings** in the Start menu, and Microsoft recommends to change the memory there.
 
 ## Put movo on a computer that stays on
 
@@ -178,6 +213,7 @@ SABnzbd makes no image of its own. Its website names the one from linuxserver.io
 | `error while creating mount source path` | Your own folder isn't there. Look for a typing mistake in its path. |
 | `port is already allocated`, or `address already in use` | Something else uses 6686. Choose a free number and change the first one in the line, such as `"6687:6686"`. Then type `docker compose up -d` again. |
 | `movo can't save anything yet` | `mkdir movo` was left out, and on Linux the folder belongs to root now. The page shows the command that puts it right. |
+| Windows gets slow, or movo does, after some hours or days | Docker has taken most of the memory. [Give it a limit](#leave-windows-enough-memory). |
 | `could not select device driver "nvidia"` | The lines for an NVIDIA card are in your compose file, and Docker can't reach one. Go through [the steps](#films-that-a-screen-cant-show-as-they-are) again, or take the lines out. movo runs without them. |
 | `error gathering device information while adding custom device "/dev/dri"` | The lines for an Intel or AMD card are in your compose file, and there is none. Take them out. movo runs without them. |
 | movo doesn't find a program that runs on the same Linux computer | The program only listens to itself. Set its address to 0.0.0.0 in its own settings. A firewall may also be in between. |

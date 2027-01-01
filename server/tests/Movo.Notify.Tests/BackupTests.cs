@@ -261,8 +261,8 @@ public class BackupTests
         Assert.Empty(Directory.GetDirectories((await All(nora)).Folder));
     }
 
-    sealed class NeverOpens(IServiceScopeFactory scopes, IDbContextFactory<Db> dbs, DataFolder data, Secrets secrets, Microsoft.AspNetCore.DataProtection.KeyManagement.IKeyManager keys, Bus bus, Live live, TimeProvider clock, Microsoft.Extensions.Logging.ILogger<Backups> log)
-        : Backups(scopes, dbs, data, secrets, keys, bus, live, clock, new ConfigurationBuilder().Build(), log)
+    sealed class NeverOpens(IServiceScopeFactory scopes, IDbContextFactory<Db> dbs, DataFolder data, Secrets secrets, Microsoft.AspNetCore.DataProtection.KeyManagement.IKeyManager keys, Bus bus, Live live, TimeProvider clock, Pulse pulse, Microsoft.Extensions.Logging.ILogger<Backups> log)
+        : Backups(scopes, dbs, data, secrets, keys, bus, live, clock, new ConfigurationBuilder().Build(), pulse, log)
     {
         protected override Task<int> Opens(string probe) => throw new InvalidDataException("made up");
     }
@@ -303,6 +303,32 @@ public class BackupTests
         await nora.Send("PUT", "/api/backup/every", new SaveBackupEvery(BackupEvery.Week));
         await Days(14);
         Assert.InRange((await All(nora)).Backups.Count(b => b.MadeAt > all[0].MadeAt), 2, 3);
+    }
+
+    [Fact]
+    public async Task A_backup_that_is_missing_waits_until_nobody_uses_movo_but_not_until_two_are()
+    {
+        await using var home = await Home.Start();
+        var (nora, first) = await WithBackup(home);
+        async Task<int> After(DateTimeOffset when, bool used)
+        {
+            home.Clock.Now = when;
+            if (used) await nora.Send("GET", "/api/backup").Read<BackupsView>();
+            await home.Run<Backups>();
+            return (await All(nora)).Backups.Count(b => b.MadeAt > first.MadeAt);
+        }
+
+        // The computer was off in the night, and is turned on by somebody who wants to watch something. By the clock of this computer, because that is how the hour of the night is meant
+        var noon = new DateTimeOffset(home.Clock.Now.LocalDateTime.Date.AddDays(1).AddHours(12));
+        Assert.Equal(0, await After(noon, used: true));
+        Assert.Equal(0, await After(noon.AddMinutes(9), used: false));
+        // They are gone
+        Assert.Equal(1, await After(noon.AddMinutes(30), used: false));
+        // Somebody is always there: then it is made all the same before a second one would be missing
+        Assert.Equal(1, await After(noon.AddDays(1), used: true));
+        Assert.Equal(2, await After(noon.AddDays(2), used: true));
+        // At night it never waits
+        Assert.Equal(3, await After(noon.AddDays(2).AddHours(16), used: true));
     }
 
     [Fact]

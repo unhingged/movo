@@ -66,9 +66,26 @@ jobs:
           for i in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:5000/v2/ 2> /dev/null && break; sleep 0.2; done
           PLAIN=yes install/docker/publish.sh "$RUNNER_TEMP/images" localhost:5000/movo 0.0.0
 
+  # Whoever updates wants to use movo right away. The published version gets 2,000 films and a full data folder, and this one starts over it on a slow disk.
+  # When it isn't usable within the limits in tools/update/usable.mjs, nothing is published
+  usable:
+    name: Usable right after an update
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/tested-image
+
+      - name: Update, and ask at once
+        run: node tools/update/usable.mjs movo:try --minutes 1 --cuts 2
+
   # Nothing is built here. What was tested gets its name, byte for byte
   publish:
-    needs: [version, test]
+    needs: [version, test, usable]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

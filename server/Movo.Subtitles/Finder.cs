@@ -24,6 +24,7 @@ sealed class Finder(IServiceScopeFactory scopes, ISite site, IDbContextFactory<D
     public const int Foreign = 3;
     DateTimeOffset tidied, looked;
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(2);
     protected override TimeSpan Every => TimeSpan.FromMinutes(1);
     DateTimeOffset Now => clock.GetUtcNow();
 

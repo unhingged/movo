@@ -640,6 +640,8 @@ public sealed class ScanLoop : Loop
         library.Again = scan.Ask;
     }
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(1);
     protected override TimeSpan Every => TimeSpan.FromMinutes(scan.Problem is null ? 30 : 1);
+    protected override string What => "the walk through the folders";
     public override Task Once(IServiceProvider services, CancellationToken cancel) => scan.Round(cancel);
 }

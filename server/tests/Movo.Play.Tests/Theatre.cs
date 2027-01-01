@@ -46,8 +46,19 @@ public sealed class FakeEngine : IEngine
 
     public VideoLook? Known(string path) => NotSeen.Contains(path) ? null : Inside(path);
     VideoLook? Inside(string path) => Looks.TryGetValue(path, out var look) ? look : Look();
-    public Task<VideoLook?> Look(string path, CancellationToken cancel = default) => Absent ? throw new Problem("ffmpeg", "ffmpeg isn't there.") : Task.FromResult(Inside(path));
+    public Task<VideoLook?> Look(string path, CancellationToken cancel = default)
+    {
+        if (Opening > 0) LookedWhile.Enqueue(path);
+        return Absent ? throw new Problem("ffmpeg", "ffmpeg isn't there.") : Task.FromResult(Inside(path));
+    }
+
     public Task<PlayHow?> Weigh(string path, PlayScreen screen, int? most, CancellationToken cancel = default) => Task.FromResult(Work.GetValueOrDefault(path, PlayHow.AsIs));
+
+    /// <summary>How many are being opened right now, and what movo looked into meanwhile.</summary>
+    public int Opening;
+    public ConcurrentQueue<string> LookedWhile { get; } = new();
+    public IDisposable Opens() { Interlocked.Increment(ref Opening); return new Over(() => Interlocked.Decrement(ref Opening)); }
+    sealed class Over(Action end) : IDisposable { public void Dispose() => end(); }
 
     Playing Say(string id, string path, Wish wish)
     {

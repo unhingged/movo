@@ -38,6 +38,7 @@ public sealed class Watch(IServiceScopeFactory scopes, Notifier notifier, Live l
     DateTimeOffset checkedAt = clock.GetUtcNow();
     readonly IServiceScopeFactory scopes = scopes;
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(2);
     protected override TimeSpan Every => TimeSpan.FromMinutes(1);
 
     /// <summary>The groups in the order of the page, and in each what the parts said, in their order.</summary>
@@ -207,7 +208,9 @@ public sealed class OwnHealth(DataFolder data, Damage damage) : IHealth
         if (!damage.Looked)
         {
             damage.Looked = true;
-            await Check(cancel);
+            // It reads the whole database, and somebody may be waiting for this page
+            var check = Task.Run(() => Check(), CancellationToken.None);
+            await Task.WhenAny(check, Task.Delay(500, cancel));
         }
 
         var (lines, free) = (new List<HealthLine>(), Drives.Room(data.Path)?.Free ?? long.MaxValue);

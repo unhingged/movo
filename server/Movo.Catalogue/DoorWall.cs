@@ -71,6 +71,7 @@ public sealed class DoorLoop : Loop
         wall.Soon = Nudge;
     }
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(2);
     protected override TimeSpan Every => TimeSpan.FromHours(1);
     public override Task Once(IServiceProvider services, CancellationToken cancel) => wall.Hang(cancel);
 }

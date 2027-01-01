@@ -2,8 +2,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Microsoft.Extensions.Logging;
 using Movo.Contracts;
 
 namespace Movo;
@@ -54,8 +56,10 @@ public sealed class Db(DbContextOptions<Db> options, IEnumerable<IModule> module
 {
     internal string Parts { get; } = string.Join(' ', modules.Select(m => m.GetType().FullName));
 
-    internal static void At(DataFolder data, DbContextOptionsBuilder to, bool alone = false) =>
-        to.UseSqlite($"Data Source={data.In("movo.db")};Default Timeout=15{(alone ? ";Pooling=False" : "")}").ReplaceService<IModelCacheKeyFactory, PartsKey>().AddInterceptors(Stays.Always);
+    internal static void At(DataFolder data, DbContextOptionsBuilder to, Line? line = null) =>
+        to.UseSqlite($"Data Source={data.In("movo.db")};Default Timeout=15{(line is null ? ";Pooling=False" : "")}").ReplaceService<IModelCacheKeyFactory, PartsKey>().AddInterceptors([Stays.Always, .. line is null ? (IInterceptor[])[] : [line]])
+            // Whoever called says what broke, once. Without this every mistake stands in the log three times
+            .ConfigureWarnings(w => w.Log((CoreEventId.SaveChangesFailed, LogLevel.Debug), (RelationalEventId.CommandError, LogLevel.Debug)));
 
     public DbSet<Person> People => Set<Person>();
     public DbSet<Session> Sessions => Set<Session>();

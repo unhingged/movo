@@ -208,6 +208,7 @@ sealed class Home : IAsyncDisposable
 
     public async Task Restart()
     {
+        await App.Services.GetRequiredService<Tmdb>().Settled().WaitAsync(TimeSpan.FromSeconds(20));
         await App.DisposeAsync();
         await Boot();
     }

@@ -29,9 +29,10 @@ public sealed class Stays : DbConnectionInterceptor
         if (!told.TryAdd(file.Handle!, Always)) return;
         var on = 1;
         if (sqlite3_file_control(file.Handle!.DangerousGetHandle(), null, Persist, ref on) is var code and not 0) throw new SqliteException("SQLite didn't keep the files beside the database.", code);
-        using var empty = file.CreateCommand();
-        empty.CommandText = "PRAGMA journal_size_limit=0";
-        empty.ExecuteNonQuery();
+        using var rules = file.CreateCommand();
+        // And Carry brings its lines into movo.db, not whoever saves something
+        rules.CommandText = $"PRAGMA journal_size_limit=0; PRAGMA wal_autocheckpoint={Carry.AtMost}";
+        rules.ExecuteNonQuery();
     }
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData about) => On((SqliteConnection)connection);

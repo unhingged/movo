@@ -63,7 +63,7 @@ public sealed class Gate(DataFolder data, bool trial) : IHostedService, IDisposa
         try
         {
             var options = new DbContextOptionsBuilder<Db>();
-            Db.At(data, options, alone: true);
+            Db.At(data, options);
             using var file = new Db(options.Options, modules);
             // A movo that runs already may be writing, and this one thing SQLite doesn't wait for by itself
             for (var tries = 1; ; tries++)

@@ -31,7 +31,9 @@ public sealed class Smaller(IServiceScopeFactory scopes, ILogger<Smaller> log, A
     readonly string folder = data.In("art");
     readonly HashSet<string> broken = [];
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(5);
     protected override TimeSpan Every => TimeSpan.FromMinutes(2);
+    protected override string What => "making pictures smaller";
 
     public override async Task Once(IServiceProvider services, CancellationToken cancel)
     {

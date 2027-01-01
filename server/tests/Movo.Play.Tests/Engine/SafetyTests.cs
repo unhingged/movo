@@ -206,7 +206,8 @@ public sealed class SafetyTests(Clips clips)
         await using var movo = await Projector.Open("--Play:Room", "600000");
         var film = await movo.Start(clips.Film, Projector.Chrome);
         for (var n = 0; n < 5; n++) Assert.NotEmpty(await movo.Bytes(film, $"picture-{n}.m4s"));
-        await Projector.Until(() => new DirectoryInfo(movo.Shelf.Folder).EnumerateFiles("*.m4s", SearchOption.AllDirectories).Sum(f => f.Length) <= 1_500_000, "The folder is too large");
+        // One of them may have to go right after it was found here
+        await Projector.Until(() => new DirectoryInfo(movo.Shelf.Folder).EnumerateFiles("*.m4s", SearchOption.AllDirectories).Sum(f => f.Exists ? f.Length : 0) <= 1_500_000, "The folder is too large");
         Assert.NotEmpty(await movo.Bytes(film, "picture-0.m4s"));
         Assert.NotEmpty(await movo.Bytes(film, "picture-3.m4s"));
     }

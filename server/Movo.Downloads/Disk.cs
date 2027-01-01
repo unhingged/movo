@@ -221,7 +221,8 @@ public static partial class Disk
             await using (target)
             {
                 size = source.Length;
-                sent = await Read(source, async part => { await target.WriteAsync(part, cancel); copied?.Invoke(part.Length); }, cancel);
+                var writeout = new Writeout();
+                sent = await Read(source, async part => { await target.WriteAsync(part, cancel); writeout.Wrote(target.SafeFileHandle, target.Length); copied?.Invoke(part.Length); }, cancel);
                 target.Flush(flushToDisk: true);
             }
 

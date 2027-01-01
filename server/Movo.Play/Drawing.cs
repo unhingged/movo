@@ -5,8 +5,8 @@ namespace Movo.Play;
 /// <summary>
 /// When films are read, and when small pictures and short pieces of them are made: one thing at a time. The small pictures of what somebody has just started come first. Everything else follows
 /// while nobody watches: the pieces of the titles somebody saw at the top of Home, reading what is in each film, which takes a moment and is done once, the small pictures of all films, and then the
-/// other pieces, each from the newest to the oldest. Between two of them movo rests as long as it worked. Nothing is made while a film is being converted, and a piece also stops when somebody only
-/// starts one. Small pictures go on later from the same place, a piece begins anew.
+/// other pieces, each from the newest to the oldest. Between two of them movo rests as long as it worked. Nothing is made while a film is being converted, and a piece and the reading also stop when
+/// somebody only starts one. Small pictures go on later from the same place, a piece begins anew.
 /// </summary>
 sealed class Drawing : Loop, IHandle<LibraryChanged>
 {
@@ -31,7 +31,7 @@ sealed class Drawing : Loop, IHandle<LibraryChanged>
     {
         (this.strips, this.glimpses, this.engine, this.reader, this.live, this.clock, this.log) = (strips, glimpses, engine, reader, live, clock, log);
         engine.Converts += () => Stop(null);
-        engine.Begins += () => { if (now is { Title: not null }) Stop(null); };
+        engine.Begins += () => { if (now is { Title: not null } or { Reads: true }) Stop(null); };
         strips.Asked += path =>
         {
             Stop(path);
@@ -39,7 +39,9 @@ sealed class Drawing : Loop, IHandle<LibraryChanged>
         };
     }
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(6);
     protected override TimeSpan Every => TimeSpan.FromSeconds(30);
+    protected override string What => "looking after films";
 
     /// <summary>What is being made stops, unless it is the small pictures of this one. A rest ends as well.</summary>
     void Stop(string? but)
@@ -60,15 +62,16 @@ sealed class Drawing : Loop, IHandle<LibraryChanged>
         while (!cancel.IsCancellationRequested && !engine.IsConverting)
         {
             var (path, title, reads) = (strips.Next(), (string?)null, false);
-            if (path is null && !engine.IsWatched) (path, title, reads) = await Other(services.GetRequiredService<ILibrary>(), cancel);
+            if (path is null && !Early && !engine.IsWatched) (path, title, reads) = await Other(services.GetRequiredService<ILibrary>(), cancel);
             if (path is null) return;
             var began = clock.GetTimestamp();
             using (var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel))
                 try
                 {
                     now = new(path, title, reads, stop);
+                    using var doing = Doing.Start(reads ? "reading what is in a film" : title is not null ? "making a short piece of a film" : "making the preview pictures of a film");
                     // Somebody may have started one between the question and here
-                    if (engine.IsConverting || title is not null && engine.IsWatched || strips.Next() is { } first && (first != path || title is not null || reads)) continue;
+                    if (engine.IsConverting || (title is not null || reads) && engine.IsWatched || strips.Next() is { } first && (first != path || title is not null || reads)) continue;
                     if (reads)
                     {
                         told |= await reader.Of(path, stop.Token, whole: true) is not null;

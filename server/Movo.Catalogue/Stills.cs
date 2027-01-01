@@ -96,6 +96,7 @@ public sealed class StillLoop : Loop
         stills.Soon = Nudge;
     }
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(4);
     protected override TimeSpan Every => TimeSpan.FromHours(1);
 
     public override Task Once(IServiceProvider services, CancellationToken cancel) => stills.Work(cancel);

@@ -40,7 +40,7 @@ const api = async (method, path, body, plain) => {
   if (!r) return { status: 0 }; const set = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '); if (set) cookie = set; const t = await r.text(); return { status: r.status, body: plain ? t : t && r.headers.get('content-type')?.includes('json') ? JSON.parse(t) : t };
 };
 const until = async (what, there, most = 60) => { for (const end = Date.now() + most * 1000; Date.now() < end; await wait(200)) { const v = await there(); if (v) return v; } throw new Error(`never happened: ${what}`); };
-const ready = () => until('movo answers', async () => { const r = await api('GET', '/live/ready'); return r.status !== 0 && r; });
+const ready = () => until('movo answers', async () => { const r = await api('GET', '/live/ready'); return r.status !== 0 && !r.body?.why?.startsWith('movo is starting') && r; });
 const health = (is) => until(`docker says ${is}`, () => docker('inspect', '-f', '{{.State.Health.Status}}', 'movo') === is, 100);
 const person = { name: 'Nora', password: 'a long made up password 7' };
 const signIn = async (password = person.password) => { cookie = ''; return (await api('POST', '/api/session', { ...person, password })).status === 200; };

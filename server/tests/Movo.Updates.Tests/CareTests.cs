@@ -57,6 +57,39 @@ public sealed class CareTests : IDisposable
         foreach (var folder in new[] { Data, In("before"), In("before", "keys") }) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
     }
 
+    [Theory]
+    [InlineData("art")]
+    [InlineData("strips")]
+    [InlineData("glimpses")]
+    [InlineData("play")]
+    public void What_movo_can_make_again_is_never_copied_and_stays_where_it_is(string folder)
+    {
+        Use("0.1.0");
+        Fill("old");
+        Directory.CreateDirectory(In(folder, "of a film"));
+        File.WriteAllText(In(folder, "of a film", "0.jpg"), "a picture");
+        Use("0.2.0");
+        Assert.False(Directory.Exists(In("before", folder)));
+        Use("0.1.0");
+        Assert.False(Directory.Exists(In("after", folder)));
+        Assert.Equal("a picture", File.ReadAllText(In(folder, "of a film", "0.jpg")));
+    }
+
+    [Fact]
+    public void What_a_start_left_that_was_stopped_goes_first()
+    {
+        Use("0.1.0");
+        Fill("old");
+        Directory.CreateDirectory(In("before.part", "strips", "of a film"));
+        File.WriteAllText(In("before.part", "strips", "of a film", "0.jpg"), "a picture");
+        var steps = 0;
+        try { Use("0.2.0", () => { if (++steps == 2) throw new PowerCut(); }); } catch (PowerCut) { }
+        Assert.False(Directory.Exists(In("before.part", "strips")));
+        Use("0.2.0");
+        Assert.Equal("old database", File.ReadAllText(In("before", "movo.db")));
+        Assert.False(Directory.Exists(In("before", "strips")) || Directory.Exists(In("before.part")));
+    }
+
     [Fact]
     public void Going_back_brings_the_old_data_and_keeps_what_the_newer_one_had()
     {

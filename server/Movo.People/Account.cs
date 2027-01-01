@@ -8,10 +8,10 @@ static class Account
 {
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGet("", async (Caller me, Db db, Household home, CancellationToken cancel) =>
+        api.MapGet("", async (Caller me, Db db, Household home, Seen seen, CancellationToken cancel) =>
         {
             var person = await db.People.AsNoTracking().FirstAsync(p => p.Id == me.Id, cancel);
-            return new AccountView(person.View(), person.PasswordHash is not null, person.Role is not Role.Owner || !await db.People.AnyAsync(p => p.Id != me.Id, cancel), await home.Devices(me.Id, me, cancel));
+            return new AccountView(seen.View(person), person.PasswordHash is not null, person.Role is not Role.Owner || !await db.People.AnyAsync(p => p.Id != me.Id, cancel), await home.Devices(me.Id, me, cancel));
         });
 
         api.MapPut("", async (AccountForm form, Caller me, Db db, Live live, CancellationToken cancel) =>
@@ -89,7 +89,7 @@ static class Account
 }
 
 /// <summary>Devices that were signed out a moment ago, for Undo. Kept in memory for two minutes, and only good while the password is still the same one.</summary>
-public sealed class SignedOut(TimeProvider clock)
+public sealed class SignedOut(Seen seen, TimeProvider clock)
 {
     readonly Dictionary<string, (Session Session, string? Password, DateTimeOffset Until)> just = [];
 
@@ -97,6 +97,7 @@ public sealed class SignedOut(TimeProvider clock)
     {
         var one = await db.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId && s.PersonId == personId, cancel);
         if (one is null) return;
+        one.SeenAt = seen.At(one);
         var password = await db.People.Where(p => p.Id == personId).Select(p => p.PasswordHash).FirstAsync(cancel);
         await db.Sessions.Where(s => s.Id == sessionId).ExecuteDeleteAsync(cancel);
         lock (just)

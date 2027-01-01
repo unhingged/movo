@@ -74,7 +74,15 @@ public sealed class Pairing(Tries tries, TimeProvider clock)
 
         if (!await db.People.AnyAsync(p => p.Id == asking.PersonId, cancel)) return new(PairState.Late, null);
         // The device waits for the answer, and it can't ask twice: so this one is brought to an end
-        var token = await sessions.Start(asking.PersonId, Devices.Full(asking.Kind, asking.Name), CancellationToken.None);
+        string token;
+        try { token = await sessions.Start(asking.PersonId, Devices.Full(asking.Kind, asking.Name), CancellationToken.None); }
+        catch
+        {
+            // It wasn't saved, so the yes still counts when the device asks again
+            lock (one) open.Add(asking);
+            throw;
+        }
+
         await live.Changed("people", "me");
         return new(PairState.Yes, token);
     }

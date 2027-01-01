@@ -7,7 +7,7 @@ namespace Movo.People;
 /// The people here, and who may do what to whom. There is always exactly one owner: nobody can remove or change them, and they only leave by
 /// handing movo to an admin, or as the last one in the house.
 /// </summary>
-public sealed class Household(Db db, Bus bus, Live live, Resets resets, TimeProvider clock) : IPeople
+public sealed class Household(Db db, Bus bus, Live live, Resets resets, Seen seen, TimeProvider clock) : IPeople
 {
     public async Task<string> OwnerLink(string at, CancellationToken cancel = default) => (await OwnerKey(at, cancel)).Link;
 
@@ -18,13 +18,13 @@ public sealed class Household(Db db, Bus bus, Live live, Resets resets, TimeProv
         return (made.Link, made.Code);
     }
 
-    public async Task<PersonView?> Get(string id, CancellationToken cancel = default) => (await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancel))?.View();
+    public async Task<PersonView?> Get(string id, CancellationToken cancel = default) => await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancel) is { } person ? seen.View(person) : null;
 
-    public async Task<IReadOnlyList<PersonView>> All(CancellationToken cancel = default) => [.. (await db.People.AsNoTracking().OrderBy(p => p.JoinedAt).ToListAsync(cancel)).Select(p => p.View())];
+    public async Task<IReadOnlyList<PersonView>> All(CancellationToken cancel = default) => [.. (await db.People.AsNoTracking().OrderBy(p => p.JoinedAt).ToListAsync(cancel)).Select(seen.View)];
 
     public async Task<IReadOnlyList<SignedInDevice>> Devices(string personId, Caller me, CancellationToken cancel) =>
-        [.. (await db.Sessions.AsNoTracking().Where(s => s.PersonId == personId && s.SeenAt > clock.GetUtcNow().AddDays(-90)).OrderByDescending(s => s.StartedAt).ToListAsync(cancel))
-            .Select(s => new SignedInDevice(s.Id, s.Device, s.StartedAt, s.SeenAt, s.Id == me.SessionId))];
+        [.. (await db.Sessions.AsNoTracking().Where(s => s.PersonId == personId).OrderByDescending(s => s.StartedAt).ToListAsync(cancel))
+            .Select(s => new SignedInDevice(s.Id, s.Device, s.StartedAt, seen.At(s), s.Id == me.SessionId)).Where(d => d.SeenAt > clock.GetUtcNow().AddDays(-90))];
 
     public static PersonMay May(string myId, Role mine, Person other)
     {
@@ -98,11 +98,11 @@ static class PeoplePages
         api.MapGet("/left", async (Household home, IRequests requests, CancellationToken cancel) =>
             await requests.Left([.. (await home.All(cancel)).Where(p => p is { Role: Role.Member, Limit: not null }).Select(p => p.Id)], cancel));
 
-        api.MapGet("/{id}", async (string id, Caller me, Db db, Household home, CancellationToken cancel) =>
+        api.MapGet("/{id}", async (string id, Caller me, Db db, Household home, Seen seen, CancellationToken cancel) =>
         {
             var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancel) ?? throw Problem.Missing("This person is gone. Their account was removed.");
             var may = Household.May(me.Id, me.Role, person);
-            return new PersonPage(person.View(), person.JoinedAt, may.Change || id == me.Id ? await home.Devices(id, me, cancel) : [], may);
+            return new PersonPage(seen.View(person), person.JoinedAt, may.Change || id == me.Id ? await home.Devices(id, me, cancel) : [], may);
         });
 
         api.MapPut("/{id}/role", (string id, RoleForm form, Caller me, Household home, CancellationToken cancel) => home.Change(id, me, async (person, may) =>

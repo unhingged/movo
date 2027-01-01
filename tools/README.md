@@ -17,6 +17,7 @@ It needs Docker, the .NET SDK, Node and Playwright. If Playwright isn't in `web/
 | Compare how it moves | `node tools/moves.mjs` |
 | Measure whether pages stand in the middle | `node tools/middle.mjs` |
 | Press quickly on a slow line | `node tools/quick.mjs` |
+| Update an older movo with 2,000 films, and see whether it is usable right away | `node tools/update/usable.mjs <new image> [old image]` |
 | Stop | `tools/stage/stage.sh down` |
 
 To look around yourself, open http://localhost:6700/stage/world/home in a browser, and then http://localhost:6700/stage/as/nora?to=/ to be the owner.

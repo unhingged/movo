@@ -86,7 +86,7 @@ static class Doors
         var token = await w.Use<Db, string>(async db =>
         {
             if (!await db.People.AnyAsync(p => p.Id == who)) throw new KeyNotFoundException($"Nobody here is called {who}.");
-            return w.Devices.TryGetValue(who, out var t) && Ids.Hash(t) is var hash && await db.Sessions.AnyAsync(s => s.TokenHash == hash) ? t : w.Devices[who] = await new Sessions(db, w.Clock).Start(who, "This browser");
+            return w.Devices.TryGetValue(who, out var t) && Ids.Hash(t) is var hash && await db.Sessions.AnyAsync(s => s.TokenHash == hash) ? t : w.Devices[who] = await new Sessions(db, new Seen(), w.Clock).Start(who, "This browser");
         });
         Sessions.GiveCookie(c, token);
     }

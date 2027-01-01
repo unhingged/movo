@@ -20,7 +20,7 @@ sealed class Show(string id, string path, PlayScreen screen, Facts facts, Plan p
 }
 
 /// <inheritdoc cref="IEngine"/>
-sealed partial class Engine(Films films, Abilities abilities, Programs programs, Shelf shelf, Strips strips, Limits limits, Hurry hurry, Disks disks, IConfiguration settings, TimeProvider clock, ILogger<Engine> log) : IEngine, IAsyncDisposable
+sealed partial class Engine(Films films, Abilities abilities, Programs programs, Shelf shelf, Strips strips, Limits limits, Hurry hurry, Disks disks, IConfiguration settings, TimeProvider clock, ILogger<Engine> log, Movo.Line? line = null) : IEngine, IAsyncDisposable
 {
     /// <summary>Whoever was heard within this time still needs their conversion, also while they pause.</summary>
     static readonly TimeSpan Holds = TimeSpan.FromMinutes(2), Idle = TimeSpan.FromSeconds(60), Forgotten = TimeSpan.FromHours(24);
@@ -66,13 +66,35 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
 
     // ---------- Playing ----------
 
+    /// <summary>
+    /// Somebody wants to watch something. From now on work nobody waits for lets go of the disk and of the processor, and none begins anew until it plays. Before movo looks into the film: on a slow
+    /// disk that took seconds while it read others.
+    /// </summary>
+    public IDisposable Opens()
+    {
+        Interlocked.Increment(ref beginning);
+        var (waits, writes) = (hurry.Opens(), line?.Opens());
+        Begins?.Invoke();
+        return new Opened(this, waits, writes);
+    }
+
+    sealed class Opened(Engine of, IDisposable waits, IDisposable? writes) : IDisposable
+    {
+        int gone;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref gone, 1) != 0) return;
+            waits.Dispose();
+            writes?.Dispose();
+            Interlocked.Decrement(ref of.beginning);
+        }
+    }
+
     public async Task<Playing> Start(string id, string path, PlayScreen screen, Wish wish, CancellationToken cancel = default)
     {
-        // Before anything else: work nobody waits for lets go of the disk and of the processor, and none begins anew until it plays
-        Interlocked.Increment(ref beginning);
-        try
+        using (Opens())
         {
-            Begins?.Invoke();
             var f = await films.Of(path, cancel) ?? throw new Problem("file", "movo can't read this file. It may be damaged, or its disk is away.");
             var plan = await Make(path, f, screen, wish, cancel);
             var show = new Show(id, path, screen, f, plan, clock.GetTimestamp());
@@ -88,7 +110,6 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
             strips.First(path);
             return Tell(show, wish.From);
         }
-        finally { Interlocked.Decrement(ref beginning); }
     }
 
     public async Task<Playing> Change(string id, Wish wish, CancellationToken cancel = default)

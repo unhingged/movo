@@ -82,6 +82,21 @@ sealed class Shelf
             one.Forget();
             Clear(one.Path);
         }
+
+        _ = Task.Run(() => Through(part.Path));
+    }
+
+    readonly SemaphoreSlim through = new(1);
+
+    /// <summary>
+    /// Brings a part to the disk as soon as it is whole, after the player may have it already. Left to Linux, the parts of half a minute lie in memory, and whoever saves something then waits until
+    /// they are written: eight seconds on a disk with 20 MB a second, and one second this way (<see cref="Writeout"/>).
+    /// </summary>
+    async Task Through(string path)
+    {
+        await through.WaitAsync();
+        try { Writeout.All(path); }
+        finally { through.Release(); }
     }
 
     public void Used(Part part) { lock (all) part.UsedAt = clock.GetTimestamp(); }

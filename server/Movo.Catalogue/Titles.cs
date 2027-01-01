@@ -154,6 +154,13 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
         await using var db = await dbs.CreateDbContextAsync(cancel);
         // All ids go as one value. One by one the database can only take so many, and ten thousand of them take six times as long
         string[] all = [.. ids.Distinct()];
-        return (await db.Set<Known>().AsNoTracking().Where(k => EF.Parameter(all).Contains(k.Id)).Select(what).ToListAsync(cancel)).ToDictionary(id);
+        var known = (await db.Set<Known>().AsNoTracking().Where(k => EF.Parameter(all).Contains(k.Id)).Select(what).ToListAsync(cancel)).ToDictionary(id);
+        if (tmdb.Unsaved(all) is { Count: > 0 } fresh)
+        {
+            var take = what.Compile();
+            foreach (var k in fresh) known[k.Id] = take(k);
+        }
+
+        return known;
     }
 }

@@ -49,8 +49,9 @@ export function Talk({ children }: { children: ReactNode }) {
       <AskContext value={ask}><ToastContext value={toast}>{children}</ToastContext></AskContext>
       {asked && createPortal(<Alert {...asked.q} answer={answer} />, app())}
       <div className="toasts" role="status">
+        {/* One without Undo is only to read. It can lie over a row, so a press there goes to the row */}
         {said && (
-          <div key={said.n} className="toast">
+          <div key={said.n} className="toast" style={said.undo ? undefined : { pointerEvents: 'none' }}>
             <span>{said.text}</span>
             {said.undo && <button type="button" onClick={() => { setSaid(null); said.undo?.(); }}>Undo</button>}
           </div>

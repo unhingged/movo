@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Movo.Contracts;
 
 namespace Movo.Downloads;
@@ -36,7 +37,7 @@ public sealed class Stillness
 }
 
 /// <summary>Finds out which folder is which: the app's names and movo's, and the library folder a download belongs in.</summary>
-public sealed class Where(Settings settings, ILibrary library, Apps apps, DiskNames disks)
+public sealed class Where(Settings settings, ILibrary library, Apps apps, DiskNames disks, IServiceScopeFactory scopes)
 {
     /// <summary>movo's name for a folder an app named. Null when movo has no way to know.</summary>
     public static string? Ours(SavedApp app, Places places, string theirs)
@@ -151,9 +152,32 @@ public sealed class Where(Settings settings, ILibrary library, Apps apps, DiskNa
         var memory = await settings.Get<DiskMemory>(cancel);
         if (!there && !(disk is { Path.Length: > 1 } && !Directory.Exists(disk.Path))) return memory.Names.GetValueOrDefault(path) ?? disk?.Name;
         if (!there || disk?.Name is not { } name || memory.Names.GetValueOrDefault(path) == name || !await OnTheWay(path, cancel)) return disk?.Name;
-        memory.Names[path] = name;
-        await settings.Save(memory, cancel);
+        Remember(path, name);
         return name;
+    }
+
+    static readonly ConcurrentDictionary<string, bool> remembering = new();
+
+    /// <summary>Somebody only looks at this page, so they don't wait until it is saved. When that doesn't work, the next look tries again.</summary>
+    void Remember(string path, string name)
+    {
+        if (!remembering.TryAdd(path, true)) return;
+        Movo.Turns.Apart(async () =>
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var (db, all) = (scope.ServiceProvider.GetRequiredService<Db>(), scope.ServiceProvider.GetRequiredService<Settings>());
+                await db.InTurn(async () =>
+                {
+                    var memory = await all.Get<DiskMemory>();
+                    memory.Names[path] = name;
+                    await all.Save(memory);
+                }, default);
+            }
+            catch (Exception e) when (e.Busy() || e is ObjectDisposedException) { }
+            finally { remembering.TryRemove(path, out _); }
+        });
     }
 
     async Task<bool> OnTheWay(string path, CancellationToken cancel) => await Places(cancel) is var p && (p.Temp && p.Unfinished == path || p.Finished == path) || (await Apps(cancel)).All.Any(a => a.Ours == path);

@@ -23,14 +23,14 @@ public sealed class BackupPlan
 /// Sessions and unsent messages stay out: an old cookie signs nobody in, and nothing is sent a second time.
 /// This server opens its own backups by itself. Another one needs the owner's password from the day the backup was made.
 /// </summary>
-public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> dbs, DataFolder data, Secrets secrets, IKeyManager keys, Bus bus, Live live, TimeProvider clock, IConfiguration config, ILogger<Backups> log) : Loop(scopes, log), IBackups
+public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> dbs, DataFolder data, Secrets secrets, IKeyManager keys, Bus bus, Live live, TimeProvider clock, IConfiguration config, Pulse pulse, ILogger<Backups> log) : Loop(scopes, log), IBackups
 {
     public const int Kept = 7;
     public const string Usual = "The last seven are kept";
     const string Uploaded = "uploaded.movo";
     /// <summary>At night, when nobody asks for anything.</summary>
     const int Hour = 3;
-    static readonly TimeSpan KeepUploaded = TimeSpan.FromDays(1);
+    static readonly TimeSpan KeepUploaded = TimeSpan.FromDays(1), Night = TimeSpan.FromHours(3), Quiet = TimeSpan.FromMinutes(10);
 
     /// <summary>What lies in the file, next to the database. Probe is a word locked with the keys, to see that they fit.</summary>
     sealed record Inside(string Version, DateTimeOffset MadeAt, string Probe);
@@ -45,6 +45,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
 
     public string Folder { get; } = data.In("backups");
 
+    protected override TimeSpan Begins => TimeSpan.FromMinutes(10);
     protected override TimeSpan Every => TimeSpan.FromMinutes(10);
 
     public override async Task Once(IServiceProvider services, CancellationToken cancel)
@@ -54,8 +55,12 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         var every = (await settings.Get<BackupPlan>(cancel)).Every;
         if (every is BackupEvery.Never || !(await settings.Get<ServerInfo>(cancel)).SetupDone) return;
         var now = clock.GetLocalNow();
-        var due = new DateTimeOffset(now.Date.AddHours(now.Hour >= Hour ? Hour : Hour - 24), now.Offset).AddDays(every is BackupEvery.Week ? -6 : 0);
-        if ((await List(cancel)).Any(b => b.Here && b.MadeAt >= due)) return;
+        var night = new DateTimeOffset(now.Date.AddHours(now.Hour >= Hour ? Hour : Hour - 24), now.Offset);
+        var due = night.AddDays(every is BackupEvery.Week ? -6 : 0);
+        var newest = (await List(cancel)).Where(b => b.Here).Select(b => (DateTimeOffset?)b.MadeAt).Max();
+        if (newest >= due) return;
+        // The one of last night is missing, for example because the computer was off. It keeps the disk busy, so it waits until nobody uses movo, but never until a second one is missing
+        if (now - night > Night && newest >= due.AddDays(-1) && pulse.Unasked < Quiet) return;
         await Make(Usual, cancel);
     }
 
@@ -212,16 +217,16 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
             var copy = Path.Combine(work, "movo.db");
             await Task.Run(() =>
             {
-                CopyLive(copy);
+                Tidied(copy);
                 using var file = Open(copy);
+                // So that nothing is left of it, also not where it stood
+                Run(file, "PRAGMA secure_delete=ON");
                 foreach (var table in (string[])[Table<Outgoing>(db), Table<Session>(db)]) Run(file, $"DELETE FROM \"{table}\"");
-                // One file, without the log next to it, and without what was just deleted
-                Run(file, "PRAGMA journal_mode=DELETE");
-                Run(file, "VACUUM");
             }, cancel);
 
             var zip = Path.Combine(work, "movo.zip");
-            await using (var all = await ZipFile.OpenAsync(zip, ZipArchiveMode.Create, cancel))
+            await using (var file = new Steady(zip))
+            await using (var all = await ZipArchive.CreateAsync(file, ZipArchiveMode.Create, false, null, cancel))
             {
                 await using (var inside = await all.CreateEntry("movo.json").OpenAsync(cancel)) await JsonSerializer.SerializeAsync(inside, new Inside(Running, now, secrets.Lock(Word)), Json.Options, cancel);
                 await all.CreateEntryFromFileAsync(copy, "movo.db", CompressionLevel.Fastest, cancel);
@@ -238,7 +243,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
 
             var half = Path.Combine(Folder, $"{Ids.New()}.part");
             await using (var from = File.OpenRead(zip))
-            await using (var to = File.Create(half))
+            await using (var to = new Steady(half))
             {
                 await Vault.Close(from, to, key, new(Running, now, await db.People.CountAsync(cancel), titles), cancel);
                 to.Flush(true);
@@ -263,7 +268,7 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         try
         {
             var room = Room() - 200_000_000;
-            await using (var file = File.Create(half))
+            await using (var file = new Steady(half))
             {
                 var part = new byte[128 * 1024];
                 for (int n; (n = await body.ReadAsync(part, cancel)) > 0;)
@@ -492,6 +497,28 @@ public partial class Backups(IServiceScopeFactory scopes, IDbContextFactory<Db> 
         using var from = Live();
         using var copy = Open(to);
         Copy(from, copy);
+    }
+
+    /// <summary>
+    /// A copy of one moment too, for a backup: one file, without what was deleted in the past. SQLite writes it once, and lets this look at it now and then, so that it goes to the disk in small
+    /// pieces (<see cref="Writeout"/>).
+    /// </summary>
+    void Tidied(string to)
+    {
+        using var from = Live();
+        Microsoft.Win32.SafeHandles.SafeFileHandle? file = null;
+        var writeout = new Writeout();
+        SQLitePCL.raw.sqlite3_progress_handler(from.Handle!, 100, _ =>
+        {
+            file ??= Writeout.Beside(to);
+            // SQLite calls this, so what is thrown here would end movo
+            try { if (file is not null) writeout.Wrote(file, RandomAccess.GetLength(file)); }
+            catch (IOException) { }
+
+            return 0;
+        }, null);
+        try { Run(from, $"VACUUM INTO '{to.Replace("'", "''")}'"); }
+        finally { file?.Dispose(); }
     }
 
     /// <summary>The same the other way round. For the live database it is one transaction: whoever reads sees all of the old one or all of the new one.</summary>

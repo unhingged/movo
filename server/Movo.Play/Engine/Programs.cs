@@ -98,7 +98,8 @@ sealed class Programs : IDisposable
             try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException or PlatformNotSupportedException) { }
         if (over) Kill(process);
-        return new(process, p => running.TryRemove(p.Id, out _), film, log);
+        var doing = Doing.Beside(gently ? "ffmpeg in the background" : "ffmpeg for somebody who watches");
+        return new(process, p => { running.TryRemove(p.Id, out _); doing.Dispose(); }, film, log);
     }
 
     internal static void Kill(Process process)

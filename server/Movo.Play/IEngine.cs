@@ -62,6 +62,9 @@ public interface IEngine
     /// <summary>How much work this file would be for this screen. Null when it can't be played at all. movo takes the copy with the least work, and the largest picture among those.</summary>
     Task<PlayHow?> Weigh(string path, PlayScreen screen, int? most, CancellationToken cancel = default);
 
+    /// <summary>Somebody pressed Watch. Until this is thrown away, work nobody waits for doesn't read and doesn't count. <see cref="Start"/> does so by itself, this is for whoever looks into files before.</summary>
+    IDisposable Opens();
+
     /// <summary>
     /// Begins. Id is new and only known to this person's screen. Throws a <see cref="Problem"/> with a sentence for people: "file" when it can't be read, "busy" when too much is being
     /// converted already, "ffmpeg" when the program is missing.

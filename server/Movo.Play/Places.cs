@@ -1,10 +1,11 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Movo.Contracts;
 
 namespace Movo.Play;
 
 /// <summary>Where each person is in what they watch. Everything here is about whoever asks, and nobody else is ever told.</summary>
-public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalogue catalogue, IEngine engine, Live live, TimeProvider clock)
+public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalogue catalogue, IEngine engine, Live live, TimeProvider clock, ILogger<Places> log)
 {
     /// <summary>Less than a minute is only a look, and at 92 % the rest is the credits.</summary>
     public const double Look = 60, Seen = 0.92;
@@ -244,7 +245,10 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
 
     /// <summary>Where to begin when somebody only says "Watch".</summary>
     internal async Task<double> From(string personId, string titleId, int season, int number, CancellationToken cancel) =>
-        Math.Max(0, ((await Read(personId, titleId, cancel)).GetValueOrDefault((season, number))?.At ?? 0) - Back);
+        Math.Max(0, (Unsaved(personId, titleId, (season, number)) ?? (await Read(personId, titleId, cancel)).GetValueOrDefault((season, number))?.At ?? 0) - Back);
+
+    double? Unsaved(string personId, string titleId, (int, int) which) => unsaved.Where(u => u.Key.PersonId == personId && u.Key.TitleId == titleId && u.Key.Covers.Contains(which)).OrderByDescending(u => u.Value.When)
+        .Select(u => (double?)(u.Value.At < u.Key.End ? u.Value.At : 0)).FirstOrDefault();
 
     /// <summary>The episode "Watch" means for a series.</summary>
     internal async Task<Step?> NextOf(string personId, string titleId, IReadOnlyList<Step> line, CancellationToken cancel) => Story.Next(line, await Read(personId, titleId, cancel));
@@ -261,7 +265,7 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
         var when = late.When > Now ? Now : late.When;
         if ((await Read(me.Id, titleId, cancel)).TryGetValue(which, out var row) && row.MovedAt >= when) return;
         var v = new Viewing { Id = "", PersonId = me.Id, SessionId = me.SessionId, TitleId = titleId, Covers = [which], Length = late.Length, End = late.Length * Seen, Wish = new(0), Say = _ => null! };
-        await Keep(v, Math.Clamp(late.At, 0, late.Length), cancel, when);
+        await Write(v, Math.Clamp(late.At, 0, late.Length), when, cancel);
     }
 
     /// <summary>What they chose for this title, otherwise what they chose last.</summary>
@@ -295,63 +299,120 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
         catch (System.Globalization.CultureNotFoundException) { return null; }
     }
 
-    /// <summary>Keeps where somebody is now. Whoever goes back from the end of it hasn't finished it after all.</summary>
-    internal async Task Keep(Viewing v, double at, CancellationToken cancel, DateTimeOffset? when = null)
+    /// <summary>The newest place of everybody who watches, until it is saved.</summary>
+    readonly ConcurrentDictionary<Viewing, (double At, DateTimeOffset When)> unsaved = [];
+    readonly SemaphoreSlim saving = new(1);
+    int waits;
+
+    /// <summary>
+    /// Keeps where somebody is now. The screen says it once and then may be gone, so from here on it is movo's to save: also when the asker leaves, and when the database is busy it tries again until
+    /// it works. Nobody waits for that longer than a moment.
+    /// </summary>
+    internal async Task Keep(Viewing v, double at, CancellationToken cancel)
     {
-        var (told, now) = (false, when ?? Now);
-        await using var db = await dbs.CreateDbContextAsync(cancel);
-        await db.InTurn(async () =>
+        unsaved[v] = (at, Now);
+        var saved = Task.Run(Save, CancellationToken.None);
+        await Task.WhenAny(saved, Task.Delay(TimeSpan.FromSeconds(2), cancel));
+    }
+
+    /// <summary>All that isn't saved yet.</summary>
+    internal async Task Save()
+    {
+        await saving.WaitAsync();
+        try
         {
-            if (!await db.People.AnyAsync(p => p.Id == v.PersonId, cancel)) return;
-            var rows = await Rows(db, v.PersonId, v.TitleId, cancel);
-            PlaceRow Row((int Season, int Number) of)
-            {
-                if (rows.TryGetValue(of, out var row)) return row;
-                db.Add(rows[of] = row = new() { PersonId = v.PersonId, TitleId = v.TitleId, Season = of.Season, Episode = of.Number });
-                return row;
-            }
-
-            if (at >= v.End)
-            {
-                foreach (var one in v.Covers)
+            foreach (var (v, place) in unsaved)
+                try
                 {
-                    var row = Row(one);
-                    if (!v.Finished) v.Before[one] = (row.Times, row.WatchedAt);
-                    if (!v.Finished) (row.Times, row.WatchedAt) = (row.Times + 1, now);
-                    (row.At, row.PlayedAt) = (null, now);
+                    await Write(v, place.At, place.When, default);
+                    unsaved.TryRemove(new(v, place));
                 }
-
-                Row(v.Covers[0]).Length = v.Length;
-                told = !v.Finished;
-                (v.Finished, v.Kept) = (true, true);
-            }
-            else
-            {
-                if (v.Finished)
+                catch (Exception e) when (e.Busy())
                 {
-                    foreach (var one in v.Covers) (Row(one).Times, Row(one).WatchedAt) = v.Before.GetValueOrDefault(one);
-                    (v.Finished, told) = (false, true);
+                    log.SayBusy(e);
+                    if (Interlocked.Exchange(ref waits, 1) == 0) Turns.Apart(Later);
+                    return;
                 }
-
-                if (at >= Look)
+                catch (Exception e)
                 {
-                    var row = Row(v.Covers[0]);
-                    (row.At, row.Length, row.PlayedAt) = (at, v.Length, now);
-                    told |= !v.Kept;
-                    v.Kept = true;
+                    log.LogError(e, "The place in a film couldn't be saved");
+                    unsaved.TryRemove(new(v, place));
                 }
-                else if (v.Kept)
-                {
-                    // Back at the beginning: there is nothing to go on from any more
-                    var row = Row(v.Covers[0]);
-                    row.At = null;
-                    if (row.Times == 0) row.PlayedAt = now;
-                }
-            }
+        }
+        finally { saving.Release(); }
+    }
 
-            await db.SaveChangesAsync(cancel);
-        }, cancel);
+    async Task Later()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        waits = 0;
+        await Save();
+    }
+
+    /// <summary>Whoever goes back from the end of it hasn't finished it after all. What happened after this moment stays.</summary>
+    async Task Write(Viewing v, double at, DateTimeOffset now, CancellationToken cancel)
+    {
+        var (told, finished, kept) = (false, v.Finished, v.Kept);
+        try { await Write(); }
+        catch { (v.Finished, v.Kept) = (finished, kept); throw; }
         if (told) await Tell(v.PersonId);
+
+        async Task Write()
+        {
+            await using var db = await dbs.CreateDbContextAsync(cancel);
+            await db.InTurn(async () =>
+            {
+                if (!await db.People.AnyAsync(p => p.Id == v.PersonId, cancel)) return;
+                var rows = await Rows(db, v.PersonId, v.TitleId, cancel);
+                if (rows.TryGetValue(v.Covers[0], out var there) && there.MovedAt > now) return;
+                PlaceRow Row((int Season, int Number) of)
+                {
+                    if (rows.TryGetValue(of, out var row)) return row;
+                    db.Add(rows[of] = row = new() { PersonId = v.PersonId, TitleId = v.TitleId, Season = of.Season, Episode = of.Number });
+                    return row;
+                }
+
+                if (at >= v.End)
+                {
+                    foreach (var one in v.Covers)
+                    {
+                        var row = Row(one);
+                        if (!v.Finished) v.Before[one] = (row.Times, row.WatchedAt);
+                        if (!v.Finished) (row.Times, row.WatchedAt) = (row.Times + 1, now);
+                        (row.At, row.PlayedAt) = (null, now);
+                    }
+
+                    Row(v.Covers[0]).Length = v.Length;
+                    told = !v.Finished;
+                    (v.Finished, v.Kept) = (true, true);
+                }
+                else
+                {
+                    if (v.Finished)
+                    {
+                        foreach (var one in v.Covers) (Row(one).Times, Row(one).WatchedAt) = v.Before.GetValueOrDefault(one);
+                        (v.Finished, told) = (false, true);
+                    }
+
+                    if (at >= Look)
+                    {
+                        var row = Row(v.Covers[0]);
+                        (row.At, row.Length, row.PlayedAt) = (at, v.Length, now);
+                        told |= !v.Kept;
+                        v.Kept = true;
+                    }
+                    else if (v.Kept)
+                    {
+                        // Back at the beginning: there is nothing to go on from any more
+                        var row = Row(v.Covers[0]);
+                        row.At = null;
+                        if (row.Times == 0) row.PlayedAt = now;
+                    }
+                }
+
+                await db.SaveChangesAsync(cancel);
+            }, cancel);
+        }
     }
 
     // ---------- Files ----------

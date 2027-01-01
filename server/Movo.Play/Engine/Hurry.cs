@@ -11,6 +11,9 @@ sealed class Hurry(TimeProvider clock)
     /// <summary>Whoever was held up for so long in all goes on anyway. Where a slow computer makes a film anew, a player always waits for the next part.</summary>
     static readonly TimeSpan Longest = TimeSpan.FromSeconds(15);
 
+    /// <summary>Somebody pressed Watch, and movo looks into the film. Which one doesn't matter: everything else gives way, and the film itself doesn't afterwards.</summary>
+    const string Opening = "";
+
     readonly Lock turn = new();
     readonly Dictionary<string, int> waiting = [];
     CancellationTokenSource now = new();
@@ -30,6 +33,10 @@ sealed class Hurry(TimeProvider clock)
         old?.Cancel();
         return new Waiter(this, film);
     }
+
+    public IDisposable Opens() => Wait(Opening);
+
+    public bool IsOpening { get { lock (turn) return waiting.ContainsKey(Opening); } }
 
     sealed class Waiter(Hurry of, string film) : IDisposable
     {
@@ -53,7 +60,7 @@ sealed class Hurry(TimeProvider clock)
     /// <summary>Another film than this one is waited for. A film whose own player waits never lets another one go first.</summary>
     bool Busy(string? film)
     {
-        lock (turn) return (film is null || !waiting.ContainsKey(film)) && (waiting.Count > 0 || last is { } l && l.Film != film && clock.GetElapsedTime(l.At) < After);
+        lock (turn) return (film is null || !waiting.ContainsKey(film)) && (waiting.Count > 0 || last is { } l && l.Film != film && (film is null || l.Film != Opening) && clock.GetElapsedTime(l.At) < After);
     }
 
     /// <summary>Goes on when no player waits. A film that is watched says which it is, and only gives way to others while it reads ahead. Held is how long this work was held up already, and what comes back is how long it is now.</summary>

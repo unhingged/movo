@@ -23,7 +23,7 @@ public sealed record Caller(string Id, string Name, Role Role, string SessionId)
 }
 
 /// <summary>Starts and ends sessions. A browser keeps the token in a cookie scripts can't read; the phone app sends it as a bearer token.</summary>
-public sealed class Sessions(Db db, TimeProvider clock)
+public sealed class Sessions(Db db, Seen seen, TimeProvider clock)
 {
     public const string Cookie = "movo";
     static readonly TimeSpan Life = TimeSpan.FromDays(90);
@@ -50,14 +50,10 @@ public sealed class Sessions(Db db, TimeProvider clock)
         var hash = Ids.Hash(token);
         var now = clock.GetUtcNow();
         var session = await db.Sessions.FirstOrDefaultAsync(s => s.TokenHash == hash, cancel);
-        if (session is null || session.SeenAt < now - Life || await db.People.FirstOrDefaultAsync(p => p.Id == session.PersonId, cancel) is not { } person) return null;
-        if (now - session.SeenAt > TimeSpan.FromMinutes(1))
-        {
-            session.SeenAt = now;
-            person.SeenAt = now;
-            await db.SaveChangesAsync(cancel);
-        }
-
+        if (session is null) return null;
+        var last = seen.At(session);
+        if (last < now - Life || await db.People.FirstOrDefaultAsync(p => p.Id == session.PersonId, cancel) is not { } person) return null;
+        if (now - last > TimeSpan.FromMinutes(1)) seen.Note(session, now);
         return (person, session);
     }
 }

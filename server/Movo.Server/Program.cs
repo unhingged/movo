@@ -3,22 +3,31 @@ using Movo;
 if (args is ["new-password", "owner", .. var rest]) return await NewPassword.ForOwner(rest);
 if (args is ["keep", .. var how]) return await Movo.Keeper.Keep.Run(how, MovoHost.Version);
 
+// A thread that reads from a slow disk is taken until the disk answers. .NET begins with one for each processor and adds others slowly, and until then nobody gets an answer, not even to a question
+// that needs no disk. Measured with 2 processors and a slow disk while movo only did its own work: 6 of 271 questions took over a second, the slowest 2.3 s. With 32 threads from the start none of
+// 334 did, the slowest 0.3 s
+ThreadPool.GetMinThreads(out var threads, out var others);
+ThreadPool.SetMinThreads(Math.Max(threads, 32), others);
+
 // Before anything is touched. On a Mac two programs can share a port, and then the wrong one answers
-var said = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(args).Build().GetValue("port", 6686);
+var settings = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(args).Build();
+var said = settings.GetValue("port", 6686);
 if (await Listens(said)) return Taken(said);
 
 WebApplication app;
 for (var listening = false;;)
 {
-    app = await MovoHost.Build(args, MovoHost.Find());
+    // In there it copies its data after an update, and takes it over
+    using (Meanwhile.Open(settings)) app = await MovoHost.Build(args, MovoHost.Find());
     var ending = app.Services.GetRequiredService<Ending>();
     try { await app.StartAsync(); }
     catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException) { return Taken(said); }
 
     // In a container the port outside is whatever the compose file says, and Control C would only close the log
     Console.WriteLine(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"
-        ? $"movo is running. Open it at the port from your compose file, usually http://localhost:{said}."
-        : $"movo is running at http://localhost:{said}. Press Control C to stop it.");
+        ? $"movo {MovoHost.Version} is running. Open it at the port from your compose file, usually http://localhost:{said}."
+        : $"movo {MovoHost.Version} is running at http://localhost:{said}. Press Control C to stop it.");
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(MovoHost.Opened).LogInformation("movo {Version} is running at port {Port}", MovoHost.Version, said);
     if (app.Configuration["kept"] is not null && !listening)
     {
         new Thread(Listen) { IsBackground = true }.Start();

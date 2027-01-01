@@ -33,8 +33,11 @@ public sealed class GateTests : IDisposable
         movo.BeginErrorReadLine();
         for (var n = 0; n < 600 && !movo.HasExited; n++) // A minute: on a busy computer several programs that start together take turns at the data
         {
-            try { (await http.GetAsync($"http://127.0.0.1:{port}/live/ready")).Dispose(); return; }
-            catch (HttpRequestException) { await Task.Delay(100); }
+            // While it still looks after its data it says so, and that isn't the answer these tests are about
+            try { if (!(await http.GetStringAsync($"http://127.0.0.1:{port}/")).Contains("movo is starting", StringComparison.Ordinal)) return; }
+            catch (HttpRequestException e) when (e.StatusCode is not (null or System.Net.HttpStatusCode.ServiceUnavailable)) { return; }
+            catch (HttpRequestException) { }
+            await Task.Delay(100);
         }
 
         throw new TimeoutException($"movo didn't answer{(movo.HasExited ? $" and ended with {movo.ExitCode}" : "")}. It said:\n{string.Join('\n', says)}");

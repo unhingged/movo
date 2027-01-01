@@ -389,4 +389,31 @@ public sealed class InsideTests(Clips clips)
         Assert.Empty(told.All);
         Assert.True(movo.Films.Lacks(Row(clips.In("w-one.mkv"))));
     }
+
+    [Fact]
+    public async Task Whoever_presses_watch_does_not_wait_for_a_film_that_movo_reads_by_itself()
+    {
+        // This disk takes very long for one of the two
+        var began = clips.In("slow-began.txt");
+        File.Delete(began);
+        var program = Script("slow", $"for last; do :; done\ncase \"$last\" in *z-slow*) echo 1 >> '{began}'; exec sleep 30;; esac\nexec ffprobe \"$@\"");
+        await using var movo = await Projector.Open(["--Play:Ffprobe", program, .. NothingIsMade]);
+        var slow = Film("z-slow.mkv", "-map", "1:a");
+        var (quiet, services, _) = Quiet(movo, slow);
+        var reads = quiet.Once(services, default);
+        await Projector.Until(() => File.Exists(began), "Nothing was read");
+
+        using (movo.Engine.Opens())
+        {
+            // It lets go at once, and begins with nothing else
+            await reads.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(0, movo.Programs.Running);
+            await quiet.Once(services, default).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Single(File.ReadAllLines(began));
+            Assert.NotNull(await movo.Engine.Look(clips.Mp4));
+        }
+
+        // Nothing is lost: it is still to be read
+        Assert.True(movo.Films.Lacks(Row(slow)));
+    }
 }

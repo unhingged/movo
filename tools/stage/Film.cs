@@ -31,6 +31,9 @@ public sealed partial class Film(TimeProvider clock) : IEngine
 
     public int Converting => all.Values.Count(o => o.Wish.Most is not null);
 
+    /// <summary>Nothing here reads from a disk, so nobody has to wait for anybody.</summary>
+    public IDisposable Opens() => new MemoryStream();
+
     public VideoLook? Known(string path)
     {
         if (new FileInfo(path) is not { Exists: true } file) return null;

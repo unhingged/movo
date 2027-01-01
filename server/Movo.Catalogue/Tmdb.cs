@@ -68,7 +68,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public event Action<IReadOnlyCollection<Known>>? Learned;
     public bool Fixed => config["Outside:TmdbKey"] is { Length: > 0 };
 
-    public void Dispose() => pace.Dispose();
+    public void Dispose() { over.Cancel(); pace.Dispose(); }
 
     // ---------- The key ----------
 
@@ -133,8 +133,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     /// <summary>Null when TMDB says there is no such thing. Throws a <see cref="Problem"/> when nobody can tell. The answer is kept under the path, also when the question has become a longer one since.</summary>
     async Task<Told<T>?> Get<T>(string path, Func<T, TimeSpan> fresh, Func<T, IEnumerable<Known>>? about, Func<T, Task<T>>? trim, CancellationToken cancel, string? question = null, Func<T, Company>? company = null) where T : class
     {
-        await using var db = await dbs.CreateDbContextAsync(cancel);
-        var row = await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == path, cancel);
+        var row = await Kept(path, cancel);
         var now = clock.GetUtcNow();
         var kept = row is not null && now - row.At < Oldest ? JsonSerializer.Deserialize<T>(row.Json, Snake) : null;
         if (kept is not null && now - row!.At < fresh(kept)) return new(kept, null);
@@ -150,7 +149,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
             {
                 var people = company?.Invoke(value);
                 if (trim is not null) value = await trim(value);
-                await Keep(path, value, about?.Invoke(value) ?? [], people, cancel);
+                await Keep(path, value, about?.Invoke(value) ?? [], people);
                 return new(value, null);
             }
         }
@@ -161,6 +160,13 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
             CatalogueState.Refused => new Problem("key-refused", "The movie database doesn't accept movo's key any more. The owner can put in a new one under Settings, Movie database."),
             _ => new Problem("away", "The movie database doesn't answer right now. movo keeps trying. What is in your library still works."),
         });
+    }
+
+    async Task<Answer?> Kept(string path, CancellationToken cancel)
+    {
+        if (Waiting(f => f.Path == path) is { } fresh) return new() { Key = path, Json = fresh.Json, At = fresh.At };
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == path, cancel);
     }
 
     /// <summary>The status is null when TMDB can't be reached or talks nonsense.</summary>
@@ -198,36 +204,127 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         }
     }
 
-    async Task Keep<T>(string path, T value, IEnumerable<Known> about, Company? people, CancellationToken cancel)
+    // ---------- Keeping ----------
+
+    /// <summary>An answer that isn't in the database yet. Whoever looks for it finds it here.</summary>
+    sealed record Said(string Path, string Json, IReadOnlyList<Known> About, Company? People, DateTimeOffset At)
     {
-        var now = clock.GetUtcNow();
-        var learned = about.DistinctBy(k => k.Id).ToList();
-        var titles = learned.ToDictionary(k => k.Id);
+        public TaskCompletionSource Saved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    /// <summary>So much may wait here while the database is busy. What is older is asked for again one day.</summary>
+    const int Most = 300;
+    static readonly TimeSpan AMoment = TimeSpan.FromMilliseconds(50);
+    readonly Dictionary<string, Said> unsaved = [];
+    readonly CancellationTokenSource over = new();
+    bool saving;
+    volatile bool slow;
+
+    /// <summary>
+    /// Somebody waits for this answer, and it is here. So it is saved apart from them, and they only wait as long as that takes on a good day.
+    /// While somebody else writes for a long time, nobody waits for it at all.
+    /// </summary>
+    async Task Keep<T>(string path, T value, IEnumerable<Known> about, Company? people)
+    {
+        var fresh = new Said(path, JsonSerializer.Serialize(value, Snake), [.. about.DistinctBy(k => k.Id)], people, clock.GetUtcNow());
+        foreach (var k in fresh.About) k.At = fresh.At;
+        lock (unsaved)
+        {
+            unsaved.Remove(path);
+            if (unsaved.Count >= Most) unsaved.Remove(unsaved.MinBy(u => u.Value.At).Key);
+            unsaved.Add(path, fresh);
+            if (!saving) { saving = true; Turns.Apart(Save); }
+        }
+
+        Learned?.Invoke(fresh.About);
+        if (slow) return;
+        try { await fresh.Saved.Task.WaitAsync(AMoment); }
+        catch (TimeoutException) { slow = true; }
+    }
+
+    /// <summary>When everything that was said until now is in the database. For tests.</summary>
+    public Task Settled() { lock (unsaved) return Task.WhenAll(unsaved.Values.Select(u => u.Saved.Task)); }
+
+    async Task Save()
+    {
+        while (true)
+        {
+            Said[] all;
+            lock (unsaved)
+            {
+                all = [.. unsaved.Values];
+                if (all.Length == 0 || over.IsCancellationRequested) { saving = false; return; }
+            }
+
+            void Done()
+            {
+                lock (unsaved) foreach (var one in all) if (unsaved.GetValueOrDefault(one.Path) == one) unsaved.Remove(one.Path);
+                foreach (var one in all) one.Saved.TrySetResult();
+            }
+
+            try
+            {
+                await Save(all, over.Token);
+                Done();
+                slow = false;
+            }
+            catch (Exception e)
+            {
+                // While others write it stays here and is tried again. Anything else wouldn't work the next time either, and then movo asks TMDB again one day
+                if (!e.Busy())
+                {
+                    if (!over.IsCancellationRequested) log.LogWarning("movo couldn't save what TMDB said: {Error}", e.GetType().Name);
+                    Done();
+                }
+                else try { await Task.Delay(TimeSpan.FromSeconds(5), over.Token); } catch (OperationCanceledException) { }
+            }
+        }
+    }
+
+    async Task Save(IReadOnlyList<Said> all, CancellationToken cancel)
+    {
         await writing.WaitAsync(cancel);
         try
         {
             await using var db = await dbs.CreateDbContextAsync(cancel);
-            async Task Put(string at, string json)
+            foreach (var one in all)
             {
-                if (await db.Set<Answer>().FindAsync([at], cancel) is { } row) (row.Json, row.At) = (json, now);
-                else db.Add(new Answer { Key = at, Json = json, At = now });
+                async Task Put(string at, string json)
+                {
+                    if (await db.Set<Answer>().FindAsync([at], cancel) is { } row) (row.Json, row.At) = (json, one.At);
+                    else db.Add(new Answer { Key = at, Json = json, At = one.At });
+                }
+
+                await Put(one.Path, one.Json);
+                if (one.People is { TitleId: { } titleId, All: { } crowd }) await Put(Folk.Key(titleId), JsonSerializer.Serialize(crowd, Snake));
             }
 
-            await Put(path, JsonSerializer.Serialize(value, Snake));
-            if (people is { TitleId: { } titleId, All: { } all }) await Put(Folk.Key(titleId), JsonSerializer.Serialize(all, Snake));
-            if (people is not null) await Look(db, people.Faces, now, cancel);
+            var faces = new Dictionary<int, string?>();
+            foreach (var one in all.OrderBy(o => o.At)) foreach (var (id, path) in one.People?.Faces ?? new Dictionary<int, string?>()) faces[id] = path;
+            if (faces.Count > 0) await Look(db, faces, all.Max(o => o.At), cancel);
+
+            var titles = all.OrderBy(o => o.At).SelectMany(o => o.About).GroupBy(k => k.Id).ToDictionary(g => g.Key, g => g.Last());
             foreach (var old in await db.Set<Known>().Where(k => titles.Keys.Contains(k.Id)).ToListAsync(cancel))
             {
                 titles.Remove(old.Id, out var k);
-                (old.Name, old.Year, old.Overview, old.Rating, old.Genres, old.Poster, old.Backdrop, old.At) = (k!.Name, k.Year, k.Overview, k.Rating, k.Genres, k.Poster, k.Backdrop, now);
+                (old.Name, old.Year, old.Overview, old.Rating, old.Genres, old.Poster, old.Backdrop, old.At) = (k!.Name, k.Year, k.Overview, k.Rating, k.Genres, k.Poster, k.Backdrop, k.At);
             }
 
-            foreach (var k in titles.Values) { k.At = now; db.Add(k); }
+            foreach (var k in titles.Values) db.Add(Of(k));
             await db.SaveChangesAsync(cancel);
         }
         finally { writing.Release(); }
 
-        Learned?.Invoke(learned);
+        // The one in memory belongs to whoever asked
+        static Known Of(Known k) => new() { Id = k.Id, Kind = k.Kind, Name = k.Name, Year = k.Year, Overview = k.Overview, Rating = k.Rating, Genres = k.Genres, Poster = k.Poster, Backdrop = k.Backdrop, At = k.At };
+    }
+
+    Said? Waiting(Func<Said, bool> which) { lock (unsaved) return unsaved.Count == 0 ? null : unsaved.Values.Where(which).MaxBy(f => f.At); }
+
+    /// <summary>What was said about these titles and isn't in the database yet.</summary>
+    public IReadOnlyList<Known> Unsaved(IReadOnlyCollection<string> ids)
+    {
+        lock (unsaved) return unsaved.Count == 0 ? [] : [.. unsaved.Values.OrderBy(f => f.At).SelectMany(f => f.About).Where(k => ids.Contains(k.Id)).GroupBy(k => k.Id).Select(g => g.Last())];
     }
 
     /// <summary>Keeps where the pictures of these people are. Most of them are in other titles too, so a row that is right already isn't written again and again.</summary>
@@ -245,12 +342,17 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public async Task<IReadOnlyDictionary<int, string>> Faces(IReadOnlyCollection<int> ids, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        return await db.Set<Face>().Where(f => ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Path, cancel);
+        var faces = await db.Set<Face>().Where(f => ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Path, cancel);
+        lock (unsaved)
+            foreach (var (id, path) in unsaved.Values.OrderBy(f => f.At).Where(f => f.People is not null).SelectMany(f => f.People!.Faces).Where(f => ids.Contains(f.Key)))
+                if (path is null) faces.Remove(id); else faces[id] = path;
+        return faces;
     }
 
     /// <summary>Everybody in a title, as far as movo has them. Null for one it asked about before it wanted to know.</summary>
     public async Task<Crowd?> Everybody(string titleId, CancellationToken cancel)
     {
+        if (Waiting(f => f.People is { All: not null } p && p.TitleId == titleId) is { } fresh) return fresh.People!.All;
         var key = Folk.Key(titleId);
         await using var db = await dbs.CreateDbContextAsync(cancel);
         return await db.Set<Answer>().Where(a => a.Key == key).Select(a => a.Json).FirstOrDefaultAsync(cancel) is { } json ? JsonSerializer.Deserialize<Crowd>(json, Snake) : null;

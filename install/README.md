@@ -14,7 +14,7 @@
 
 **The keeper** (`Movo.Server keep --home <folder>`, code in `server/Movo.Keeper`) is what the Windows service and the Mac's background service start. It starts movo, starts it again when it ends, and tries out new versions. In Docker, Docker does that work.
 
-**The data folder** looks after itself at every start (`server/Movo.Base/Core/Care.cs`). A newer movo than last time first copies everything to `before/`. An older one puts that copy back, and moves what the newer one had to `after/`. After the copy the database grows to what the newer one needs (`Growth.cs` next to it), all of it or nothing. Each step may be the last one before the power fails, and the next start goes on from there. When movo may not write there, it starts all the same: every address under `/api` answers with the reason and how to put it right, and it goes on by itself once that is done.
+**The data folder** looks after itself at every start (`server/Movo.Base/Core/Care.cs`). A newer movo than last time first copies to `before/` what it can't make or fetch again: the database, the keys and a few small things. Pictures, previews and pieces of films stay where they are. Meanwhile its port answers 503 "updating", with a page that opens movo by itself, and its log says how far it is. An older one puts that copy back, and moves what the newer one had to `after/`. After the copy the database grows to what the newer one needs (`Growth.cs` next to it), all of it or nothing. Each step may be the last one before the power fails, and the next start goes on from there. When movo may not write there, it starts all the same: every address under `/api` answers with the reason and how to put it right, and it goes on by itself once that is done.
 
 **The image** is Ubuntu 24.04 with .NET and with Ubuntu's own ffmpeg. It was Alpine until 0.2.0. What NVIDIA lends a container needs Ubuntu's C library, so Alpine can't use such a card. Intel's drivers are only in the image for amd64, because Ubuntu has no others. The data of an older movo stays as it is.
 
@@ -52,6 +52,17 @@ movo only believes a new version that is signed with movo's key. Whoever is resp
 3. Commit `install/release/movo.pub`. It isn't secret, and it goes into every movo that is built from then on.
 
 A movo that was built without `movo.pub` asks nobody. Its Server page says that it can't check, and leads to the versions on GitHub. Tests bring a key of their own with `Updates:Key`, and set `Outside:Releases` to this computer.
+
+## Docker on Windows: a limit for its memory
+
+Docker Desktop runs in WSL 2 there, and WSL 2 keeps the files it has read in memory. On a computer with 16 GB it held 12.4 GB, 8.6 of them only such files, and movo became very slow. So whoever runs movo on Windows sets a limit once, only for Docker with WSL 2:
+
+1. Write `[wsl2]` and below it `memory=6GB` into `%UserProfile%\.wslconfig`. That is for a computer with 16 GB. The file isn't there by default.
+2. Quit Docker Desktop.
+3. Type `wsl --shutdown`. It stops every container and every other Linux in WSL for a moment, because the file is only read at the start.
+4. Open Docker Desktop again. `docker info | findstr Memory` shows the limit.
+
+For people it stands in the [README](../README.md#leave-windows-enough-memory), step by step. What the file can say: [Microsoft's page](https://learn.microsoft.com/windows/wsl/wsl-config#wslconfig).
 
 ## A release for Docker
 
@@ -100,6 +111,7 @@ node install/test/copying.mjs <scratch folder>          # movo restarts, stops a
 node install/test/filed.mjs <scratch folder>            # movo knows its own films again when they have other file numbers, after a restart and while it runs. Two minutes
 node install/test/bundle.mjs <scratch folder>           # bundle.yaml with the real qBittorrent, SABnzbd and Jellyfin, from an empty folder to films in Jellyfin. No way out for any of them. Ten minutes
 node install/test/image-update.mjs <scratch folder> <image>   # the version that is published now, with people, settings, requests and a library in it, updated to this image, and back. Port 6707
+node tools/update/usable.mjs <image>                    # the same with 2,000 films and a slow disk: is movo usable right away, also while a backup is made, with little memory and on a busy computer? Ten minutes, 3 GB of disk. Ports 6709 and 6710
 install/test/starts.sh <image>                          # ten starts with an empty folder each. Port 6707
 node install/test/own.check.mjs                         # no test deletes anything that it hasn't made itself
 node tools/cases.mjs install-docker install-windows install-mac port-taken

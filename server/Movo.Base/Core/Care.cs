@@ -12,8 +12,17 @@ public sealed class Care : IDisposable
     public const string Before = "before", After = "after";
     const string Part = "before.part", Notes = "care.json", LockFile = "in-use", TurnFile = "opening";
 
-    /// <summary>What can be fetched or made again, and what belongs to this class.</summary>
-    static readonly string[] Leave = [Before, After, Part, Notes, LockFile, TurnFile, "art", "backups", "log", "running"];
+    /// <summary>
+    /// What an update doesn't copy: what belongs to this class, and what can be fetched or made again. Some of it is many gigabytes in thousands of files, and nobody could use movo until they were
+    /// copied. It stays where it is on the way back too, so an older movo must be able to read what a newer one puts there, or to see that it can't.
+    /// </summary>
+    public static readonly IReadOnlySet<string> Leaves = new HashSet<string> { Before, After, Part, Notes, LockFile, TurnFile, "art", "backups", "log", "running", "strips", "glimpses", "play", "imdb.scores" };
+
+    /// <summary>
+    /// What it copies. The database counts on the rest: it knows the subtitles by what is in them, and some are somebody's own. It knows the archive of sites in the same way. Whatever stands in neither
+    /// list is copied too, but a test asks for a decision.
+    /// </summary>
+    public static readonly IReadOnlySet<string> Takes = new HashSet<string> { "movo.db", "keys", "subtitles", "sites.zip", "copies", "ncore-tries.json" };
 
     enum Move { None, Out, In }
 
@@ -97,20 +106,36 @@ public sealed class Care : IDisposable
 
     void Copy(Note last)
     {
-        var all = Items(folder).SelectMany(i => Directory.Exists(i) ? Directory.GetFiles(i, "*", SearchOption.AllDirectories) : [i]).ToList();
-        if ((Drives.Room(Path.GetFullPath(folder))?.Free ?? long.MaxValue) < all.Sum(f => new FileInfo(f).Length) + 50_000_000)
-            throw new Problem("data", $"movo {version} copies its data before it changes anything, and there isn't enough room on the disk for that. Make some room, then try again.");
-        Clear(Part);
-        Make(In(Part));
-        foreach (var file in all)
+        if (Directory.Exists(In(Part)))
         {
-            var to = Path.Combine(In(Part), Path.GetRelativePath(folder, file));
+            Console.WriteLine("An update was stopped in the middle. movo clears away what it left, and begins again.");
+            Clear(Part);
+        }
+
+        // The database first: it is what matters most, and the rest may be many small files
+        var all = Items(folder).OrderByDescending(i => Path.GetFileName(i).StartsWith("movo.db", StringComparison.Ordinal)).ThenBy(i => i, StringComparer.Ordinal).SelectMany(i => Directory.Exists(i) ? Directory.GetFiles(i, "*", SearchOption.AllDirectories) : [i]).Select(f => new FileInfo(f)).ToList();
+        var (size, done, said) = (all.Sum(f => f.Length), 0L, System.Diagnostics.Stopwatch.StartNew());
+        if ((Drives.Room(Path.GetFullPath(folder))?.Free ?? long.MaxValue) < size + 50_000_000)
+            throw new Problem("data", $"movo {version} copies its data before it changes anything, and there isn't enough room on the disk for that. Make some room, then try again.");
+        // Nobody can open movo while this lasts, so its log has to say why
+        Console.WriteLine(FormattableString.Invariant($"movo {version} copies its data first, {all.Count:N0} files, {size / 1e6:N0} MB. You can open movo after that."));
+        Make(In(Part));
+        foreach (var (file, n) in all.Select((f, n) => (f, n)))
+        {
+            if (said.Elapsed > TimeSpan.FromSeconds(10))
+            {
+                Console.WriteLine(FormattableString.Invariant($"{n:N0} of {all.Count:N0} files are copied, {done / 1e6:N0} of {size / 1e6:N0} MB."));
+                said.Restart();
+            }
+
+            var to = Path.Combine(In(Part), Path.GetRelativePath(folder, file.FullName));
             Make(Path.GetDirectoryName(to)!);
             step();
-            File.Copy(file, to);
+            file.CopyTo(to);
             using var copy = File.Open(to, FileMode.Open, FileAccess.ReadWrite);
             copy.Flush(true);
-            if (copy.Length != new FileInfo(file).Length) throw new Problem("data", $"movo {version} couldn't copy its data, so it didn't touch it. Look at the disk, then try again.");
+            if (copy.Length != new FileInfo(file.FullName).Length) throw new Problem("data", $"movo {version} couldn't copy its data, so it didn't touch it. Look at the disk, then try again.");
+            done += copy.Length;
         }
 
         Write(last, Path.Combine(In(Part), Notes));
@@ -198,7 +223,7 @@ public sealed class Care : IDisposable
 
     string In(string name) => Path.Combine(folder, name);
 
-    static IReadOnlyList<string> Items(string folder) => [.. Directory.GetFileSystemEntries(folder).Where(i => !Leave.Contains(Path.GetFileName(i)) && !Path.GetFileName(i).StartsWith(".try-", StringComparison.Ordinal) && !Path.GetFileName(i).StartsWith(Notes + ".", StringComparison.Ordinal))];
+    static IReadOnlyList<string> Items(string folder) => [.. Directory.GetFileSystemEntries(folder).Where(i => !Leaves.Contains(Path.GetFileName(i)) && !Path.GetFileName(i).StartsWith(".try-", StringComparison.Ordinal) && !Path.GetFileName(i).StartsWith(Notes + ".", StringComparison.Ordinal))];
 
     void Rename(string from, string to)
     {

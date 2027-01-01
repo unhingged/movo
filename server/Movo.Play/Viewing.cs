@@ -65,6 +65,7 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
             if (files.Count == 0) throw Problem.Missing("This episode isn't in the library.");
         }
 
+        using var opens = engine.Opens();
         var file = ask.FileId is { } id ? files.FirstOrDefault(f => Places.CopyId(f) == id) ?? throw Problem.Missing("This copy isn't in the library any more.") : await Choose(files, ask, cancel);
         if (await engine.Look(file.Path, cancel) is not { } look) throw new Problem("file", "movo can't read this file. It may be damaged, or its disk is away.");
 
@@ -276,8 +277,14 @@ public sealed class Watching(Places places, Chosen chosen, ILibrary library, ICa
     }
 }
 
-sealed class WatchLoop(Watching watching, IServiceScopeFactory scopes, ILogger<WatchLoop> log) : Loop(scopes, log)
+sealed class WatchLoop(Watching watching, Places places, IServiceScopeFactory scopes, ILogger<WatchLoop> log) : Loop(scopes, log)
 {
+    public override async Task StopAsync(CancellationToken cancel)
+    {
+        await base.StopAsync(cancel);
+        await places.Save().WaitAsync(cancel);
+    }
+
     protected override TimeSpan Every => TimeSpan.FromSeconds(30);
 
     public override Task Once(IServiceProvider services, CancellationToken cancel) => watching.Tidy(cancel);

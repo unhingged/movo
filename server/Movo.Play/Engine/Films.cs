@@ -16,7 +16,7 @@ public sealed class FilmRow
     public string? Cuts { get; init; }
 }
 
-sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> log) : IFilms
+sealed class Films(IDbContextFactory<Db> dbs, Programs programs, Hurry hurry, ILogger<Films> log) : IFilms
 {
     readonly ConcurrentDictionary<string, Film> known = new(StringComparer.Ordinal);
     readonly SemaphoreSlim looking = new(3);
@@ -86,11 +86,11 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
             // It was a film before, so this time something came in between
             if (facts is null) return Keep(before);
             // Two people can open the same new film at the same moment, and both find the same. Where it can be cut stays when only that was looked for in between
-            await db.Database.ExecuteSqlAsync($"""
+            await Save(own => own.Database.ExecuteSqlAsync($"""
                 INSERT INTO "PlayFilms" ("Path", "Size", "ChangedAt", "Facts") VALUES ({path}, {size}, {time}, {JsonSerializer.Serialize(facts, Json.Options)})
                 ON CONFLICT ("Path") DO UPDATE SET "Cuts" = CASE WHEN "Size" = excluded."Size" AND "ChangedAt" = excluded."ChangedAt" THEN "Cuts" END,
                     "Size" = excluded."Size", "ChangedAt" = excluded."ChangedAt", "Facts" = excluded."Facts"
-                """, cancel);
+                """));
             return Keep(facts);
         }
         finally { looking.Release(); }
@@ -112,12 +112,37 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, ILogger<Films> 
             keys = all is null ? [] : [.. all.Select(k => Math.Round(k - facts.Start, 3)).Where(k => k > -0.02)];
             var text = string.Join(' ', keys.Select(k => ((long)Math.Round(k * 1000)).ToString(System.Globalization.CultureInfo.InvariantCulture)));
             // Not when the file has changed since then
-            if (row is not null) await db.Set<FilmRow>().Where(f => f.Path == path && f.Size == row.Size && f.ChangedAt == row.ChangedAt).ExecuteUpdateAsync(f => f.SetProperty(x => x.Cuts, text), cancel);
+            if ((row is not null ? (row.Size, row.ChangedAt) : known.TryGetValue(path, out var now) ? (now.Size, now.ChangedAt) : default((long, long)?)) is var (size, time))
+                await Save(own => own.Set<FilmRow>().Where(f => f.Path == path && f.Size == size && f.ChangedAt == time).ExecuteUpdateAsync(f => f.SetProperty(x => x.Cuts, text)));
         }
 
         if (known.TryGetValue(path, out var film) && film.Facts is { } f) known.TryUpdate(path, film with { Facts = f with { Keys = keys } }, film);
         return keys;
     }
+
+    /// <summary>One after the other, and not while somebody opens a film: they wait for the same disk, and movo knows it already.</summary>
+    Task Save(Func<Db, Task> save)
+    {
+        lock (watched)
+        {
+            var before = saving;
+            var mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            saving = mine.Task;
+            return Turns.Aside(log, async () =>
+            {
+                try
+                {
+                    await before;
+                    await hurry.Over(TimeSpan.Zero, default);
+                    await using var own = await dbs.CreateDbContextAsync();
+                    await save(own);
+                }
+                finally { mine.SetResult(); }
+            }, wait: !hurry.IsOpening);
+        }
+    }
+
+    Task saving = Task.CompletedTask;
 
     /// <summary>What a Matroska file says about itself, so that movo can give it to ffmpeg. Kept for the last few that somebody watched. Null when movo can't do that with this file.</summary>
     public async Task<Contents?> Contents(string path)

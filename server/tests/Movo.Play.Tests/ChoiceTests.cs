@@ -233,4 +233,18 @@ public sealed class ChoiceTests
         Assert.Equal("busy", (await nora.Send("POST", "/api/play", new PlayAsk(Other, Theatre.Screen)).Problem()).Code);
         Assert.Equal(new PlayBusy(0, 0), await owner.GetAsync("/api/play/busy").Read<PlayBusy>());
     }
+
+    [Fact]
+    public async Task Everything_else_gives_way_from_the_moment_somebody_presses_watch()
+    {
+        var (home, nora) = await Two();
+        await using var _ = home;
+        await home.Start(nora, Film);
+        // Before movo looks into the file, and not only when it plays. Afterwards everything goes on, also when it couldn't be played
+        Assert.NotEmpty(home.Engine.LookedWhile);
+        Assert.Equal(0, home.Engine.Opening);
+        home.Engine.Refuses = new("busy", "Too much is being converted.");
+        Assert.False((await nora.Send("POST", "/api/play", new PlayAsk(Film, Theatre.Screen))).IsSuccessStatusCode);
+        Assert.Equal(0, home.Engine.Opening);
+    }
 }

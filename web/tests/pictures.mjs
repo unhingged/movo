@@ -22,7 +22,8 @@ async function home({ old, mine = 'owl', others = [someone('aron', 'Ben', 'popco
   } });
   W.me.person = { ...W.me.person, name, ...(old ? {} : { picture: mine }) }; return { ...W, has, p: W.page };
 }
-const open = async (p, how = '.av-edit') => { await p.locator(p.viewportSize().width > 720 ? '.side .me button' : '.side .more').click(); if (p.viewportSize().width <= 720) await p.locator('.sheet .row').last().click(); await p.locator('.sheet h2', { hasText: 'Account' }).waitFor(); if (how) { await p.locator(`.sheet ${how}`).click(); await p.locator('.sheet h2', { hasText: 'Picture' }).waitFor(); } };
+/** The account with everything in it: its heading stands there before movo has answered. how: what leads on to the pictures. */
+const open = async (p, how = '.av-edit') => { await p.locator(p.viewportSize().width > 720 ? '.side .me button' : '.side .more').click(); if (p.viewportSize().width <= 720) await p.locator('.sheet .row').last().click(); await p.locator('.sheet h2', { hasText: 'Account' }).waitFor(); await p.locator('.sheet .row', { hasText: 'Change password' }).waitFor(); if (how) { await p.locator(`.sheet ${how}`).click(); await p.locator('.sheet h2', { hasText: 'Picture' }).waitFor(); } };
 const pic = (p, where) => p.locator(where).first().evaluate((n) => n.dataset.pic ?? `letter ${n.textContent[0]}`), on = (p) => p.locator('.av-all [aria-checked="true"]').evaluateAll((l) => l.map((n) => n.dataset.k)), focus = (p) => p.evaluate(() => document.activeElement?.dataset.k ?? document.activeElement?.textContent.trim());
 const look = async (p, name) => { if (shots) { await p.waitForTimeout(500); await p.screenshot({ path: `${shots}/${name}${webkit ? '-webkit' : ''}.png` }); } };
 
@@ -41,8 +42,13 @@ await Promise.all([
     }).observe(document, { subtree: true, childList: true }); });
     await p.locator('[data-k="av-mug"]').click(); const mid = await p.waitForFunction(() => window.movoClosed).then((h) => h.jsonValue()); is(`${n}: the old one closes over the new one`, mid, { over: 'mug', ms: [260], name: 'face-close' });
     await p.waitForFunction(() => !document.querySelector('.face-was')); is(`${n}: the server has it`, [has.puts, await on(p), await p.innerText('.av-now b')], [['mug'], ['av-mug'], 'Mug']); if (width > 720) is(`${n}: the menu follows`, await pic(p, '.side .me .face'), 'mug');
-    // A taken one can't be chosen and says who has it
+    // A taken one can't be chosen and says who has it. In a narrow window that toast lies over the middle of the last row, and a press there is for the row. The page notes by itself who would get it, once the toast is over it
+    if (width <= 720) await p.evaluate(() => { const watch = () => {
+      const t = document.querySelector('.toast')?.getBoundingClientRect(), r = document.querySelector('.av-letter').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (t && t.left < x && x < t.right && t.top < y && y < t.bottom) window.movoUnder = document.elementFromPoint(x, y).closest('.toast, [data-k]').dataset.k ?? 'the toast'; else requestAnimationFrame(watch);
+    }; watch(); });
     await p.locator('[data-k="av-popcorn"]').click({ force: true }); await p.waitForSelector('.toast'); is(`${n}: a taken one`, [await p.innerText('.toast'), await on(p), has.puts.length], ['Ben has this one', ['av-mug'], 1]); await look(p, `taken-${n}`);
+    if (width <= 720) is(`${n}: the toast leaves the press to the row under it`, await p.waitForFunction(() => window.movoUnder).then((h) => h.jsonValue()), 'av-letter');
     await p.locator('[data-k="av-letter"]').click(); await p.waitForFunction(() => !document.querySelector('.av-now .face').dataset.pic); is(`${n}: the letter`, [await p.innerText('.av-now b'), await on(p)], ['The letter N', ['av-letter']]); await look(p, `letter-${n}`); is(`${n}: the server has the letter`, has.puts, ['mug', null]);
     await p.locator('.sheet footer button').click(); await p.waitForSelector('.av-me'); is(`${n}: Done leads back to the account`, await p.locator('.sheet [data-k="av-row"] small').innerText(), 'The letter N'); ok(`${n}: no errors`, !errors.length, errors); await close();
   })),
