@@ -3,7 +3,7 @@
 //   within 30 s    signing in, who I am, Discover, a title, the library and the start of a film, each in less than a second
 //   after that     the same for some minutes, also thirty at once, while movo does its work in the background and makes a backup
 //   little memory  all of this once more with 1 GB, which is full of files that were read before. Linux keeps those, and on Windows Docker's Linux keeps them until nothing is left
-//   busy           and once more while something else wants both processors and the whole disk all the time
+//   busy           and once more while something else wants both processors and the whole disk all the time. movo gets half of the disk then, so the start may take twice as long and an answer 3 s
 //   at the end     everything people made is as it was, also back in the old version, and also when the power failed in the middle of the update
 //   node tools/update/usable.mjs <new image> [old image]      The old one is ghcr.io/unhingged/movo:latest when nothing else is said
 //     --films 2000  --minutes 2  --base 200  --strips 300  --play 300  --glimpses 100 (MB)      --keep: the filled data stays for the next run      --app <folder>: the new one is this folder over /app of the new image, for work on movo      --cuts 0.5,2,6: when the power fails, in seconds
@@ -110,10 +110,10 @@ const bad = (r) => r.status < 200 || r.status > 299 || r.ms >= most, say = (r) =
  */
 const BEFORE = {
   little: 'find /config/strips /media/all.mkv /media/large -type f -exec cat {} + > /dev/null; echo "$(( $(cat /sys/fs/cgroup/memory.current) / 1000000 )) MB of its memory are taken, $(( $(grep "^file " /sys/fs/cgroup/memory.stat | cut -d" " -f2) / 1000000 )) of them by files" > /tmp/begins',
-  busy: 'for i in 1 2; do while :; do :; done & done; while :; do dd if=/dev/urandom of=/media/busy bs=1M count=40 conv=notrunc,fsync 2> /dev/null; done & sleep 5; echo "two programs count, and one writes all the time. An answer may take 3 seconds here" > /tmp/begins',
+  busy: 'for i in 1 2; do while :; do :; done & done; while :; do dd if=/dev/urandom of=/media/busy bs=1M count=40 conv=notrunc,fsync 2> /dev/null; done & sleep 5; echo "two programs count, and one writes all the time. The start may take 60 seconds here, and an answer 3" > /tmp/begins',
 };
 async function clock(how, minutes, kind, backup) {
-  most = kind === 'busy' ? 3 * SECOND : SECOND;
+  most = kind === 'busy' ? 3 * SECOND : SECOND; const ready_ = kind === 'busy' ? 60 : 30;
   // What was just fetched is still in the computer's memory
   root(fresh, `find /app /usr/share/dotnet -type f -exec cat {} + > /dev/null; ${kind === 'little' ? 'truncate -s 3G /media/large' : 'touch /media/busy; chown 1000 /media/busy'}`);
   if (kind) { start(fresh, next, [...how, '--entrypoint', 'sh'], ['-c', `${BEFORE[kind]}; exec movo`]); await until('everything is as movo should find it', () => docker('exec', N, 'test', '-s', '/tmp/begins').code === 0, 300); }
@@ -122,7 +122,7 @@ async function clock(how, minutes, kind, backup) {
   while (answer === undefined && since() < 900) { const r = await ask(null, '/live/ready', { most: SECOND }); if (r.status) answer = since(); else await wait(50); } await watch; const wrote = written(); if (kind) console.log(`      ${docker('exec', N, 'cat', '/tmp/begins').out}`);
   ok(line < 5, `the first line in the log after ${line?.toFixed(1)} s (at most 5)`); ok(answer < 5, `the first answer after ${answer?.toFixed(1)} s (at most 5), movo had written ${wrote} MB`);
   for (let n = 1; works === undefined && since() < 900; n++) { const signed = { what: 'signing in', ...await signIn(nora) }; if (signed.status === 200) await signIn(ben); last = [signed, ...(signed.status === 200 ? await round(n) : [])]; if (!last.some(bad)) works = since(); else await wait(500); if (works === undefined && since() > answer + 90) break; }
-  ok(works < 30, `everything works after ${works?.toFixed(1) ?? `more than ${since().toFixed(0)}`} s (at most 30): ${last.map(say).join(', ')}`);
+  ok(works < ready_, `everything works after ${works?.toFixed(1) ?? `more than ${since().toFixed(0)}`} s (at most ${ready_}): ${last.map(say).join(', ')}`);
 
   // Every night at 3, and whenever somebody wants one, movo copies its whole database. People watch films then too
   const all = [], ends = Date.now() + minutes * 60 * SECOND, made = backup && wait(minutes * 20 * SECOND).then(() => ask(nora, '/api/backup', { method: 'POST', most: 600 * SECOND })); let crowd = 0;

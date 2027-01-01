@@ -136,6 +136,18 @@ sealed class Projector : IAsyncDisposable
     public IServiceProvider Services => app.Services;
     public Glimpses Glimpses => app.Services.GetRequiredService<Glimpses>();
     public Task<Db> Rows() => app.Services.GetRequiredService<IDbContextFactory<Db>>().CreateDbContextAsync();
+
+    /// <summary>What movo has written down about a film. Nobody waits until it is saved, so this does, also for where the film can be cut.</summary>
+    public async Task<FilmRow> Kept(string path, Func<FilmRow, bool>? when = null)
+    {
+        await using var db = await Rows();
+        for (var n = 0; n < 400; n++)
+        {
+            if (await db.Set<FilmRow>().AsNoTracking().SingleOrDefaultAsync(f => f.Path == path) is { Cuts.Length: > 0 } row && when?.Invoke(row) is not false) return row;
+            await Task.Delay(25);
+        }
+        throw new TimeoutException($"movo didn't write down what it knows about {Path.GetFileName(path)}.");
+    }
     public Task Sweep() => app.Services.GetRequiredService<Engine>().Sweep();
 
     public static async Task<Projector> Open(params string[] settings)

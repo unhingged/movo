@@ -18,6 +18,8 @@ docker compose pull && docker compose up -d
 - While movo wrote a large file, such as a backup or a film it filed, nothing else could be saved for up to 15 seconds. It writes them in small pieces now, and a backup that was missed waits until nobody uses movo.
 - When something holds up the database, the log says what it was.
 - On a slow or busy disk, movo now answers much faster when several people use it at once.
+- A film starts sooner while movo is busy: everything in the background waits from the moment you press Watch.
+- If your place in a film can't be saved at once, movo tries again.
 - A short message at the edge of the screen no longer catches a press that was meant for the button below it.
 
 ### New

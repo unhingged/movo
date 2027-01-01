@@ -197,8 +197,8 @@ public sealed class InsideTests(Clips clips)
             await using (var before = await Projector.Open("--data", data))
             {
                 Assert.NotEmpty(await before.Films.Cuts(path, (await before.Films.Of(path, default))!, default));
+                var row = await before.Kept(path);
                 await using var db = await before.Rows();
-                var row = await db.Set<FilmRow>().AsNoTracking().SingleAsync();
                 cuts = row.Cuts!;
                 // As movo 0.4.0 wrote it
                 var older = Regex.Replace(row.Facts, ",\"describes\":(true|false)", "");
@@ -235,10 +235,7 @@ public sealed class InsideTests(Clips clips)
                 Assert.True(movo.Films.Read(path, size, at, out var all));
                 Assert.Equal(new(180, false, false, false, 6, true, true, true), all);
                 Assert.False(movo.Films.Lacks(Row(path)));
-                await using var db = await movo.Rows();
-                var row = await db.Set<FilmRow>().AsNoTracking().SingleAsync();
-                Assert.Contains("\"describes\":true", row.Facts, StringComparison.Ordinal);
-                Assert.Equal(cuts, row.Cuts);
+                Assert.Equal(cuts, (await movo.Kept(path, r => r.Facts.Contains("\"describes\":true", StringComparison.Ordinal))).Cuts);
             }
         }
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(data, true); }
