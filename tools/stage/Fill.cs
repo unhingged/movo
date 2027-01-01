@@ -93,10 +93,18 @@ public sealed class Fill(World w)
     IEnumerable<JsonObject> Drives => (s.Each("disks").Any() ? s.Each("disks") : Worlds.World("home")!.Each("disks")).ToList() is var all && all.Any(d => d.Text("at") == "/archive") ? all
         : all.Append(new JsonObject { ["at"] = "/archive", ["free"] = 310.0, ["total"] = 2000.0 });
 
+    /// <summary>The names that movo has made white already. A movo that just started begins with them after a few minutes, and the prototype shows one that has been here for a while.</summary>
+    static void Names()
+    {
+        var art = Directory.CreateDirectory(Path.Combine(World.Data, "art")).FullName;
+        foreach (var t in Worlds.Titles) if (Worlds.Picture($"{t.Id}-white.png") is var white && File.Exists(white)) File.Copy(white, Path.Combine(art, $"{t.Id}-logo.png{Whites.Made}"), true);
+    }
+
     void Disks()
     {
         Machine.NoRooms();
         Machine.Disk(World.Data);
+        Names();
         foreach (var d in new[] { "/media", "/ssd", "/archive" }) Machine.Gone(d);
         foreach (var d in Drives)
         {

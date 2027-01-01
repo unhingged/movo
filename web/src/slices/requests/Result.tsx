@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import type { RequestFix, RequestPage, TakeRelease } from '../../api/types';
-import { ago, Button, Frames, gb, list, many, Note, say, Slot, useAsk, useToast } from '../../kit';
+import { ago, Button, Frames, gb, list, many, Note, say, Slot, useAsk } from '../../kit';
 import { useApps } from '../downloads/api';
 import { failed, useChange, useTestApp } from './api';
 import { differs as changedIt, fixes } from './Choices';
@@ -84,11 +84,11 @@ export function Result(v: View) {
 // ---------- On its way, in trouble, declined or ready: the same panel, with where it is and what can still be done ----------
 
 export function Progress(v: View) {
-  const { p, admin, run, act } = v, toast = useToast(), r = p.request, st = say(r), x = r.release, busy = act.isPending, doing = (a: string) => busy && act.variables.act === a, frames = <Frames of={r} big />;
+  const { p, admin, run, act } = v, r = p.request, st = say(r), x = r.release, busy = act.isPending, doing = (a: string) => busy && act.variables.act === a, frames = <Frames of={r} big />;
   // A link doesn't always say how large it is
   const size = p.parts.reduce((n, q) => n + q.size, 0) || (r.state === 'ready' && x?.size) || 0;
   const press = (name: string, text: string, main?: boolean) => <Button key={name} main={main} busy={doing(name)} disabled={busy} onClick={() => run(name)}>{text}</Button>;
-  if (r.state === 'declined') return <Box head={st.text} acts={admin && <Button main busy={busy} onClick={() => act.mutate({ act: 'approve', done: () => toast('Approved') })}>Approve after all</Button>}><p className="rb-src">{r.declinedBecause ?? 'No reason was given.'}</p></Box>;
+  if (r.state === 'declined') return <Box head={st.text} acts={admin && <Button main busy={busy} onClick={() => act.mutate({ act: 'approve' })}>Approve after all</Button>}><p className="rb-src">{r.declinedBecause ?? 'No reason was given.'}</p></Box>;
   if (r.state === 'ready') return (
     <Box head="Ready to watch" acts={<><WatchButton of={{ id: r.titleId, name: r.titleName, kind: r.kind }} /><Button to={`/title/${r.titleId}`}>Open its page</Button></>}>
       {frames}

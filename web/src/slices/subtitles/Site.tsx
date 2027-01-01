@@ -1,14 +1,14 @@
 import { problem } from '../../api/client';
 import type { SubtitleSettings } from '../../api/types';
-import { Button, Group, Note, Row, Sheet, useAsk, useToast } from '../../kit';
+import { Button, Group, Note, Row, Sheet, toast, useAsk } from '../../kit';
 import { useSettingsCall } from './api';
 import { Credit } from './pieces';
 import { goesOn, SERVICE } from './words';
 
 /** How much of the day is left, and the account behind it. */
 export function Site({ of: s, onAgain, onClose }: { of: SubtitleSettings; onAgain: () => void; onClose: () => void }) {
-  const ask = useAsk(), toast = useToast(), back = useSettingsCall('POST', '/site/undo'), n = s.service === 'usedUp' ? 0 : Math.max(0, s.most - s.used);
-  const off = useSettingsCall('DELETE', '/site', () => { onClose(); toast(`${SERVICE} is disconnected`, () => back.mutate()); });
+  const ask = useAsk(), back = useSettingsCall('POST', '/site/undo'), n = s.service === 'usedUp' ? 0 : Math.max(0, s.most - s.used);
+  const off = useSettingsCall('DELETE', '/site', () => { onClose(); toast(`${SERVICE} is disconnected`, () => back.mutateAsync()); });
   const stop = async () => { if (await ask({ title: `Disconnect ${SERVICE}?`, text: 'Subtitles that are here stay. movo stops looking for new ones.', ok: 'Disconnect', danger: true })) off.mutate(); };
   return (
     <Sheet size="s" title={SERVICE} onClose={onClose}>

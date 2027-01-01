@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ApiProblem } from '../api/client';
 import type { PersonView, RequestState, StuckCode } from '../api/types';
-import { ago, Button, Code, CopyLine, Empty, Face, Field, Frames, gb, Go, Group, Guide, Icon, list, Load, many, Note, Page, Poster, Row, say, Seg, Sheet, Status, Tag, Toggle, useAsk, useToast, Waiting, type Step } from '../kit';
+import { ago, Button, Code, Copy, CopyLine, Empty, Face, Field, Frames, gb, Go, Group, Guide, here, Icon, list, Load, many, Note, Page, Poster, Row, say, Seg, Sheet, Status, Tag, Toggle, toast, useAsk, Waiting, type Step } from '../kit';
 import { ICONS, type IconName } from '../kit/icons';
 import './kit-page.css';
 
@@ -16,7 +16,7 @@ export const films: [string, string][] = [['dune', 'Dune'], ['past-lives', 'Past
 const Part = ({ name, children }: { name: string; children: ReactNode }) => <section className="group" id={name}><h2>{name}</h2>{children}</section>;
 
 export default function Kit() {
-  const ask = useAsk(), toast = useToast();
+  const ask = useAsk();
   const [sheet, setSheet] = useState<'s' | 'm' | 'l' | null>(null), [name, setName] = useState(''), [quality, setQuality] = useState('tv'), [on, setOn] = useState(true), [per, setPer] = useState<'week' | 'month'>('week'), [said, setSaid] = useState('Nothing asked yet'), [busy, setBusy] = useState(false), [key, setKey] = useState('');
   const remove = async () => setSaid((await ask({ title: 'Remove Dune?', text: 'Its files are deleted from the disk. This can\'t be taken back.', ok: 'Remove', danger: true })) ? 'Removed' : 'Kept');
 
@@ -24,14 +24,14 @@ export default function Kit() {
     <Page title="The kit" light={['dune', 0.42]} tools={<><Button round icon="refresh" label="Look again" /><Button to="/kit/motion" icon="play">Movement</Button><Button icon="plus">Add</Button></>}>
       <Part name="Buttons">
         <div className="acts">
-          <Button main onClick={() => toast('Saved')}>Save changes</Button><Button icon="download">Get it</Button><Button plain>Not now</Button><Button danger icon="trash" onClick={() => void remove()}>Remove</Button><Button disabled>Can't yet</Button>
+          <Button main onClick={() => here('This name is taken', 'fail')}>Save changes</Button><Button icon="download">Get it</Button><Button plain>Not now</Button><Button danger icon="trash" onClick={() => void remove()}>Remove</Button><Button disabled>Can't yet</Button>
           <Button busy={busy} onClick={() => { setBusy(true); setTimeout(() => setBusy(false), 1500); }}>{busy ? 'Testing' : 'Test'}</Button><Button round icon="more" label="More" /><Button href="https://example.com" icon="open">Another site</Button>
         </div>
         <div className="acts"><Button main big icon="play">Open in Jellyfin</Button><Button main danger>Delete account</Button><Button main busy>Connecting</Button></div>
       </Part>
 
       <Part name="On top of a page">
-        <div className="acts"><Button onClick={() => setSheet('s')}>Small sheet</Button><Button onClick={() => setSheet('m')}>Sheet</Button><Button onClick={() => setSheet('l')}>Large sheet</Button><Button onClick={() => void remove()}>Question</Button><Button onClick={() => toast('Past Lives was declined', () => toast('It waits again'))}>Message with Undo</Button></div>
+        <div className="acts"><Button onClick={() => setSheet('s')}>Small sheet</Button><Button onClick={() => setSheet('m')}>Sheet</Button><Button onClick={() => setSheet('l')}>Large sheet</Button><Button onClick={() => void remove()}>Question</Button><Button onClick={() => toast('Past Lives was declined', () => toast('It waits again'))}>Message with Undo</Button><Copy text="http://192.168.1.20:5544" /><Button onClick={() => here('movo is up to date', 'ready')}>Check</Button></div>
         <p className="foot" id="said">{said}</p>
       </Part>
 
@@ -91,7 +91,7 @@ export default function Kit() {
 
       <Part name="Icons"><div className="kit-icons">{(Object.keys(ICONS) as IconName[]).map((i) => <span key={i}><Icon name={i} /><Code>{i}</Code></span>)}</div></Part>
 
-      {sheet && <Sheet title="Invite somebody" size={sheet} onClose={() => setSheet(null)} main={{ label: 'Make a link', disabled: !name, onClick: () => { setSheet(null); toast(`The link for ${name} is ready`); } }}><Field label="Name" value={name} onChange={setName} hint="Áron" /><Seg label="Limit per" items={[['week', 'A week'], ['month', 'A month']]} value={per} onChange={setPer} /><p className="soft">The link works once, for a week.</p></Sheet>}
+      {sheet && <Sheet title="Invite somebody" size={sheet} onClose={() => setSheet(null)} main={{ label: 'Make a link', disabled: !name, onClick: () => { setSheet(null); } }}><Field label="Name" value={name} onChange={setName} hint="Áron" /><Seg label="Limit per" items={[['week', 'A week'], ['month', 'A month']]} value={per} onChange={setPer} /><p className="soft">The link works once, for a week.</p></Sheet>}
     </Page>
   );
 }

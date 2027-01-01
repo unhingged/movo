@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { BackupView } from '../../api/types';
-import { Button, Group, Load, Note, Page, Row, Sheet, useAsk, useToast } from '../../kit';
+import { Button, Group, Load, Note, Page, Row, Sheet, toast, useAsk } from '../../kit';
 import { askAgain, back, useBackups, useOwner, when } from './api';
 import { OwnersPassword, useRestore } from './RestoreSheet';
 import './notify.css';
@@ -11,8 +11,8 @@ const SAYS = { night: 'every night and keeps the last seven', week: 'every week 
 const size = (n: number) => (n < 1e5 ? 'Less than 0.1 MB' : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 
 export default function Backup() {
-  const backups = useBackups(), owner = useOwner(), toast = useToast(), ask = useAsk(), [away, setAway] = useState(false), [other, setOther] = useState<BackupView | null>(null);
-  const make = useMutation({ mutationFn: () => api('POST', '/backup'), onSuccess: async () => { await askAgain(['notify', 'backup']); toast('Copy saved'); } });
+  const backups = useBackups(), owner = useOwner(), ask = useAsk(), [away, setAway] = useState(false), [other, setOther] = useState<BackupView | null>(null);
+  const make = useMutation({ mutationFn: () => api('POST', '/backup'), onSuccess: () => askAgain(['notify', 'backup']) });
   const restore = useRestore(async (id) => { setAway(true); await back(id); setAway(false); toast('Restored'); });
   const go = async (b: BackupView) => {
     const day = when(b.madeAt).replace('Yesterday', 'yesterday');

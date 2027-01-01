@@ -135,8 +135,12 @@ sealed class Fair : IAsyncDisposable
     public async Task<ScoresView> View() => await (await Nora()).Send("GET", "/api/catalogue/scores").Read<ScoresView>();
     public async Task<ScoresView> UseKey(string key) => await (await Nora()).Send("PUT", "/api/catalogue/scores/key", new OmdbKey(key)).Read<ScoresView>();
 
+    /// <summary>movo answers first and saves what TMDB said a moment later. On a busy computer that moment is long.</summary>
+    public Task Saved() => App.Services.GetRequiredService<Tmdb>().Settled().WaitAsync(TimeSpan.FromSeconds(20));
+
     public async Task<T> Rows<T>(Func<Db, Task<T>> ask)
     {
+        await Saved();
         await using var db = await App.Services.GetRequiredService<IDbContextFactory<Db>>().CreateDbContextAsync();
         return await ask(db);
     }

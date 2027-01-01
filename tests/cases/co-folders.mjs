@@ -18,7 +18,6 @@ export default async (t) => {
   await t.see('Same disk as the library, so a film is stored once');
   await t.look('same');
   await t.press('Connect');
-  await t.see('qBittorrent is connected');
   await t.see('/downloads is /media/downloads for movo');
   await t.look('connected');
   if (t.real) {

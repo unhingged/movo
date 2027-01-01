@@ -16,7 +16,7 @@ type Way = 'in' | 'out' | 'side';
 type Seen = readonly [Element, number, number][];
 
 const TRACK = '.page [data-k], .over [data-k]', LAND = '[data-land] .poster, .poster[data-land], .me-hero .poster, .ad-top .poster';
-const LISTS = '.me-shelf, .shelf, .me-ways', BAD = '.note.fail, .note.need, .err, li.bad, .tag.fail', ON = '[aria-pressed="true"], [aria-current]';
+const LISTS = '.me-shelf, .shelf, .me-ways', BAD = '.note.fail, .note.need, .err, li.bad, .tag.fail, .at-it.fail, .at-it.need', ON = '[aria-pressed="true"], [aria-current]';
 // Only a button that says it works on something ends in a tick. One that waits a moment for the server doesn't
 const WORKING = /^(?!Nothing)[A-Z][a-z]+ing\b/;
 const root = document.documentElement;
@@ -78,7 +78,7 @@ function take() {
   return {
     path: p.dataset.path, k: p.dataset.k ?? '', deep: 'deep' in p.dataset, subject: p.querySelector<HTMLElement>(LAND)?.dataset.p,
     wide: wideOf(p), light: p.querySelector(':scope > .light'), css: p.getAttribute('style') ?? '', lit: p.dataset.lit, r: main && put(main), scroll: scrolled(p), posters, heroes, rects,
-    sheet: overs.some((o) => o.querySelector('.sheet')), overScroll: overs.flatMap((o) => [...scrolled(o)]), toastTop: el.querySelector<HTMLElement>(':scope > .toasts')?.offsetTop ?? 0,
+    sheet: overs.some((o) => o.querySelector('.sheet')), overScroll: overs.flatMap((o) => [...scrolled(o)]), toastTop: el.querySelector<HTMLElement>(':scope > .toasts')?.offsetTop ?? 0, pill: el.querySelector<HTMLElement>(':scope > .toasts > .toast')?.offsetWidth ?? 0,
     thumbs: new Map(all('.seg, .side').map((g) => { const on = chosen(g); return [g, on && put(on)] as const; })),
     frames: new Map(all('.frames[data-f]').map((n) => [n.dataset.f, +n.dataset.n!])), wrong: new Set(all('.field.wrong')),
     busy: all('.b.busy').filter((n) => WORKING.test(n.textContent!.trim())).map((n) => ({ n, r: put(n) })), bad: all(BAD).length, ticks: new Map(all('[aria-checked]').map((n) => [n, n.getAttribute('aria-checked')])),
@@ -253,6 +253,7 @@ function carry(n: HTMLElement, old: Box, r: Box) {
 
 // ---------- Sheets, questions and messages: they come on a spring and leave faster ----------
 const playing = new WeakSet<Element>();
+let said: string | null = '';
 /** A sheet that wasn't there a moment ago. What is in it comes with it, also when it takes the place of another. */
 const arriving = () => [...el.querySelectorAll(':scope > .over')].some((o) => !playing.has(o) && o.querySelector('.sheet'));
 function overlays(was: Snap, gone: HTMLElement[]) {
@@ -267,11 +268,14 @@ function overlays(was: Snap, gone: HTMLElement[]) {
     if (sheet) { anim(sheet, narrow ? [{ translate: '0 102%' }, { translate: '0 0' }] : [{ opacity: 0, translate: '0 26px', scale: 0.955 }, { opacity: 1, translate: '0 0', scale: 1 }], { ms: narrow ? 420 : 300, ease: narrow ? 'glide' : 'snap', calm: [{ opacity: 0 }, { opacity: 1 }] }); if (!was.sheet) anim(dim, [{ opacity: 0 }, { opacity: 1 }], { ms: 220, ease: 'soft' }); }
     else { anim(o.querySelector('.alert'), [{ opacity: 0, scale: 1.09 }, { opacity: 1, scale: 1 }], { ms: 300, ease: 'snap' }); anim(dim, [{ opacity: 0 }, { opacity: 1 }], { ms: 200, ease: 'soft' }); }
   }
-  const box = el.querySelector<HTMLElement>(':scope > .toasts'), n = box?.querySelector('.toast'), away = gone.filter((x) => x.matches('.toast'));
-  if (n && !playing.has(n)) { playing.add(n); anim(n, [{ opacity: 0, translate: `0 ${box!.offsetTop < 60 ? -34 : 34}px`, scale: 0.94 }, { opacity: 1, translate: '0 0', scale: 1 }], { ms: 380, ease: 'snap' }); }
+  const box = el.querySelector<HTMLElement>(':scope > .toasts'), n = box?.querySelector<HTMLElement>('.toast'), away = gone.filter((x) => x.matches('.toast'));
+  const high = (y: number) => y < el.offsetHeight / 3;
+  if (n && !playing.has(n)) { playing.add(n); said = n.textContent; anim(n, [{ opacity: 0, translate: `0 ${high(box!.offsetTop) ? -12 : 12}px` }, { opacity: 1, translate: '0 0' }], { ms: 250 }); }
+  // Other words on the same pill: it stays, and only its width goes along
+  else if (n && said !== n.textContent) { said = n.textContent; anim(n, [{ width: `${was.pill}px` }, { width: `${n.offsetWidth}px` }], { ms: 250 }); for (const x of n.children) anim(x, [{ opacity: 0 }, { opacity: 1 }], { ms: 180, ease: 'soft' }); }
   else if (!n && away.length) {
-    const top = was.toastTop < 60, w = make('toasts mo-gone'); w.append(...away.map(mute)); layer('top').append(w); w.style.bottom = 'auto'; w.style.top = `${was.toastTop}px`;
-    anim(w, [{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: `0 ${top ? -14 : 14}px` }], { ms: 160, hold: true, ease: 'soft' }, () => w.remove());
+    const top = high(was.toastTop), w = make('toasts mo-gone'); w.append(...away.map(mute)); layer('top').append(w); w.style.bottom = 'auto'; w.style.top = `${was.toastTop}px`;
+    anim(w, [{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: `0 ${top ? -6 : 6}px` }], { ms: 160, hold: true, ease: 'soft' }, () => w.remove());
   }
 }
 function out(nodes: HTMLElement[], narrow: boolean, scroll: Seen) {

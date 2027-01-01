@@ -53,7 +53,7 @@ After an update the parts of a page that is still open are gone. `src/renew.ts` 
 
 ```tsx
 const people = useQuery({ queryKey: ['people'], queryFn: () => api<PersonView[]>('GET', '/people') });
-const save = useMutation({ mutationFn: () => api('PUT', `/people/${id}`, { name }), onSuccess: () => toast('Saved') });
+const save = useMutation({ mutationFn: () => api('PUT', `/people/${id}`, { name }), onSuccess: onClose });
 
 <Page title="People"><Load of={people}>{(all) => …}</Load></Page>
 <Field label="Name" value={name} onChange={setName} error={problem(save.error, 'name')} />
@@ -63,7 +63,7 @@ const save = useMutation({ mutationFn: () => api('PUT', `/people/${id}`, { name 
 - The first word of a query key is the live topic. The server says `changed`, and those queries are asked again. So don't poll, and don't invalidate after a change of your own unless the page must show it before the server says so.
 - `ApiProblem` has `code`, `message` and `field`. `problem(error, 'name')` is the message for that field, `problem(error)` the one for no field. Always show both.
 - `useMe()`, `usePerson()` (somebody is signed in), `runs(person)` (owner or admin).
-- movo runs on plain http at home. There is no `navigator.clipboard`, `crypto.randomUUID` or service worker there. Use `copyText`.
+- movo runs on plain http at home. There is no `navigator.clipboard`, `crypto.randomUUID` or service worker there. Use `Copy`.
 - No inline scripts and no files from other addresses: the server's rules refuse them. Pictures come from `/api/art`.
 
 ## The pieces, from `src/kit`
@@ -78,7 +78,9 @@ const save = useMutation({ mutationFn: () => api('PUT', `/people/${id}`, { name 
 | `Toggle`, `Seg` | `on onChange label disabled` · `label items value onChange`, items are `[value, text]` |
 | `Sheet` | `title onClose size main cancel`. `{open && <Sheet …/>}`. Its content is a form: Enter presses `main` |
 | `useAsk()` | `await ask({ title, text, ok, danger })` gives true or false. Only for what can't be taken back |
-| `useToast()` | `toast(text, undo?)`. Never for an error |
+| `toast()` | `toast(text, undo?, sign?)`, the small message at the bottom. Only for what the page doesn't show, mostly with Undo. Never for an error. No full stop at the end. `undo` gives back its promise, so movo can say when that fails |
+| `here()` | `here(text, 'ready' \| 'need' \| 'fail')`, a few words beside the button that was pressed, until the next press. For the answer to a check, and for an error without a field or a note. In a mutation: `...atButton`, or `onMutate: pressed` and its answer as the last argument |
+| `Copy` | `text children label main`. The button says "Copied" itself. `useCopy()` for a button that isn't one of the kit |
 | `Guide` | `steps`: `{ title, text, link: [text, href], copy: [[label, value]], children, done, off }` |
 | `CopyLine` | `label value` |
 | `Note`, `Empty` | `tone title children actions` · `icon title children action` |

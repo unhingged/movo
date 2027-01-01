@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, problem, queries } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { InviteLink, InviteView } from '../../api/types';
-import { ago, Button, Face, Group, Icon, Load, Note, Page, Row, useToast } from '../../kit';
+import { ago, Button, Face, Group, Icon, Load, Note, Page, Row, toast } from '../../kit';
 import { low, mayAsk, ROLE, useInvites, useLeft, usePeople } from './api';
 import { InviteSheet, ShareSheet, works } from './Invite';
 import './people.css';
@@ -24,11 +24,10 @@ export default function People() {
 }
 
 function Line({ invite: i }: { invite: InviteView }) {
-  const toast = useToast(), again = () => queries.invalidateQueries({ queryKey: ['invites'] }), [made, setMade] = useState<InviteLink>();
-  const undo = useMutation({ mutationFn: (secret: string) => api('POST', `/invites/${i.id}/undo`, { secret }), onSuccess: again });
-  const off = useMutation({ mutationFn: () => api<InviteLink>('DELETE', `/invites/${i.id}`), onSuccess: ({ secret }) => { toast('Link turned off', () => undo.mutate(secret)); return again(); } });
+  const again = () => queries.invalidateQueries({ queryKey: ['invites'] }), [made, setMade] = useState<InviteLink>();
+  const off = useMutation({ mutationFn: () => api<InviteLink>('DELETE', `/invites/${i.id}`), onSuccess: ({ secret }) => { toast('Link turned off', () => api('POST', `/invites/${i.id}/undo`, { secret }).then(again)); return again(); } });
   const show = useMutation({ mutationFn: () => api<InviteLink>('GET', `/invites/${i.id}/link`), onSuccess: setMade });
-  const wrong = problem(off.error) ?? problem(show.error) ?? problem(undo.error), name = `${ROLE[i.role].name} link, ${i.code}`;
+  const wrong = problem(off.error) ?? problem(show.error), name = `${ROLE[i.role].name} link, ${i.code}`;
   return (
     <>
       <div className="row ad-line" data-k={i.id}>

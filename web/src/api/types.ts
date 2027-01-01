@@ -851,6 +851,8 @@ export interface LetterSample {
   text: string;
 }
 
+export type LetteringInk = 'white' | 'colours';
+
 export interface LibraryFolderForm {
   path: string;
   kind: TitleKind;
@@ -2697,6 +2699,7 @@ export interface TitleCard {
   hasPoster: boolean;
   hasBackdrop: boolean;
   hasLettering: boolean;
+  ink?: LetteringInk | null;
   minutes: number | null;
   seasons: number | null;
   comes: string | null;
@@ -2800,6 +2803,7 @@ export interface TitleView {
   frees: number | null;
   hasBackdrop: boolean;
   hasLettering: boolean;
+  ink?: LetteringInk | null;
   glimpse?: boolean;
   scores: Score[];
   scoreCredits: string[];

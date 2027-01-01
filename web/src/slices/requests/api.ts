@@ -5,7 +5,7 @@ import { runs, useMe } from '../../api/me';
 import type {
   AppTest, AskAnswer, AskEpisode, AskFor, BetterCopies, FollowView, LibraryFolderView, LooseFileView, OverviewView, PersonView, RequestChange, RequestCounts, RequestLine, RequestLists, RequestNeeds, RequestPage, RequestProgress, TitleAsk, WrongKind, WrongPage,
 } from '../../api/types';
-import { many, useToast } from '../../kit';
+import { many, toast } from '../../kit';
 
 const at = encodeURIComponent;
 export const requestPath = (id: string): `/requests/${string}` => `/requests/${at(id)}`;
@@ -74,18 +74,16 @@ export function useDo(id: string) {
 
 /** Tries the download app again. On the hook, because the button goes when the app answers. */
 export function useTestApp(id: string, name: string) {
-  const toast = useToast();
   return useMutation({
     mutationFn: () => api<AppTest>('POST', `${requestPath(id)}/test`),
-    onSuccess: (t) => { if (t.answers) toast(`${name} answers${t.wentOn ? `. ${many(t.wentOn, 'download')} carried on.` : ''}`); },
+    onSuccess: (t) => { if (t.answers && t.wentOn) toast(`${name} answers, and ${many(t.wentOn, 'download')} carried on`); },
     onSettled: again,
   });
 }
 
 /** Says what happened, and offers to take it back. */
 export function useUndoable() {
-  const toast = useToast();
-  return (text: string, id: string) => toast(text, () => void api('POST', `${requestPath(id)}/undo`).then(again, (e: Error) => toast(e.message)));
+  return (text: string, id: string) => toast(text, () => api('POST', `${requestPath(id)}/undo`).then(again), / gets? the .* one/.test(text) ? 'download' : undefined);
 }
 
 /*

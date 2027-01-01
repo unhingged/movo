@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, problem } from '../../api/client';
 import type { SubtitleDone, SubtitleOffer, SubtitleOffers, SubtitleReason } from '../../api/types';
-import { Button, Empty, Icon, Load, Note, Sheet, Tag, useToast, type IconName } from '../../kit';
+import { Button, Empty, Icon, Load, Note, Sheet, Tag, toast, type IconName } from '../../kit';
 import { again, path, useUndo, works } from './api';
 import type { OneProps } from './One';
 import { Credit, End } from './pieces';
@@ -12,7 +12,7 @@ const WHY: Record<SubtitleReason['tone'], [IconName, string, string]> = { good: 
 
 /** Choosing by hand, with the reasons in plain words. */
 export function Pick(p: OneProps & { onClose: () => void }) {
-  const { of: t, lang: { language: l }, spot, piece: x, seen: s, onClose } = p, can = s.view.service === 'fine' && s.view.left !== 0, open = useOpenWindow(), toast = useToast(), { undo } = useUndo();
+  const { of: t, lang: { language: l }, spot, piece: x, seen: s, onClose } = p, can = s.view.service === 'fine' && s.view.left !== 0, open = useOpenWindow(), { undo } = useUndo();
   // Not among what a message from the server asks again: the list would change under somebody's hand
   const offers = useQuery({ queryKey: ['subtitle-offers', t.titleId, l.code, spot?.season, spot?.episode], queryFn: () => api<SubtitleOffers>('GET', path(t.titleId, l.code, '/offers', spot)), enabled: can, staleTime: Infinity, gcTime: 0, retry: false });
   const take = useMutation({ mutationFn: (o: SubtitleOffer) => api<SubtitleDone>('POST', path(t.titleId, l.code, `/offers/${encodeURIComponent(o.id)}`, spot)), onSuccess: async (d) => { await again(); open(null); toast(`${l.name} subtitles are next to the ${film(t.kind)}`, undo(d.undo)); } }), title = `Choose ${l.name} subtitles`;

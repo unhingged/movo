@@ -56,8 +56,7 @@ export default async (t) => {
   await t.look('sign-in');
   await t.type('Name in movo', 'North');
   await t.press('Save');
-  await t.see('North saved');
-  await t.gone('Northlight saved');
+  await t.gone('Name in movo');
   await t.look('renamed');
   if (t.real) t.is((await indexer(t, 'North')).site.id, 'northlight', 'the new name');
   await t.press('Test again');

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useNavigation, useNavigationType, useSearchPa
 import { problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { MakerView, TitleCard } from '../../api/types';
-import { Button, Empty, Face, Go, Icon, list, many, Note, Page, Poster, Row, useToast } from '../../kit';
+import { Button, Empty, Face, Go, Icon, list, many, Note, Page, Poster, Row, toast } from '../../kit';
 import { useDiscover, useKnown, useMaker, type Narrow, useUnseen } from './api';
 import { Filters, NONE } from './Filters';
 import { useFinding, type Shown, type Where } from './finding';
@@ -249,7 +249,7 @@ function More({ busy, onMore }: { busy: boolean; onMore: () => void }) {
 // ---------- Before typing ----------
 
 function Start({ onWords, press, field }: { onWords: (words: string) => void; press: Press; field: () => void }) {
-  const me = usePerson(), toast = useToast(), [past, setPast] = useState(() => recent(me.id)), popular = useDiscover(true).data?.popular ?? [], unseen = useUnseen().data ?? [], tags = useRef<HTMLUListElement>(null);
+  const me = usePerson(), [past, setPast] = useState(() => recent(me.id)), popular = useDiscover(true).data?.popular ?? [], unseen = useUnseen().data ?? [], tags = useRef<HTMLUListElement>(null);
   const keep = (l: string[]) => { save(me.id, l); setPast(l); };
   const drop = (q: string, i: number) => {
     keep(past.filter((x) => x !== q));

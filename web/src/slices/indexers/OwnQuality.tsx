@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { api, keep, problem } from '../../api/client';
 import type { LibraryFolderView, QualityDraft, QualitySettings, QualityView, TitleKind } from '../../api/types';
-import { Button, Field, Group, Icon, list, many, Row, Sheet, Toggle, useToast } from '../../kit';
+import { atButton, Button, Field, Group, Icon, list, many, Row, Sheet, Toggle } from '../../kit';
 import { arrows } from '../../kit/arrows';
 import { useQualityChange } from './api';
 
@@ -35,7 +35,7 @@ export function OwnSheet({ kind, from, change, all, onClose }: { kind: TitleKind
   const [hdr, setHdr] = useState(from.wantsHdr), [size, setSize] = useState(() => nearest(from.movieBest)), [name, setName] = useState(() => (change ? from.name : free()));
   // The one this sheet is about. A new one has an id as soon as it is saved: the list may know it before the sheet closes, and after a failure the next press goes on with it
   const [mine, setMine] = useState(change ? from.id : null);
-  const id = useId(), toast = useToast(), folders = useMovieFolders(), choose = useQualityChange(), gone = useMutation({ mutationFn: () => api('DELETE', `/quality/own/${from.id}`) });
+  const id = useId(), folders = useMovieFolders(), choose = useQualityChange(), gone = useMutation({ mutationFn: () => api('DELETE', `/quality/own/${from.id}`), ...atButton });
   const want = SHARP[sharp].want, uhd = want.includes(2160), s = sizes(SIZES[size]!), called = name.trim(), twice = all.all.some((q) => q.id !== mine && q.name.toLowerCase() === called.toLowerCase());
   const save = useMutation({
     mutationFn: async () => {
@@ -44,9 +44,9 @@ export function OwnSheet({ kind, from, change, all, onClose }: { kind: TitleKind
       if (!change) await choose.mutateAsync({ [kind === 'movie' ? 'movies' : 'series']: made.id });
       keep(['quality'], await api<QualitySettings>('GET', '/quality'));
     },
-    onSuccess: () => { onClose(); toast(change ? `${called} is changed` : `${kind === 'movie' ? 'Movies' : 'Series'} now take "${called}"`); },
+    onSuccess: onClose,
   });
-  const drop = () => gone.mutate(undefined, { onSuccess: () => { keep(['quality'], { ...all, all: all.all.filter((q) => q.id !== from.id) }); onClose(); toast(`${from.name} is gone`); }, onError: (e) => toast(e.message) });
+  const drop = () => gone.mutate(undefined, { onSuccess: () => { keep(['quality'], { ...all, all: all.all.filter((q) => q.id !== from.id) }); onClose(); } });
 
   const room = Math.max(0, ...folders.filter((f) => f.kind === 'movie').map((f) => f.free ?? 0)) / 1e9, fit = Math.floor(room / s.movieBest);
   const used = change ? [all.movies === from.id && 'Movies', all.series === from.id && 'Series', ...folders.filter((f) => f.qualityId === from.id).map((f) => f.path)].filter((x): x is string => !!x) : [];

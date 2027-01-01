@@ -14,7 +14,7 @@ export default async (t) => {
     await phone.addCookies([stage]);
     const page = await phone.newPage(); await page.goto(t.at + at.pathname + at.hash);
     await page.getByLabel('Your name').fill('Dóra'); await page.getByLabel('Choose a password', { exact: true }).fill('long enough'); await page.getByRole('button', { name: 'Create account' }).click();
-    await page.getByText('You\'re in, Dóra').waitFor();
+    await page.getByRole('button', { name: 'Create account' }).waitFor({ state: 'detached' });
   } finally { await phone.close(); }
   // Nóra's page knows it without a reload
   await t.see('Dóra'); await t.gone(`Member link, ${code}`);

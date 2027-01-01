@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, keep, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import type { TitleAsk } from '../../api/types';
-import { useToast } from '../../kit';
+import { atButton, here, pressed, toast, wentWrong } from '../../kit';
 import { recall, store } from '../catalogue/storage';
 import type { CarryOn, PlayBusy, PlaySettings, PlayTitle } from '../../api/types';
 
@@ -17,12 +17,12 @@ export const usePlayTitle = (id: string, here: boolean) => useQuery({ queryKey: 
 
 /** Off the row at once, and back with Undo. */
 export function useOff() {
-  const toast = useToast(), back = (id: string) => void api('POST', `/play/carry-on/${at(id)}/undo`).then(again, (e: Error) => toast(e.message));
+  const back = (id: string) => api('POST', `/play/carry-on/${at(id)}/undo`).then(again);
   return useMutation({
     mutationFn: (c: CarryOn) => api('DELETE', `/play/carry-on/${at(c.titleId)}`),
-    onMutate: (c) => keep<CarryOn[]>(['play', 'carry-on'], (all) => all?.filter((x) => x.titleId !== c.titleId)),
-    onSuccess: (_, c) => toast(`${c.name} is off the row`, () => back(c.titleId)),
-    onError: (e) => toast(e.message),
+    onMutate: async (c) => { const from = pressed(); await keep<CarryOn[]>(['play', 'carry-on'], (all) => all?.filter((x) => x.titleId !== c.titleId)); return from; },
+    onSuccess: (_, c) => toast(`${c.name} is off this row`, () => back(c.titleId)),
+    onError: atButton.onError,
     onSettled: again,
   });
 }
@@ -30,7 +30,7 @@ export function useOff() {
 export interface Mark { on: boolean; season?: number; episode?: number }
 /** Marks a film, an episode, a season or everything. what is how the message calls it. Undo also brings back what was watched before, and the place. */
 export function useMark(id: string) {
-  const toast = useToast(), send = (m: Mark) => api<PlayTitle>('PUT', `/play/titles/${at(id)}/watched`, m);
+  const send = (m: Mark) => api<PlayTitle>('PUT', `/play/titles/${at(id)}/watched`, m);
   const back = async (m: Mark, was: PlayTitle | undefined) => {
     await send({ ...m, on: !m.on });
     const mine = was?.episodes.filter((e) => (m.season === undefined || e.season === m.season) && (m.episode === undefined || e.episode === m.episode)) ?? [];
@@ -39,17 +39,18 @@ export function useMark(id: string) {
       if (e.at && e.length) await api('PUT', `/play/titles/${at(id)}/place`, { at: e.at, length: e.length, when: new Date().toISOString(), season: e.season, episode: e.episode });
     }
     if (m.on && was?.at && was.length && !was.episodes.length) await api('PUT', `/play/titles/${at(id)}/place`, { at: was.at, length: was.length, when: new Date().toISOString() });
-    await again();
   };
   return useMutation({
     mutationFn: ({ mark }: { mark: Mark; what: string }) => send(mark),
-    onMutate: () => queries.getQueryData<PlayTitle>(titleKey(id)),
-    onSuccess: async (t, { mark, what }, was) => {
+    onMutate: () => ({ was: queries.getQueryData<PlayTitle>(titleKey(id)), at: pressed() }),
+    onSuccess: async (t, { mark, what }, { was }) => {
       await keep(titleKey(id), t);
       void again();
-      toast(mark.on ? `${what} is marked as watched` : `${what} isn't marked any more`, () => void back(mark, was).catch((e: Error) => { toast(e.message); void again(); }));
+      // One film or one episode: the same button takes it back, so a message is only worth it when a place in it went
+      const one = mark.episode !== undefined || !was?.episodes.length, place = mark.episode === undefined ? was?.length && was.at : was?.episodes.find((e) => e.season === mark.season && e.episode === mark.episode && e.length)?.at;
+      if (!one || (mark.on && place)) toast(mark.on ? `${what} is marked as watched` : `${what} isn't marked any more`, () => back(mark, was).finally(again));
     },
-    onError: (e) => toast(e.message),
+    onError: (e, _, was) => here(e.message, 'fail', was?.at),
   });
 }
 
@@ -57,7 +58,8 @@ export function useMark(id: string) {
 export function useMore(id: string, season: number | undefined) {
   const asked = useQuery({ queryKey: ['requests', 'title', id, false], queryFn: () => api<TitleAsk>('GET', `/requests/title/${at(id)}`), enabled: season !== undefined, retry: false });
   const ask = useMutation({ mutationFn: () => api('POST', '/requests', { titleId: id, seasons: [season], episodes: null, qualityId: null }), onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: ['requests'] }), queries.invalidateQueries({ queryKey: ['titles'] })]) });
-  return { request: asked.data?.request, may: !!asked.data?.mayAsk, season: (n: number) => asked.data?.seasons.find((s) => s.number === n), ask };
+  const send = () => void ask.mutateAsync().catch((e: Error) => wentWrong(e, "That didn't work", () => ask.mutateAsync()));
+  return { send, request: asked.data?.request, may: !!asked.data?.mayAsk, season: (n: number) => asked.data?.seasons.find((s) => s.number === n), ask };
 }
 
 // ---------- For whoever runs movo ----------

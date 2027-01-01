@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { api, keep, problem } from '../../api/client';
 import type { ImdbView, OmdbView, ScoresState, ScoresView } from '../../api/types';
-import { Button, gb, Group, Load, many, Note, Page, Row, Toggle, useToast } from '../../kit';
+import { Button, gb, Group, Load, many, Note, Page, Row, Toggle } from '../../kit';
 import { useScores } from './api';
 import { OmdbGuide } from './OmdbGuide';
 import './catalogue.css';
@@ -13,8 +13,8 @@ export default function ScoreSettings() {
 const save = (v: ScoresView) => keep(['settings', 'scores'], v);
 
 function Body({ of: { imdb, omdb } }: { of: ScoresView }) {
-  const toast = useToast(), turn = useMutation({ mutationFn: (to: { imdb?: boolean; omdb?: boolean }) => api<ScoresView>('PUT', '/catalogue/scores', to), onSuccess: save });
-  const drop = useMutation({ mutationFn: () => api<ScoresView>('DELETE', '/catalogue/scores/key'), onSuccess: async (v) => { await save(v); toast('The key is removed'); } });
+  const turn = useMutation({ mutationFn: (to: { imdb?: boolean; omdb?: boolean }) => api<ScoresView>('PUT', '/catalogue/scores', to), onSuccess: save });
+  const drop = useMutation({ mutationFn: () => api<ScoresView>('DELETE', '/catalogue/scores/key'), onSuccess: save });
   const wrong = problem(turn.error) ?? problem(drop.error), again = omdb.state === 'refused' && !omdb.fixed;
   return (
     <>

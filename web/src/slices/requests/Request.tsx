@@ -3,7 +3,7 @@ import { Navigate, useLocation, useParams } from 'react-router';
 import { ApiProblem, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { OfferView, OldChoice, OldFile, RequestPage } from '../../api/types';
-import { ago, Button, Empty, Face, Field, Frames, Icon, list, Load, many, Note, Page, Poster, say as saying, useAsk, useToast } from '../../kit';
+import { ago, Button, Empty, Face, Field, Frames, Icon, list, Load, many, Note, Page, Poster, say as saying, useAsk } from '../../kit';
 import { failed, useDo, useNote, useParts, useRequest, useUndoable } from './api';
 import { Choices, Summary } from './Choices';
 import { Decline } from './Decline';
@@ -70,11 +70,11 @@ function Body({ p: page }: { p: RequestPage }) {
 
 /** movo was to replace a film from before it and didn't, so both are here. */
 function Both({ p, act }: View) {
-  const sure = useAsk(), toast = useToast(), old = p.old, say = (gone: OldFile | null, said: string) => act.mutate({ act: 'old', body: { delete: gone } satisfies OldChoice, done: () => toast(said) });
+  const sure = useAsk(), old = p.old, say = (gone: OldFile | null) => act.mutate({ act: 'old', body: { delete: gone } satisfies OldChoice });
   return (
     <Note tone="need" title="Two copies are here" actions={<>
-      {old && <Button busy={act.isPending} onClick={() => void sure(deleteOld(old)).then((yes) => { if (yes) say(old, 'The old one is deleted'); })}>Delete the old one</Button>}
-      <Button disabled={act.isPending} onClick={() => say(null, 'Both copies stay')}>Keep both</Button>
+      {old && <Button busy={act.isPending} onClick={() => void sure(deleteOld(old)).then((yes) => { if (yes) say(old); })}>Delete the old one</Button>}
+      <Button disabled={act.isPending} onClick={() => say(null)}>Keep both</Button>
     </>}>{p.both}{old && <> The older one is <OldPath of={old} />.</>}</Note>
   );
 }
@@ -100,7 +100,7 @@ function Who({ p, me, admin, open, calm, sheet }: View & { calm: boolean }) {
 }
 
 function Talk({ p, me }: { p: RequestPage; me: string }) {
-  const act = useDo(p.request.id), toast = useToast(), answer = (yes: boolean) => act.mutate({ act: 'answer', body: { yes }, done: () => toast('Answer sent') });
+  const act = useDo(p.request.id), answer = (yes: boolean) => act.mutate({ act: 'answer', body: { yes } });
   return (
     <div className="rb-talk">
       {p.talk.map((q) => (
@@ -121,8 +121,8 @@ function Talk({ p, me }: { p: RequestPage; me: string }) {
 
 /** A few words from the person who asks. */
 function Word({ p }: { p: RequestPage }) {
-  const toast = useToast(), save = useNote(p.request.id), [text, setText] = useState(p.note ?? '');
-  return <div className="rb-note"><Field label={`A word to ${p.boss}`} value={text} onChange={setText} hint="For movie night on Friday" error={problem(save.error, 'note') ?? problem(save.error)} end={<Button busy={save.isPending} disabled={text.trim() === (p.note ?? '')} onClick={() => save.mutate(text.trim(), { onSuccess: () => toast(text.trim() ? 'Note saved' : 'Note removed') })}>Save</Button>} /></div>;
+  const save = useNote(p.request.id), [text, setText] = useState(p.note ?? '');
+  return <div className="rb-note"><Field label={`A word to ${p.boss}`} value={text} onChange={setText} hint="For movie night on Friday" error={problem(save.error, 'note') ?? problem(save.error)} end={<Button busy={save.isPending} disabled={text.trim() === (p.note ?? '')} onClick={() => save.mutate(text.trim())}>Save</Button>} /></div>;
 }
 
 function Story({ p }: View) {

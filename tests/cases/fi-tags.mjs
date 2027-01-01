@@ -17,7 +17,6 @@ export default async (t) => {
   await t.see('Another rule wants them too, so movo will ask.');
   await t.look('new');
   await t.press('Add');
-  await t.see('Animated movies go to /media/Animation');
   await t.see('The upper rule wins');
   await t.look('two');
   await t.press('Move Animated movies up');
@@ -42,7 +41,7 @@ export default async (t) => {
 
   await t.press('Animated movies go to');
   await t.press('Remove this rule');
-  await t.see('Rule removed. Its files stay where they are.');
+  await t.see('Rule removed. Its files stay where they are');
   await t.gone('Animated movies go to');
   await t.look('removed');
   if (t.real) t.is(titles(await files(t, '/media/Animation')), ['Coco (2017)', 'Spirited Away (2001)'], 'the files stay where they are');

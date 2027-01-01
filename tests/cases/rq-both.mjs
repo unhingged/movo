@@ -16,7 +16,6 @@ export default async (t) => {
   if (t.real) t.is((await files()).length, 2, 'after Cancel');
   await t.press('Delete the old one');
   await t.press('Delete it');
-  await t.see('The old one is deleted');
   await t.gone('Two copies are here');
   await t.press('What happened');
   await t.see(`${FILE}, 4.1 GB, is deleted. Nóra said so`);

@@ -2,7 +2,7 @@ import { useMutation, useQueries } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, problem, queries } from '../../api/client';
 import type { RequestPage, RoomPick } from '../../api/types';
-import { Button, gb, Group, Icon, list, Load, many, Note, Sheet, useAsk, useToast } from '../../kit';
+import { Button, gb, Group, Icon, list, Load, many, Note, Sheet, toast, useAsk } from '../../kit';
 import { answered, at, parts, said, freshRequests, useNoRoom } from './api';
 import { Small } from './pieces';
 import { drop, freedLine, others, roomLine, since, someOf, useDiskName, useRoomPages } from './room';
@@ -18,7 +18,7 @@ async function going(waited: string[]) {
 
 /** Deletes titles for good, so that a request that waits for room can go on. The largest first. */
 export default function RoomSheet({ onClose }: { onClose: () => void }) {
-  const q = useRoomPages(), [picked, setPicked] = useState<string[]>([]), wait = useNoRoom(), ask = useAsk(), toast = useToast(), rows = useRef<HTMLDivElement>(null);
+  const q = useRoomPages(), [picked, setPicked] = useState<string[]>([]), wait = useNoRoom(), ask = useAsk(), rows = useRef<HTMLDivElement>(null);
   // Something that comes or goes meanwhile moves the others, and one could be on two pages
   const pages = q.data?.pages, first = pages?.[0], disk = useDiskName(first?.path), titles = [...new Map(pages?.flatMap((p) => p.titles).map((t) => [t.title.id, t])).values()], on = titles.filter((t) => picked.includes(t.title.id)), more = on.reduce((n, t) => n + t.frees, 0);
   // How much they need is on the page of each request
@@ -33,7 +33,7 @@ export default function RoomSheet({ onClose }: { onClose: () => void }) {
       if (d.kept.length || d.broke) return;
       const on = await going(waited);
       onClose();
-      toast(`${freedLine(d.freed, d.gone.length)}${on ? `. ${many(on, 'download')} carried on.` : ''}`);
+      toast(`${freedLine(d.freed, d.gone.length)}${on ? `, and ${many(on, 'download')} carried on` : ''}`);
     },
     onError: () => void q.refetch(),
   });

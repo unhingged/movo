@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { SubtitleLanguage, SubtitlePiece, TitleSubtitles } from '../../api/types';
-import { many, useToast } from '../../kit';
+import { many, toast } from '../../kit';
 import type { Spot } from './api';
 import { useOpened } from './window';
 import { got } from './words';
@@ -18,7 +18,7 @@ export const replaced = (id: string, lang: string, piece: SubtitlePiece) => wish
 
 /** Says how it ended, while the page of the title is open. movo carries on without it. */
 export function useFollow(t: TitleSubtitles | undefined) {
-  const toast = useToast(), now = useOpened(t?.kind === 'series').open;
+  const now = useOpened(t?.kind === 'series').open;
   useEffect(() => {
     if (!t) return;
     for (const w of wishes.filter((x) => x.id === t.titleId)) {

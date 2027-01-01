@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, queries } from '../../api/client';
 import type { PlayerLibrary, PlayerSignIn, PlayerTrial, PlayerView } from '../../api/types';
-import { Button, Code, Field, Group, list, Load, Note, Row, Sheet, Toggle, useAsk, useToast } from '../../kit';
+import { Button, Code, Field, Group, list, Load, Note, Row, Sheet, Toggle, useAsk } from '../../kit';
 import { AddressField } from './Address';
 import { host, isHttp, parts, said, usePlayer } from './api';
 import { Working } from './AppSheet';
@@ -30,10 +30,10 @@ export function PlayerRow() {
 
 /** Signs in once. movo gets a key of its own, and nothing is kept until somebody chose the libraries. */
 function Connect({ address: before = '', onClose }: { address?: string; onClose: () => void }) {
-  const [address, setAddress] = useState(before), [user, setUser] = useState(''), [password, setPassword] = useState(''), [found, setFound] = useState<PlayerTrial>(), toast = useToast();
+  const [address, setAddress] = useState(before), [user, setUser] = useState(''), [password, setPassword] = useState(''), [found, setFound] = useState<PlayerTrial>();
   const test = useTest((to: string) => api<PlayerTrial>('POST', '/player/try', { address: to.trim(), user: user.trim(), password, key: null } satisfies PlayerSignIn), (t) => t.trial, setFound);
   const go = (to = address) => void test.run(to, ['Reach the address', 'Sign in once', 'Get a key of its own', 'Read the libraries'], { address: to, password });
-  if (found) return <Libraries of={found.libraries} main="Connect" save={(libraries) => api('PUT', '/player', { ticket: found.ticket!, libraries })} onSaved={() => toast('Jellyfin is connected')} onClose={onClose} />;
+  if (found) return <Libraries of={found.libraries} main="Connect" save={(libraries) => api('PUT', '/player', { ticket: found.ticket!, libraries })} onClose={onClose} />;
   return (
     <Sheet title="Connect Jellyfin" onClose={onClose} main={{ label: test.busy ? 'Testing' : test.fail ? 'Test again' : 'Test and continue', busy: test.busy, disabled: !isHttp(address) || !user.trim() || !password, onClick: () => go() }}>
       {test.busy ? <><Group><Row icon="play" title="Jellyfin" sub={host(address)} /></Group><Steps of={test} /></> : (
@@ -51,10 +51,10 @@ function Connect({ address: before = '', onClose }: { address?: string; onClose:
 }
 
 function Connected({ of: p, onClose }: { of: PlayerView; onClose: () => void }) {
-  const [open, setOpen] = useState<'libraries' | 'address' | 'connect'>(), ask = useAsk(), toast = useToast();
-  const drop = useMutation({ mutationFn: () => api('DELETE', '/player'), onSuccess: async () => { onClose(); toast('Jellyfin disconnected'); await again(); } });
+  const [open, setOpen] = useState<'libraries' | 'address' | 'connect'>(), ask = useAsk();
+  const drop = useMutation({ mutationFn: () => api('DELETE', '/player'), onSuccess: async () => { onClose(); await again(); } });
   const stop = async () => { if (await ask({ title: 'Disconnect Jellyfin?', text: 'New files no longer show up there by themselves. You can still watch everything in movo.', ok: 'Disconnect', danger: true })) drop.mutate(); };
-  if (open === 'libraries') return <Libraries of={p.libraries} main="Save" save={(libraries) => api('PATCH', '/player', { libraries, opensAt: null })} onSaved={() => toast('Libraries saved')} onClose={onClose} />;
+  if (open === 'libraries') return <Libraries of={p.libraries} main="Save" save={(libraries) => api('PATCH', '/player', { libraries, opensAt: null })} onClose={onClose} />;
   if (open === 'address') return <Opens of={p} onClose={onClose} />;
   if (open === 'connect') return <Connect address={p.address ?? ''} onClose={onClose} />;
   // movo may reach Jellyfin at a name no phone knows, such as that of a container
@@ -76,8 +76,8 @@ function Connected({ of: p, onClose }: { of: PlayerView; onClose: () => void }) 
 
 const ICON: Record<string, 'film' | 'tv'> = { movies: 'film', tvshows: 'tv' };
 
-function Libraries({ of, main, save: keep, onSaved, onClose }: { of: PlayerLibrary[]; main: string; save: (libraries: string[]) => Promise<unknown>; onSaved: () => void; onClose: () => void }) {
-  const [on, setOn] = useState(of.filter((l) => l.on).map((l) => l.id)), save = useMutation({ mutationFn: () => keep(on), onSuccess: async () => { onClose(); onSaved(); await again(); } });
+function Libraries({ of, main, save: keep, onClose }: { of: PlayerLibrary[]; main: string; save: (libraries: string[]) => Promise<unknown>; onClose: () => void }) {
+  const [on, setOn] = useState(of.filter((l) => l.on).map((l) => l.id)), save = useMutation({ mutationFn: () => keep(on), onSuccess: async () => { onClose(); await again(); } });
   return (
     <Sheet title="Which libraries?" onClose={onClose} main={{ label: main, busy: save.isPending, disabled: !on.length, onClick: () => save.mutate() }}>
       <p className="soft co-gap">movo puts new files in these folders and tells Jellyfin to look there.</p>
@@ -89,8 +89,8 @@ function Libraries({ of, main, save: keep, onSaved, onClose }: { of: PlayerLibra
 }
 
 function Opens({ of: p, onClose }: { of: PlayerView; onClose: () => void }) {
-  const [address, setAddress] = useState(p.opensAt ?? ''), toast = useToast();
-  const save = useMutation({ mutationFn: () => api('PATCH', '/player', { libraries: null, opensAt: address.trim() }), onSuccess: async () => { onClose(); toast('Address saved'); await again(); } });
+  const [address, setAddress] = useState(p.opensAt ?? '');
+  const save = useMutation({ mutationFn: () => api('PATCH', '/player', { libraries: null, opensAt: address.trim() }), onSuccess: async () => { onClose(); await again(); } });
   return (
     <Sheet size="s" title="Address people open" onClose={onClose} main={{ label: 'Save', busy: save.isPending, onClick: () => save.mutate() }}>
       <p className="soft co-gap">movo reaches Jellyfin at {p.address}. When the devices at home need another address, type it here. Leave it empty to use the same one.</p>

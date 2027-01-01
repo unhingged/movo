@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import type { RequestState } from '../api/types';
-import { Button, Field, Frames, Group, Icon, Page, Poster, Row, say, Seg, Sheet, Toggle, useAsk, useToast } from '../kit';
+import { Button, Field, Frames, Group, Icon, Page, Poster, Row, say, Seg, Sheet, toast, Toggle, useAsk } from '../kit';
 
 /* The prototype's screen "See how movo moves", with the same moments, to compare the two (npm run frame). */
 const LIST = ['arrival', 'past-lives', 'whiplash', 'la-la-land', 'parasite'], WALL = ['coco', 'her', 'amelie', 'interstellar', 'get-out', 'paddington-2'];
@@ -10,7 +10,7 @@ const NAMES: Record<string, string> = { arrival: 'Arrival', 'past-lives': 'Past 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), drawn = () => new Promise((r) => requestAnimationFrame(r)), here = () => [...document.querySelectorAll('.mo-wall')].some((n) => !n.closest('.mo-fx'));
 
 export default function Motion() {
-  const navigate = useNavigate(), ask = useAsk(), toast = useToast(), turn = useRef(0);
+  const navigate = useNavigate(), ask = useAsk(), turn = useRef(0);
   const [at, setAt] = useState<[RequestState, number?]>(['asked']), [list, setList] = useState(LIST), [ok, setOk] = useState<string[]>([]), [sheet, setSheet] = useState(false), [test, setTest] = useState<'busy' | 'ok'>(), [on, setOn] = useState(false), [tick, setTick] = useState(false), [seg, setSeg] = useState('day'), [bad, setBad] = useState(false), [wall, setWall] = useState(WALL.length);
   const r = { id: 'mo-show', titleId: 'dune', state: at[0], percent: at[1] ?? 0, stuck: null, holdUntil: null, paused: false };
   // Its time begins when the other page is there: a slow computer needs a while until it has drawn it

@@ -8,7 +8,7 @@ export default async (t) => {
   await t.look('what');
   await t.press('Bad picture or sound');
   await t.press('Send');
-  await t.see('Sent. You hear when there is another copy.');
+  await t.see('Sent. You hear when there is another copy');
   await t.see('You said something is wrong');
   await t.look('sent');
   await t.as('nora', 'title', { id: 'coco' });

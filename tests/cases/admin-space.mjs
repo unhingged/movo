@@ -22,7 +22,7 @@ export default async (t) => {
   await t.see(`${pick[0]} and ${pick[1]} will be deleted from the disk. This can't be undone.`);
   await t.look('sure');
   await t.press('Delete');
-  await t.see('freed. 1 download carried on.', 15000);
+  await t.see('freed, and 1 download carried on', 15000);
   await t.gone('6.4 GB left for movies and series');
   await t.look('roomy');
   if (t.real) {

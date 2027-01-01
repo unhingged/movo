@@ -79,7 +79,7 @@ export function Episodes({ of: now, at, onEpisode }: { of: PlayStart; at: number
         );
       })}</div>
       {shows && (
-        <div className="wp-later"><p><b>{`Season ${season + 1} isn't here yet.`}</b> {asked ? 'You asked for it.' : more.ask.error?.message ?? 'Ask now, and it may be here when you get there.'}</p>{!asked && <Button icon="plus" busy={more.ask.isPending} onClick={() => more.ask.mutate()}>{`Ask for season ${season + 1}`}</Button>}</div>
+        <div className="wp-later"><p><b>{`Season ${season + 1} isn't here yet.`}</b> {asked ? 'You asked for it.' : 'Ask now, and it may be here when you get there.'}</p>{!asked && <Button icon="plus" busy={more.ask.isPending} onClick={more.send}>{`Ask for season ${season + 1}`}</Button>}</div>
       )}
     </>
   );

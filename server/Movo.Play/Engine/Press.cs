@@ -16,6 +16,8 @@ sealed class Press(Programs programs, Engine engine, ILogger<Press> log) : IPres
     string? writes;
     bool said;
 
+    bool IPress.Quiet => !engine.IsWatched && !engine.IsConverting;
+
     bool Quiet(int ours) => !engine.IsWatched && !engine.IsConverting && programs.Running <= ours;
 
     async Task<bool> Writes(string what, CancellationToken cancel) => (writes ??= await programs.Ask(["-encoders"], TimeSpan.FromSeconds(20), cancel) ?? "").Contains(what, StringComparison.Ordinal);

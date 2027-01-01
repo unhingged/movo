@@ -32,11 +32,11 @@ async function look(): Promise<PlayScreen> {
   const video = PICTURES.flatMap(([codec, bits], i): ScreenVideo[] => (sizes[i] ? [{ codec, bits, height: sizes[i] }] : []));
   const sound = SOUNDS.flatMap(([codec, name, channels]): ScreenSound[] => (v.canPlayType(name) ? [{ codec, channels }] : []));
   const containers = ['mp4', 'hls', ...(v.canPlayType('video/quicktime') ? ['mov'] : []), ...(v.canPlayType('video/webm; codecs="vp9, opus"') ? ['webm'] : [])];
-  return { kind: 'browser', containers, video, hdr: await light(video), sound, most: null };
+  return { kind: 'browser', containers, video, hdr: await light(video), sound, most: null, evens: true };
 }
 
 /** What every browser plays. For the moment after one said it can play a film and then couldn't. */
-const PLAIN: PlayScreen = { kind: 'browser', containers: ['hls'], video: [{ codec: 'h264', bits: 8, height: 1080 }], hdr: [], sound: [{ codec: 'aac', channels: 2 }], most: null };
+const PLAIN: PlayScreen = { kind: 'browser', containers: ['hls'], video: [{ codec: 'h264', bits: 8, height: 1080 }], hdr: [], sound: [{ codec: 'aac', channels: 2 }], most: null, evens: true };
 
 let known: Promise<PlayScreen> | undefined;
 export const screen = (plain = false) => (plain ? Promise.resolve(PLAIN) : (known ??= look()));

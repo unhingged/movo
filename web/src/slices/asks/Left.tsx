@@ -1,13 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
-import { Button, Code, Group, many, Row, useToast } from '../../kit';
+import { atButton, Button, Code, Group, many, Row, toast } from '../../kit';
 import type { LeftOutView } from '../../api/types';
 import { answered, askAgain, useLeft } from './api';
 import { last } from './model';
 
 /** What movo was told to leave out, in Settings, Folders. */
 export default function Left() {
-  const left = useLeft().data, toast = useToast();
-  const ask = useMutation({ mutationFn: (x: LeftOutView) => askAgain(x.id), onSuccess: (d, x) => toast(`movo asks about ${last(x.path)} again`, d.undo && (() => void d.undo!().catch((e: Error) => toast(e.message)).then(answered))), onError: (e) => toast(e.message), onSettled: answered });
+  const left = useLeft().data;
+  const ask = useMutation({ mutationFn: (x: LeftOutView) => askAgain(x.id), onSuccess: (d, x) => toast(`movo asks about ${last(x.path)} again`, d.undo && (() => d.undo!().finally(answered))), ...atButton, onSettled: answered });
   if (!left || !left.folders.length && !left.files.length) return null;
   const again = (x: LeftOutView, name: string) => <Button busy={ask.isPending && ask.variables.id === x.id} label={`Ask about ${name} again`} onClick={() => ask.mutate(x)}>Ask again</Button>;
   return (

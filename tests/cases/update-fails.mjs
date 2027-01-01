@@ -8,7 +8,7 @@ export default async (t) => {
   await t.see('Update to 0.2.0 failed'); await t.see('Back on 0.1.0, nothing lost');
   await t.look('failed');
   await t.press('Copy the details'); await t.see('Copied');
-  const copied = await t.page.evaluate(() => navigator.clipboard.readText()); t.is(copied.includes('Update to 0.2.0 failed'), true, 'what was copied says it');
+  const copied = await t.page.evaluate(() => navigator.clipboard.readText()); t.is(copied.includes('Update to 0.2.0 failed'), true, 'what was copied says it'); await t.gone('Copied');
   await t.press('Problems');
   await t.see('Update to 0.2.0 failed'); await t.gone('Backup made');
   await t.look('problems');

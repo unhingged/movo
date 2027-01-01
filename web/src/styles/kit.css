@@ -226,9 +226,25 @@
 .mv .alert > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mv .alert .b { min-height: 46px; white-space: normal; padding: 6px 12px; text-align: center; }
 .mv .over.ask .dim { z-index: 22; }
-.mv .toasts { position: absolute; z-index: 30; left: 0; right: 0; bottom: 24px; display: grid; justify-items: center; pointer-events: none; padding: 0 16px; }
-.mv .toast { pointer-events: auto; display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 6px 20px; border-radius: 999px; background: linear-gradient(var(--key2), var(--key) 70%); color: var(--onkey); font-weight: 570; box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .22), 0 16px 36px -10px rgba(8, 9, 12, .5); }
-.mv .toast button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+/* The one small message: a sign, one short sentence, at most one button. Glass. The fills are so full that the words keep 4.5 to 1 over pure white and over pure black. Only the button catches a press: the rest lets it through to what lies under it */
+.mv { --pill: 250, 250, 252; --pill-part: .74; --pill-solid: #ffffff; --pill-ink: #0e0f12; --pill-sub: #33363c; --pill-tint: rgba(14, 15, 18, .08); --pill-edge: rgba(255, 255, 255, .9); --pill-rim: rgba(14, 15, 18, .1); --pill-line: rgba(14, 15, 18, .16); --pill-drop: 0 10px 28px -8px rgba(8, 9, 12, .32); --pill-need: #874700; --pill-fail: #b3221a; }
+:root[data-theme="dark"] .mv { --pill: 34, 36, 41; --pill-part: .76; --pill-solid: #2b2d32; --pill-ink: #f4f5f7; --pill-sub: #dcdfe5; --pill-tint: rgba(255, 255, 255, .12); --pill-edge: rgba(255, 255, 255, .2); --pill-rim: rgba(0, 0, 0, .3); --pill-line: rgba(255, 255, 255, .12); --pill-drop: 0 10px 28px -8px rgba(0, 0, 0, .6); --pill-need: #ffb765; --pill-fail: #ff9f94; }
+:root .mv .wp, :root .mv:has(> .wp:not([hidden], [data-small])) > .toasts { --pill: 52, 53, 55; --pill-part: .83; --pill-solid: #26272b; --pill-ink: #ffffff; --pill-sub: #dcdfe5; --pill-tint: rgba(255, 255, 255, .14); --pill-edge: rgba(255, 255, 255, .24); --pill-rim: rgba(0, 0, 0, .3); --pill-line: rgba(255, 255, 255, .14); --pill-drop: 0 10px 28px -10px rgba(0, 0, 0, .6); --pill-need: #ffb765; --pill-fail: #ff9f94; }
+.mv .toasts { position: absolute; z-index: 30; left: 0; right: 0; bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; pointer-events: none; padding: 0 16px; } :root .mv.mv:has(> .wp:not([hidden], [data-small])) > .toasts { top: 76px; bottom: auto; left: 0; z-index: 42; } /* over the player, in the middle of the film */
+.mv .toast { position: relative; }
+.mv :is(.toast, .wp-say) { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; max-width: min(100%, 460px); min-height: 50px; padding: 7px 20px 7px 16px; border-radius: 25px; background: rgba(var(--pill), var(--pill-part)); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 0 0 .5px var(--pill-rim), var(--pill-drop); color: var(--pill-ink); font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; text-align: left; overflow: hidden; will-change: transform; }
+.mv :is(.toast, .wp-say)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--pill-edge); pointer-events: none; -webkit-mask: linear-gradient(#000, rgba(0, 0, 0, .35) 45%, rgba(0, 0, 0, .55)); mask: linear-gradient(#000, rgba(0, 0, 0, .35) 45%, rgba(0, 0, 0, .55)); }
+.mv :is(.toast, .wp-say) > .i { width: 20px; height: 20px; stroke-width: 2.2; } .mv .toast.fail > .i { color: var(--pill-fail); } .mv .wp-say > .i { color: var(--pill-need); }
+.mv :is(.toast, .wp-say) > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; } .mv .wp-say small { display: block; font-size: 13px; line-height: 17px; font-weight: 500; color: var(--pill-sub); }
+.mv .toast:has(> button) { padding-right: 7px; } .mv .toast button { position: relative; flex: none; min-height: 36px; padding: 0 15px; border-radius: 99px; background: var(--pill-tint); color: inherit; font-size: 15px; line-height: 20px; font-weight: 680; white-space: nowrap; pointer-events: auto; transition: background-color .15s, scale .15s; } .mv .toast button::before { content: ""; position: absolute; inset: -7px -7px -7px -6px; /* the finger has 50, the eye sees 36 */ } .mv .toast button:active { scale: .96; } .mv .toast button:focus-visible { outline: 2.5px solid currentColor; outline-offset: 1px; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .mv :is(.toast, .wp-say) { background: var(--pill-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } .mv :is(.toast, .wp-say)::after { border-color: var(--pill-line); -webkit-mask: none; mask: none; } } @media (prefers-contrast: more) { .mv :is(.toast, .wp-say)::after { border: 1.5px solid var(--pill-ink); opacity: .85; } .mv .wp-say small { color: inherit; } }
+/* In the middle of the page beside the menu. Setup has its buttons at the bottom, so there it stands over them */
+.mv.web:has(> .page > .web-shell) .toasts { left: 234px; } .mv.web:has(.su-mid > footer) .toasts { bottom: 98px; }
+/* What went wrong, or the answer to a check: beside the button that was pressed, until the next press */
+.mv .at-it { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: normal; text-align: left; color: var(--label2); text-wrap: pretty; animation: at-it .2s ease; } .mv .at-it .i { width: 15px; height: 15px; margin-top: 1px; } .mv .at-it.ready .i { color: var(--ready); } .mv .at-it.need .i { color: var(--need); } .mv .at-it.fail { color: var(--fail); } @keyframes at-it { from { opacity: 0; } }
+.mv .row:has(> .at-it) { flex-wrap: wrap; row-gap: 6px; } .mv .row:has(> .glyph) > .at-it { padding-left: 44px; } .mv .rows > .at-it { padding: 2px 16px 12px; } .mv .field > .at-it { margin-top: 7px; } .mv .copy > .at-it { grid-column: 1 / -1; margin-top: 6px; } .mv .in > .at-it { margin: 14px 0 4px; } .mv .topbar .tools > .at-it { flex: none; order: -1; align-self: center; } /* the button stays where it is */
+.mv .b.did .i { color: var(--ready); } .mv .b.main.did .i { color: inherit; } .mv .b.cp { min-width: 106px; /* "Copied" fits */ }
+.mv .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container (max-width: 720px) {
   .mv .web-shell { display: block; }
   .mv .web-shell main { position: absolute; inset: 0; }
@@ -242,7 +258,8 @@
   .mv.web > * { --hit: 44px; }
   .mv .shelf { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 20px 12px; }
   .mv.web .sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: 100%; max-width: none; border-radius: 28px 28px 0 0; }
-  .mv.web:has(> .page > .web-shell) .toasts { bottom: 84px; }
+  .mv.web:has(> .page > .web-shell) .toasts { left: 0; bottom: 84px; }
+  .mv.web:has(.su-mid > footer) .toasts { bottom: 128px; }
 }
 .mv .side :is(a, button).more { display: none; }
 @container (max-width: 720px) {
@@ -269,9 +286,6 @@
 
 /* In the dark, what lies on top is lighter than what is under it */
 :root[data-theme="dark"] .mv :is(.sheet, .alert) { --ground: #1b1c20; --card: #27292e; --raise: #27292e; background: var(--ground); }
-
-/* Setup has its buttons at the bottom, so a message must not land on them */
-.mv.web:has(> .page > .bare) .toasts { top: 20px; bottom: auto; }
 
 /* The numbered guide: do this there, paste that here */
 .mv .guide { list-style: none; padding: 0; display: grid; }

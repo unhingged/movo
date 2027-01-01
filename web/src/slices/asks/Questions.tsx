@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { useNavigate, useSearchParams } from 'react-router';
 import { ApiProblem } from '../../api/client';
 import type { CheckView } from '../../api/types';
-import { Button, Code, gb, Group, Icon, Load, many, Note, Poster, Row, Toggle, useToast } from '../../kit';
+import { Button, Code, failed, gb, Group, Icon, Load, many, Note, Poster, Row, Toggle } from '../../kit';
 import { useWaiting } from '../downloads/api';
 import { RemoveSheet } from '../downloads/RemoveSheet';
 import { alone, answered, files as tell, leaveFolder, refile, useAsksOf, useClear, useNext, which, yes, type Done, type Which } from './api';
@@ -40,7 +40,7 @@ const second = (e: MouseEvent) => e.detail > 1 && !!(e.target as Element).closes
 
 /** small: in the setup guide, where only the question and its answers stand. onLight: the title whose poster lights the room. */
 export function Questions({ small = false, onLight }: { small?: boolean; onLight?: (id: string | null) => void }) {
-  const [params] = useSearchParams(), titleId = small ? null : params.get('title'), from = small ? 'library' : params.get('from'), come = small ? undefined : params.get('id') ?? undefined, navigate = useNavigate(), toast = useToast();
+  const [params] = useSearchParams(), titleId = small ? null : params.get('title'), from = small ? 'library' : params.get('from'), come = small ? undefined : params.get('id') ?? undefined, navigate = useNavigate();
   const [s, set] = useState(FIRST), put = (p: Partial<State> | ((s: State) => Partial<State>)) => set((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }));
   const first = s.at ?? (s.n || s.step ? undefined : come), out = useMemo(() => [...s.skip.slice(-250), ...s.gone.slice(-30)].map((x) => x.id), [s.skip, s.gone]);
   const { files, loads } = useNext({ first, without: out, apart: s.apart, loads: !small }), waiting = useWaiting(), wrong = useAsksOf(titleId), [bulk, setBulk] = useState(false), [remove, setRemove] = useState<CheckView>(), [picked, setPicked] = useState<string>();
@@ -77,7 +77,7 @@ export function Questions({ small = false, onLight }: { small?: boolean; onLight
       // A download goes on its way after a few seconds, and then nobody can take it back
       if (d.short) setTimeout(() => put((s) => ({ said: s.said.filter((x) => x.k !== k) })), 7500);
     }, (e: Error) => {
-      if (e instanceof ApiProblem && e.code === 'answered') { put((s) => ({ said: s.said.filter((x) => x.k !== k) })); toast(e.message); return; }
+      if (e instanceof ApiProblem && e.code === 'answered') { put((s) => ({ said: s.said.filter((x) => x.k !== k) })); failed(e); return; }
       const i = e.message.search(/\.\s/), [title, text] = i < 0 ? [e.message.replace(/\.$/, ''), ''] : [e.message.slice(0, i), e.message.slice(i + 2)];
       put((s) => ({ said: s.said.filter((x) => x.k !== k), gone: s.gone.filter((x) => !mine.has(x.id)), at: q.id, back: titleId ? undefined : q, n: s.n - 1, step: s.step + 1, wrong: { id: q.id, title, text } }));
     }).finally(() => void answered());
@@ -87,7 +87,7 @@ export function Questions({ small = false, onLight }: { small?: boolean; onLight
     if (!u?.undo) return;
     const mine = new Set(u.all.map((x) => x.id));
     put((s) => ({ said: s.said.slice(0, -1), gone: s.gone.filter((x) => !mine.has(x.id)), at: u.q.id, back: u.q, no: undefined, more: undefined, n: u.q.f?.was ? 0 : s.n, step: s.step + 1 }));
-    u.done.then((d) => d.undo?.()).catch((e: Error) => toast(e.message)).then(answered).then(() => put((s) => (s.back?.id === u.q.id ? { back: undefined } : {})), () => undefined);
+    u.done.then((d) => d.undo?.()).catch(failed).then(answered).then(() => put((s) => (s.back?.id === u.q.id ? { back: undefined } : {})), () => undefined);
   };
 
   /** It is this title. One press, and the next question comes. */
@@ -122,14 +122,14 @@ export function Questions({ small = false, onLight }: { small?: boolean; onLight
   useKeys(box, act, q);
 
   const top = !fixing && <Top n={n} said={s.said.at(-1)} clear={small ? [] : clear} total={n} onUndo={undo} onBulk={() => setBulk(true)} />;
-  const failed = s.wrong && s.wrong.id === q?.id && <Note tone="fail" title={s.wrong.title}>{s.wrong.text}</Note>;
+  const sorry = s.wrong && s.wrong.id === q?.id && <Note tone="fail" title={s.wrong.title}>{s.wrong.text}</Note>;
   return (
     <div className={`as ${small ? 'small' : ''}`} ref={box} onClickCapture={(e) => {
       press.current = (e.target as Element).closest('.as-pick');
       if (second(e)) { e.stopPropagation(); e.preventDefault(); }
     }} onMouseDownCapture={(e) => { if (second(e)) e.preventDefault(); }}>
       {top}
-      {failed}
+      {sorry}
       {fixing ? <Load of={wrong}>{() => (q ? <Question key={q.id} q={q} next={[]} s={s} act={act} small={small} onCancel={() => (odd.length > 1 ? setPicked(undefined) : void navigate(-1))} /> : odd.length ? <WhichFile of={odd} onPick={setPicked} /> : <End been={0} skipped={0} title />)}</Load>
         : <Load of={{ data: ready || undefined, error: files.error ?? loads.error, refetch: () => { void files.refetch(); void loads.refetch(); } }}>{() => (q ? <Question key={`${q.id}${s.no === q.id ? '-no' : ''}`} q={q} next={all.filter((x) => x !== q && x.title).slice(0, 2)} s={s} act={act} small={small} /> : <End been={s.n} skipped={s.skip.length} title={!!titleId} small={small} onAgain={() => put((s) => ({ skip: [], step: s.step + 1 }))} />)}</Load>}
       {bulk && <ClearSheet of={clear} onClose={() => setBulk(false)} onYes={several} />}

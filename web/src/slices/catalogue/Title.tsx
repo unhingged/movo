@@ -4,7 +4,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router';
 import { api, ApiProblem, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { Credit, TitleView } from '../../api/types';
-import { ago, Button, Empty, gb, Go, Group, list, many, Note, Page, Row, Slot, useAsk, useToast } from '../../kit';
+import { ago, Button, Empty, gb, Go, Group, list, many, Note, Page, Row, Slot, toast, useAsk } from '../../kit';
 import { useFacts } from '../subtitles/marks';
 import { About } from './About';
 import { held, real } from './answer';
@@ -105,7 +105,6 @@ const sizeOf = (t: TitleView) => t.files?.reduce((n, f) => n + f.size, 0) ?? 0;
 
 /** Deletes what this person saw. The server refuses with "changed" when something came or went since then. */
 function useRemove() {
-  const toast = useToast();
   return useMutation({ mutationFn: (t: TitleView) => api('DELETE', `/library/titles/${encodeURIComponent(t.id)}?files=${t.files?.length ?? 0}&size=${sizeOf(t)}`), onSuccess: (_, t) => toast(`${t.name} was removed`) });
 }
 

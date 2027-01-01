@@ -10,7 +10,7 @@
     /* What nobody here has. movo gives the first one to somebody new, and without one they begin with the letter. The real movo draws lots */
     free: (W) => P.ids.map((_, i, l) => l[(i * 5 + 6) % l.length]).filter((id) => !P.held(W, id)),
     /* Chosen at once, only for oneself, and the one from before is free again */
-    take: (c, id) => { const me = c.me, p = P.held(c.W, id, me); if (!P.can(me)) return false; if (p) { c.toast(`${p.name} has this one`); return false; } P.ready([me], [id]); me.picture = id === 'letter' ? null : id; M.wire(c.W, 'movo', `PUT /api/account/picture  { picture: ${me.picture ? `"${id}"` : null} }`, 200, 'Changes the picture, and tells the other screens'); return true; } };
+    take: (c, id) => { const me = c.me, p = P.held(c.W, id, me); if (!P.can(me)) return false; if (p) return false; P.ready([me], [id]); me.picture = id === 'letter' ? null : id; M.wire(c.W, 'movo', `PUT /api/account/picture  { picture: ${me.picture ? `"${id}"` : null} }`, 200, 'Changes the picture, and tells the other screens'); return true; } };
 
   /* ---------- The sheet: the chosen one large, all of them, and the letter below ---------- */
   const pic = P.pic = (id) => `<span class="face pic" aria-hidden="true">${F.use(id)}</span>`, tick = P.tick = `<i class="av-tick">${icon('check')}</i>`;

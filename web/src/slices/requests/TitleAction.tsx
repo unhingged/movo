@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { runs, usePerson } from '../../api/me';
 import type { EpisodeRef, TitleAsk } from '../../api/types';
-import { Button, list, Note, useToast } from '../../kit';
+import { Button, here, list, Note, toast } from '../../kit';
 import { failed, requestPath, useAskFor, useDo, useTitleAsk, useUndoable } from './api';
 import { AskFor } from './AskFor';
 import { season, span } from './words';
@@ -25,10 +25,10 @@ const named = (n: number[]) => (n.length === 1 ? season(n[0]!) : `seasons ${span
 
 /** Asks for single episodes that are missing, and says what comes of it. */
 export function useGaps(t: TitleAsk | undefined) {
-  const ask = useAskFor(), toast = useToast();
+  const ask = useAskFor();
   const get = (episodes: EpisodeRef[]) => {
     if (!t) return;
-    if (t.left.count === 0) return toast(`No requests left this ${t.left.limit?.per}`);
+    if (t.left.count === 0) return here(`No requests left this ${t.left.limit?.per}`, 'need');
     ask.mutate({ ask: { titleId: t.titleId, seasons: null, episodes, qualityId: null }, done: (a) => toast(a.outcome === 'asked' || t.needsYes ? `${t.boss} gets a message` : `movo looks for ${episodes.length === 1 ? `episode ${episodes[0]!.number}` : `${episodes.length} episodes`}`) });
   };
   return { get, busy: ask.isPending, error: ask.error };

@@ -2,16 +2,16 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import type { DownloadView } from '../../api/types';
-import { gb, Group, Note, Row, Sheet, Toggle, useToast } from '../../kit';
+import { gb, Group, Note, Row, Sheet, toast, Toggle } from '../../kit';
 import { answered, at, parts, said, size, useDownloads, usePlaces, usePlacesChange } from './api';
 import { PlaceSheet } from './PlaceSheet';
 import { Small } from './pieces';
 
 /** The folder a film downloads to has no room for the next one, or it isn't there. of: that download as it was when somebody pressed. */
 export function SpaceSheet({ of: was, onClose }: { of: DownloadView; onClose: () => void }) {
-  const p = usePlaces().data, all = useDownloads().data?.now, change = usePlacesChange(), toast = useToast(), [other, setOther] = useState(false);
+  const p = usePlaces().data, all = useDownloads().data?.now, change = usePlacesChange(), [other, setOther] = useState(false);
   const now = all?.find((d) => d.id === was.id), d = now ?? was, stuck = !all || now?.stuck?.code === 'space', gone = p?.unfinished.fault?.code === 'gone', done = p?.finished, temp = p?.unfinished.path;
-  const act = useMutation({ mutationFn: () => api('POST', `/downloads/${at(d.id)}/direct`), onSuccess: async () => { onClose(); toast(`${d.title.name} downloads to ${done?.path}`); await answered(); } });
+  const act = useMutation({ mutationFn: () => api('POST', `/downloads/${at(d.id)}/direct`), onSuccess: async () => { onClose(); toast(`${d.title.name} downloads to ${done?.path}`, undefined, 'download'); await answered(); } });
   const inside = all?.filter((x) => x.id !== d.id && x.state === 'downloading' && x.way.length > 2 && x.way[0] === temp) ?? [], skip = (change.isPending ? change.variables.skipFull : null) ?? !!p?.skipFull;
   if (other) return <PlaceSheet what="unfinished" onClose={onClose} />;
   return (

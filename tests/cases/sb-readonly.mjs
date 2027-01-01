@@ -7,7 +7,7 @@ export default async (t) => {
   await t.press('Close'); await t.go('settings-subtitles'); await t.see("movo can't save next to your films"); await t.see('2 titles have subtitles waiting.'); await t.gone('movo looks for them by itself');
   await t.look('page');
   if (t.mended) await t.mended();
-  await t.press('See how to fix it'); await t.press('Check again'); await t.see('movo can save here now. The subtitles are in place', 9000);
+  await t.press('See how to fix it'); await t.press('Check again'); await t.see('movo can save here now, and the subtitles are in place', 9000);
   await t.gone("movo can't save next to your films");
   await t.go('overview'); await t.see('Jellyfin and OpenSubtitles'); await t.gone("movo can't save subtitles");
 };

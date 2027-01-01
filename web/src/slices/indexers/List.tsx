@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { queries } from '../../api/client';
 import type { IndexerView } from '../../api/types';
-import { Group, Icon, Row, Tag, Toggle, useAsk, useToast } from '../../kit';
+import { Group, Icon, Row, Tag, toast, Toggle, useAsk, wrongHere } from '../../kit';
 import { AddSheet } from './AddSheet';
 import { iconOf, kindOf, num, remove, secs, triesAgain, TROUBLE, useChange, useIndexers, useNow } from './api';
 import { EditSheet } from './EditSheet';
@@ -58,7 +58,7 @@ export const mends = (x: IndexerView): Open => ({ is: 'edit', id: x.id, now: tri
 
 /** The sheets of this part, for every page that opens them. first: opens at once. gone: the indexer this page is about was removed. */
 export function useSheets({ first = null, gone, onClose }: { first?: Open; gone?: () => void; onClose?: () => void } = {}) {
-  const [open, setOpen] = useState<Open>(first), all = useIndexers().data ?? [], ask = useAsk(), toast = useToast();
+  const [open, setOpen] = useState<Open>(first), all = useIndexers().data ?? [], ask = useAsk();
   const one = open && 'id' in open ? all.find((x) => x.id === open.id) : undefined;
   const close = () => { setOpen(null); onClose?.(); void queries.invalidateQueries({ queryKey: ['indexers'] }); };
   const drop = async (x: IndexerView) => {
@@ -66,7 +66,8 @@ export function useSheets({ first = null, gone, onClose }: { first?: Open; gone?
     setOpen(null);
     onClose?.();
     gone?.();
-    await remove(x.id).then(() => toast('Indexer removed'), (e: Error) => toast(e.message));
+    // In the list one can see that it is gone. Its own page has just closed
+    await remove(x.id).then(() => gone && toast('Indexer removed'), wrongHere());
   };
   const sheets = (
     <>

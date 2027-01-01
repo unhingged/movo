@@ -25,7 +25,7 @@ export default async (t) => {
   await t.press('Show the password');
   await t.look('ready');
   await t.press('Create account');
-  await t.see('You\'re in, Dóra');
+  await t.see('New in the library');
   if (!t.real) return;
   const { person } = await t.api('GET', '/me'), { person: mine, hasPassword } = await t.api('GET', '/account');
   t.is([person.name, person.role, mine.email, mine.limit, hasPassword], ['Dóra', 'member', 'dora@example.com', { count: 5, per: 'week' }, true], 'the new account');

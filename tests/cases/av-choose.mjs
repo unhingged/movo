@@ -23,6 +23,6 @@ export default async (t) => {
 
   await t.as('aron', 'discover');
   await t.press('Áron'); await t.see('Picture The letter Á'); await t.press('Picture');
-  await tap(t, 'Cat. Nóra has this one'); await t.see('Nóra has this one'); await chosen(t, 'The letter Á');
+  await tap(t, 'Cat. Nóra has this one'); await chosen(t, 'The letter Á');
   if (t.real) t.is((await t.api('GET', '/account/pictures')).taken, [{ picture: 'cat', person: { id: 'nora', name: 'Nóra' } }], 'what is taken');
 };

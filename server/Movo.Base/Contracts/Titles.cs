@@ -13,6 +13,9 @@ public sealed record Standing(StandingKind Kind, string? RequestId, RequestState
     public bool Paused { get; init; }
 }
 
+/// <summary>White: its name in white is at /api/art/{id}/lettering?white=1. Colours: it keeps its own, whatever they are, because in white nobody could read it well.</summary>
+public enum LetteringInk { White, Colours }
+
 /// <summary>Id is "m-603" for a movie and "s-1399" for a series. The poster is at /api/art/{id}/poster, the wide picture at /api/art/{id}/backdrop, and with ?size=large as large as there is.</summary>
 public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year, string Overview, double? Rating, IReadOnlyList<string> Genres, Standing Standing)
 {
@@ -22,6 +25,9 @@ public sealed record TitleCard(string Id, TitleKind Kind, string Name, int? Year
 
     /// <summary>Only on the titles that lead Discover, and on the best rated that somebody hasn't seen: its name in the film's own lettering, at /api/art/{id}/lettering. It comes in movo's own language, English, when there is one.</summary>
     public bool HasLettering { get; init; }
+
+    /// <summary>Whether its lettering is shown in white. Missing while movo hasn't looked at it, and from an older one: then whoever shows it decides, as before.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LetteringInk? Ink { get; init; }
 
     /// <summary>How long the movie is, or how many seasons the series has. Only on the titles that lead Discover, on the best rated that somebody hasn't seen, and in a search on what is in the library.</summary>
     public int? Minutes { get; init; }
@@ -179,6 +185,8 @@ public sealed record TitleView(
     /// <summary>The wide picture is at /api/art/{id}/backdrop, and its name in its own lettering at /api/art/{id}/lettering, as for the titles that lead Discover.</summary>
     public bool HasBackdrop { get; init; }
     public bool HasLettering { get; init; }
+    /// <summary>The same as on its card.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LetteringInk? Ink { get; init; }
 
     /// <summary>The same as on its card.</summary>
     [Newer] public bool Glimpse { get; init; }

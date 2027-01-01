@@ -8,7 +8,7 @@ const line = (id, name) => ({ id, titleId: id, kind: 'movie', titleName: name, y
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // late: how long after the answer movo has looked at each of them. Before 0 it has looked while the page still waits for the answer. Null: it still has no room
-for (const [what, late, says, most] of [['late', [1200], '58 GB freed. 1 download carried on.', 2500], ['quick', [-300], '58 GB freed. 1 download carried on.', 1000], ['for one of two', [400, null], '58 GB freed. 1 download carried on.', 4500], ['for none', [null], '58 GB freed', 4500], ['with nobody waiting', [], '58 GB freed', 1000]]) {
+for (const [what, late, says, most] of [['late', [1200], '58 GB freed, and 1 download carried on', 2500], ['quick', [-300], '58 GB freed, and 1 download carried on', 1000], ['for one of two', [400, null], '58 GB freed, and 1 download carried on', 4500], ['for none', [null], '58 GB freed', 4500], ['with nobody waiting', [], '58 GB freed', 1000]]) {
   let answered = Infinity, asked = 0;
   const all = late.map((_, i) => line(`r${i}`, ['Past Lives', 'Aftersun'][i])), group = (lines) => ({ lines, count: lines.length });
   const asks = {

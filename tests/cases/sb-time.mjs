@@ -12,7 +12,7 @@ export default async (t) => {
   await t.press('After'); await t.press('Later'); await t.press('Later'); await t.see('0.2 seconds too late'); await t.press('Earlier'); await t.press('Earlier'); await t.see('Now they fit');
   await t.see("It's still wrong"); await t.gone('Choose others instead'); await t.press('Save the new timing'); await t.see('They fit now'); await t.look('saved');
   await t.as('nora', 'settings-subtitles-log'); await t.see('Moved the Hungarian subtitles by 2.4 seconds'); await t.see('Áron'); await t.look('history');
-  await t.press('Undo: Interstellar, moved the Hungarian subtitles by 2.4 seconds'); await t.see("It's the way it was before"); await t.see('Taken back');
+  await t.press('Undo: Interstellar, moved the Hungarian subtitles by 2.4 seconds'); await t.see('Taken back');
   // Nothing to compare with: only Earlier and Later
   await t.go('title', { id: 'amelie' }); await open(t, 'Hungarian and English subtitles', 'Hungarian'); await t.press('Something is wrong with them'); await t.press('Fix it');
   await t.see('There is nothing to compare with', 15000); t.is(await pressed(t, 'Save the new timing'), [true], 'Save before anything moved'); await t.look('alone');

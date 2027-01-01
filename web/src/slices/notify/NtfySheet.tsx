@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiProblem, problem } from '../../api/client';
 import type { NtfyDraft, NtfyStep, NtfyView, SaveNtfyDraft, ServerView } from '../../api/types';
-import { Button, Code, copyText, Field, Group, list, Load, Note, Row, Sheet, Toggle, useToast } from '../../kit';
+import { Button, Code, Copy, Field, Group, list, Load, Note, Row, Sheet, toast, Toggle } from '../../kit';
 import { askAgain, keepNtfy, LOCAL, oneByOne, rest, useNtfy, useServer } from './api';
 import { Apps, Bubble, Out, Paste, Stages, type Stage } from './pieces';
 
@@ -31,7 +31,7 @@ export function NtfySheet({ onClose }: { onClose: () => void }) {
 let made: string | null = null;
 
 function Steps({ of: d, server, onClose }: { of: NtfyDraft; server: ServerView; onClose: () => void }) {
-  const toast = useToast(), host = new URL(server.home).hostname, local = LOCAL.test(host);
+  const host = new URL(server.home).hostname, local = LOCAL.test(host);
   // A list that is just beginning gets its key here. The server hears it with the first press
   if (!d.key) made ??= `tk_${random(29, SMALL)}`;
   const [address, setAddress] = useState(d.address ?? `http://${host}:2586`), [key, setKey] = useState(made ?? ''), [iphone, setIphone] = useState(true), [have, setHave] = useState(false);
@@ -44,7 +44,7 @@ function Steps({ of: d, server, onClose }: { of: NtfyDraft; server: ServerView; 
     onSuccess: () => setSent(true),
     onError: (x) => { setSent(false); if (x instanceof ApiProblem) { setWrong(x); if (x.field) again('connect'); } },
   });
-  const finish = useMutation({ mutationFn: () => api<NtfyView>('POST', '/notify/ntfy/on'), onSuccess: (now) => { keepNtfy(now); made = null; void askAgain(['notify', 'mine']); toast('ntfy is connected'); onClose(); } });
+  const finish = useMutation({ mutationFn: () => api<NtfyView>('POST', '/notify/ntfy/on'), onSuccess: (now) => { keepNtfy(now); made = null; void askAgain(['notify', 'mine']); onClose(); } });
 
   const did = (step: NtfyStep) => save.mutate({ did: step, ...(d.key || have || !made ? {} : { key: made }) });
   const again = (step: NtfyStep) => { setSent(false); save.mutate({ again: step }); };
@@ -118,20 +118,16 @@ function Steps({ of: d, server, onClose }: { of: NtfyDraft; server: ServerView; 
 }
 
 function Block({ label, text }: { label: string; text: string }) {
-  const [said, setSaid] = useState('');
   return (
     <div className="no-block">
-      <div className="no-block-top"><small>{label}</small><Button icon={said === 'Copied' ? 'check' : 'copy'} label="Copy the command" onClick={async () => { setSaid((await copyText(text)) ? 'Copied' : 'Select it and copy'); setTimeout(() => setSaid(''), 2000); }}>{said || 'Copy'}</Button></div>
+      <div className="no-block-top"><small>{label}</small><Copy text={text} label="Copy the command" /></div>
       <pre className="mono" tabIndex={0} role="region" aria-label={label}>{text}</pre>
-      <span className="gone" role="status">{said}</span>
     </div>
   );
 }
 
 function Works({ of: n, onClose }: { of: NtfyView; onClose: () => void }) {
-  const toast = useToast();
-  const undo = useMutation({ mutationFn: () => api<NtfyView>('POST', '/notify/ntfy/undo'), onSuccess: keepNtfy, onError: (x) => toast(x.message) });
-  const off = useMutation({ mutationFn: () => api<NtfyView>('DELETE', '/notify/ntfy'), onSuccess: (now) => { const back = undo.mutate; keepNtfy(now); onClose(); toast('ntfy is disconnected', () => back()); } });
+  const off = useMutation({ mutationFn: () => api<NtfyView>('DELETE', '/notify/ntfy'), onSuccess: (now) => { keepNtfy(now); onClose(); toast('ntfy is disconnected', () => api<NtfyView>('POST', '/notify/ntfy/undo').then(keepNtfy)); } });
   return (
     <Sheet title="Your own ntfy server" size="l" cancel="Close" onClose={onClose}>
       {n.trouble && <Note tone="fail" title="Your ntfy server doesn't take messages">{n.trouble}</Note>}

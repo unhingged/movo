@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Icon } from '../../kit';
-import type { PlayFind, PlayStart } from '../../api/types';
+import type { PlayEven, PlayFind, PlayStart } from '../../api/types';
+import { EVENS } from './even';
 import type { Sign } from './icons';
 
 export type MenuName = 'speed' | 'sound' | 'subs';
@@ -25,7 +26,7 @@ const Seg = <T extends string | number>({ label, items, value, onChange }: { lab
 export function Menu({ kind, open, children }: { kind: MenuName; open: boolean; children: ReactNode }) {
   const box = useRef<HTMLElement>(null), stood = useRef<[on: Element, nr: number] | null>(null), i = MENUS.findIndex(([k]) => k === kind);
   // Says at its lower end whether there is more further down
-  const more = () => { const n = box.current!, x = n.firstElementChild!; n.toggleAttribute('data-more', x.scrollHeight - x.scrollTop - x.clientHeight > 6); };
+  const more = () => { const n = box.current, x = n?.firstElementChild; /* The film began anew, and this is on its way out */ if (n && x) n.toggleAttribute('data-more', x.scrollHeight - x.scrollTop - x.clientHeight > 6); };
   useEffect(() => {
     if (!open) return;
     const n = box.current!, inner = n.firstElementChild!, eye = new ResizeObserver(more);
@@ -47,8 +48,10 @@ export function Menu({ kind, open, children }: { kind: MenuName; open: boolean; 
 /** "English, Dolby Digital 5.1, commentary": what it is called, and then the rest. */
 const halves = (name: string): [string, string] => { const i = name.indexOf(', '); return i < 0 ? [name, ''] : [name.slice(0, i), name.slice(i + 2)]; };
 
-export const SoundMenu = ({ of, onSound, onClose }: { of: PlayStart; onSound: (id: string) => void; onClose: () => void }) => (
-  <><h4>Sound</h4><Few label="Sound">{of.sounds.map((s) => { const [name, rest] = halves(s.name); return <Pick key={s.id} on={s.on} name={name} sub={rest} onClick={() => onSound(s.id)} />; })}{!of.sounds.length && <Pick on name="None in this file" onClick={onClose} />}</Few></>
+/** An older movo doesn't say how even it is, and some films can't have it: then only the sounds are here. */
+export const SoundMenu = ({ of, onSound, onEven, onClose }: { of: PlayStart; onSound: (id: string) => void; onEven: (even: PlayEven) => void; onClose: () => void }) => (
+  <><h4>Sound</h4><Few label="Sound">{of.sounds.map((s) => { const [name, rest] = halves(s.name); return <Pick key={s.id} on={s.on} name={name} sub={rest} onClick={() => onSound(s.id)} />; })}{!of.sounds.length && <Pick on name="None in this file" onClick={onClose} />}</Few>
+    {of.even && of.sounds.length > 0 && <><h4>Even sound</h4><Seg label="Even sound" items={EVENS} value={of.even} onChange={onEven} /><p className="wp-how wp-even">Loud parts get quieter, voices get clearer.</p></>}</>
 );
 
 /** A language that is missing. movo looks for it while the film goes on. */

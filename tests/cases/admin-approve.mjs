@@ -6,7 +6,7 @@ export default async (t) => {
   await t.see('Everything answers');
   await t.look('overview');
   await t.press('Approve Past Lives');
-  await t.see('Approved. Áron will hear about it.');
+  await t.see('Approved. Áron will hear about it');
   await t.look('approved');
   await t.until('Downloading,');
   await t.go('request', { id: 'r1' });

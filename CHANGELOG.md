@@ -8,6 +8,21 @@ To update, type this in the folder with your compose file. Your data stays, and 
 docker compose pull && docker compose up -d
 ```
 
+## 0.7.0
+
+1 January 2027
+
+### New
+- The names of movies and series on their pictures are now white, so they're easier to read and fit together. movo draws them itself, in the background and never while somebody watches. The first time you open a title you may still see its name in colour, and the white one the next time. Names that would be hard to read in white keep their colours.
+- Even sound is in the browser's player now: under Sound, choose Off, A little or A lot. Loud parts get quieter, voices get clearer. movo remembers it for you on this device.
+- Small messages look the same everywhere: one glass pill at the bottom, and at the top only while a film plays. There are far fewer of them, because movo no longer tells you what the page already shows.
+- When something goes wrong, movo says so right where you pressed. A button that copies says "Copied" itself.
+- Undo stays for six seconds, waits while the mouse is on it, and tells you if it didn't work. Every change to subtitles can be taken back and done again for 30 days.
+- Messages can be seen in full screen too.
+
+### Fixed
+- In Safari, a film could begin in its first language although you had chosen another one.
+
 ## 0.6.0
 
 1 January 2027

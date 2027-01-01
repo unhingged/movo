@@ -23,7 +23,6 @@ export default async (t) => {
   await t.look('name taken');
   await t.type('Name', 'Cinema evening');
   await t.press('Save and use');
-  await t.see('Movies now take "Cinema evening"');
   await t.see('4K, HDR first, up to 23 GB a movie');
   await t.look('saved');
   await own([true, 'Cinema evening', [2160], true, 13, 23, 3.5, 7.7], 'the new quality');
@@ -35,13 +34,12 @@ export default async (t) => {
   await t.press('1080p');
   await t.gone('Brighter lights and richer colours');
   await t.press('Save');
-  await t.see('Cinema evening is changed');
   await t.see('1080p, up to 23 GB a movie');
   await own([true, 'Cinema evening', [1080], false, 13, 23, 3.5, 7.7], 'the changed quality');
   await t.press('Good on a TV');
   await t.press('Change Cinema evening');
   await t.press('Delete this quality');
-  await t.see('Cinema evening is gone');
+  await t.gone('Cinema evening');
   await t.look('gone');
   await own([false, null, null, null, null, null, null, null], 'the deleted quality');
 

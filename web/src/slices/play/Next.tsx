@@ -15,8 +15,8 @@ export function Missing({ of, more, onStay }: { of: NonNullable<PlayStart['waits
   const asked = more.request && !['ready', 'declined'].includes(more.request.state) ? more.request : null, done = more.ask.isSuccess;
   return (
     <div className="wp-next wn-glass thick" role="group" aria-label="The next episode">
-      <div><small>{`Season ${of.season}, episode ${of.number}`}</small><b>{asked || done ? (asked && asked.state !== 'asked' ? 'It is on its way' : 'You asked for it') : "The next one isn't here yet"}</b>{more.ask.error && <small role="alert">{more.ask.error.message}</small>}
-        <div className="acts">{more.may && !asked && !done ? <><Button main icon="plus" busy={more.ask.isPending} onClick={() => more.ask.mutate()}>{`Ask for season ${of.season}`}</Button><Button onClick={onStay}>Not now</Button></> : <Button main onClick={onStay}>All right</Button>}</div></div>
+      <div><small>{`Season ${of.season}, episode ${of.number}`}</small><b>{asked || done ? (asked && asked.state !== 'asked' ? 'It is on its way' : 'You asked for it') : "The next one isn't here yet"}</b>
+        <div className="acts">{more.may && !asked && !done ? <><Button main icon="plus" busy={more.ask.isPending} onClick={more.send}>{`Ask for season ${of.season}`}</Button><Button onClick={onStay}>Not now</Button></> : <Button main onClick={onStay}>All right</Button>}</div></div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ApiProblem, problem } from '../../api/client';
 import type { LinkAnswer, OfferView, QuestionChoice, TakeRelease } from '../../api/types';
-import { Button, Code, Empty, Field, gb, Group, Guide, Icon, list, Load, Note, Sheet, Tag, useAsk, useToast } from '../../kit';
+import { Button, Code, Empty, Field, gb, Group, Guide, Icon, list, Load, Note, Sheet, Tag, toast, useAsk } from '../../kit';
 import { useDo, useLoose, useUndoable } from './api';
 import { Choice } from './lines';
 import { replaceOld } from './old';
@@ -103,7 +103,7 @@ export function FileSheet({ id, by, onClose }: { id: string; by: { name: string 
 // ---------- A question ----------
 
 export function AskSheet({ id, name, questions, onClose }: { id: string; name: string; questions: QuestionChoice[]; onClose: () => void }) {
-  const [kind, setKind] = useState(questions[0]?.kind), act = useDo(id), toast = useToast();
+  const [kind, setKind] = useState(questions[0]?.kind), act = useDo(id);
   return (
     <Sheet size="s" title={`Ask ${name}`} onClose={onClose} main={{ label: 'Send', busy: act.isPending, disabled: !kind, onClick: () => act.mutate({ act: 'ask', body: { kind }, done: () => { onClose(); toast(`${name} gets the question`); } }) }}>
       <p className="soft rq-lead">They get a message and answer yes or no. A yes changes the request by itself.</p>

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, ApiProblem, problem } from '../../api/client';
 import type { PasswordTicket } from '../../api/types';
-import { Button, Field, Load, Note, useToast } from '../../kit';
+import { Button, Field, here, Load, Note, pressed } from '../../kit';
 import { useDoor } from './api';
 import { backTo, Front } from './Front';
 
@@ -39,13 +39,13 @@ function Who({ name, setName, onSent, onCode }: { name: string; setName: (name: 
 }
 
 function TypeCode({ who, email }: { who: string; email: boolean }) {
-  const [code, setCode] = useState(''), digits = code.replace(/\D/g, ''), form = useRef<HTMLFormElement>(null), navigate = useNavigate(), toast = useToast();
+  const [code, setCode] = useState(''), digits = code.replace(/\D/g, ''), form = useRef<HTMLFormElement>(null), navigate = useNavigate();
   const check = useMutation({
     mutationFn: () => api<PasswordTicket>('POST', '/password/code', { name: who || null, code: digits }),
     onSuccess: ({ secret }) => void navigate(`/new-password#${secret}`, { replace: true }),
     onError: () => backTo(form.current, 'one-time-code'),
   });
-  const again = useMutation({ mutationFn: () => api('POST', '/password/forgot', { name: who }), onSuccess: () => { setCode(''); check.reset(); toast('If there is such an account, another email is on its way'); } });
+  const again = useMutation({ mutationFn: () => api('POST', '/password/forgot', { name: who }), onMutate: pressed, onSuccess: (_, __, at) => { setCode(''); check.reset(); here('If there is such an account, another email is on its way', 'ready', at); } });
   const over = check.error instanceof ApiProblem && check.error.code === 'many', ready = digits.length === 6 && !over;
   return (
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (ready && !check.isPending) check.mutate(); }}>

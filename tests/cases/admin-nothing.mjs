@@ -12,7 +12,7 @@ export default async (t) => {
   await t.see('The filled part is what this takes.');
   await t.look('small');
   await t.press('Get this one now');
-  await t.see('Done. movo gets the 3.7 GB one.');
+  await t.see('Done. movo gets the 3.7 GB one');
   await t.look('taken');
   await t.until('Ready to watch', 90);
   await t.look('ready');

@@ -4,8 +4,8 @@ import { useNavigate, useParams } from 'react-router';
 import { api, ApiProblem, problem, queries } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { Limit, LimitPer, PersonPage, Role } from '../../api/types';
-import { Button, Empty, Face, Group, Load, many, Note, Page, Row, Seg, Sheet, Slot, Toggle, useAsk, useToast } from '../../kit';
-import { limitText, low, mayAsk, ROLE, useLeft, usePersonPage } from './api';
+import { Button, Empty, Face, Group, Load, many, Note, Page, Row, Seg, Sheet, Slot, toast, Toggle, useAsk } from '../../kit';
+import { low, mayAsk, ROLE, useLeft, usePersonPage } from './api';
 import { Devices } from './Devices';
 import { Roles } from './Invite';
 import LinkSheet from './LinkSheet';
@@ -21,7 +21,7 @@ export default function Person() {
 }
 
 function About({ page: { person: p, devices, may } }: { page: PersonPage }) {
-  const { id: my, role: mine } = usePerson(), me = my === p.id, left = useLeft().data, ask = useAsk(), toast = useToast(), navigate = useNavigate(), head = useId(), [sheet, setSheet] = useState<'limit' | 'link'>(), at = `/people/${p.id}` as const;
+  const { id: my, role: mine } = usePerson(), me = my === p.id, left = useLeft().data, ask = useAsk(), navigate = useNavigate(), head = useId(), [sheet, setSheet] = useState<'limit' | 'link'>(), at = `/people/${p.id}` as const;
   // The page shows what is true, so it asks again before the next press
   const again = () => queries.invalidateQueries({ queryKey: ['people'] });
   const role = useMutation({ mutationFn: (to: Role) => api('PUT', `${at}/role`, { role: to }), onSuccess: again });
@@ -54,7 +54,7 @@ function About({ page: { person: p, devices, may } }: { page: PersonPage }) {
       {may.change && p.via === 'movo' && <Group><Row icon="link" title="Make a link for a new password" sub="For somebody who forgot theirs" onClick={() => setSheet('link')} /></Group>}
       {may.handOver && <Group><Row icon="person" title={`Hand movo to ${p.name}`} sub="They become the owner, you stay as an admin" onClick={() => void handOver()} /></Group>}
       {may.change && <Button danger busy={remove.isPending} onClick={() => void drop()}>Remove from movo</Button>}
-      {sheet === 'limit' && <LimitSheet name={p.name} limit={p.limit} busy={asking.isPending} error={problem(asking.error, 'limit')} onClose={() => setSheet(undefined)} onSave={(limit) => asking.mutate({ skipsApproval: p.skipsApproval, limit }, { onSuccess: () => { setSheet(undefined); toast(limitText(limit)); } })} />}
+      {sheet === 'limit' && <LimitSheet name={p.name} limit={p.limit} busy={asking.isPending} error={problem(asking.error, 'limit')} onClose={() => setSheet(undefined)} onSave={(limit) => asking.mutate({ skipsApproval: p.skipsApproval, limit }, { onSuccess: () => setSheet(undefined) })} />}
       {sheet === 'link' && <LinkSheet personId={p.id} onClose={() => setSheet(undefined)} />}
     </>
   );

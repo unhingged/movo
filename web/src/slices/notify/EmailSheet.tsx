@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, ApiProblem, problem, queries } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { AccountForm, EmailDraft, EmailStep, EmailView, SaveEmailDraft, SendTest } from '../../api/types';
-import { Button, Code, Field, Group, Icon, Load, many, Note, Row, Sheet, useAsk, useToast, type Tone } from '../../kit';
+import { atButton, Button, Code, Field, Group, here, Icon, Load, many, Note, pressed, Row, Sheet, toast, type Tone, useAsk } from '../../kit';
 import { askAgain, keepEmail, MAIL, oneByOne, rest, useEmail } from './api';
 import { Out, Paste, Stages, type Stage } from './pieces';
 
@@ -20,7 +20,7 @@ const WRONG: Record<string, [step: EmailStep | null, title: (domain: string) => 
 
 const saveDraft = (say: Partial<SaveEmailDraft>) => api<EmailView>('PUT', '/email/draft', { did: null, domain: null, key: null, from: null, again: null, ...say } satisfies SaveEmailDraft);
 
-/** onMine opens What reaches me, where people type their own address. */
+/** onMine opens What reaches me, where people type their own address. A test needs one. */
 export function EmailSheet({ onClose, onMine }: { onClose: () => void; onMine: () => void }) {
   const email = useEmail(), e = email.data;
   if (!e) return <Sheet title="Email" cancel="Close" onClose={onClose}><Load of={email}>{() => null}</Load></Sheet>;
@@ -28,7 +28,7 @@ export function EmailSheet({ onClose, onMine }: { onClose: () => void; onMine: (
 }
 
 function Steps({ of: e, onClose }: { of: EmailView; onClose: () => void }) {
-  const me = usePerson(), toast = useToast(), d: EmailDraft = e.draft ?? { done: [], domain: null, key: null, from: null };
+  const me = usePerson(), d: EmailDraft = e.draft ?? { done: [], domain: null, key: null, from: null };
   const [domain, setDomain] = useState(d.domain ?? ''), [key, setKey] = useState(''), [left, setLeft] = useState(d.from?.split('@')[0] ?? 'movo'), [to, setTo] = useState(me.email ?? '');
   const [none, setNone] = useState(false), [sent, setSent] = useState(false), [lost, setLost] = useState(false), [wrong, setWrong] = useState<ApiProblem | null>(null);
 
@@ -51,7 +51,7 @@ function Steps({ of: e, onClose }: { of: EmailView; onClose: () => void }) {
       if (!me.email) await api('PUT', '/account', { name: null, email: to.trim() } satisfies AccountForm).then(() => queries.invalidateQueries({ queryKey: ['me'] }), () => {});
       return now;
     },
-    onSuccess: (now) => { keepEmail(now); void askAgain(['notify', 'mine']); toast('Email is on'); onClose(); },
+    onSuccess: (now) => { keepEmail(now); void askAgain(['notify', 'mine']); onClose(); },
   });
   const keep = useMutation({ mutationFn: () => api<EmailView>('DELETE', '/email/draft'), onSuccess: keepEmail });
   const without = () => keep.mutate(undefined, { onSuccess: () => { onClose(); toast('No email for now. You can add it any time in Settings'); } });
@@ -172,14 +172,13 @@ function Steps({ of: e, onClose }: { of: EmailView; onClose: () => void }) {
 }
 
 function Works({ of: e, onClose, onMine }: { of: EmailView; onClose: () => void; onMine: () => void }) {
-  const me = usePerson(), toast = useToast(), ask = useAsk(), again = useAgain();
+  const me = usePerson(), ask = useAsk(), again = useAgain();
   const redo = useMutation({ ...oneByOne('notify', 'email', 'draft'), mutationFn: (again: EmailStep[]) => saveDraft({ again }), onSuccess: keepEmail });
-  const test = useMutation({ mutationFn: () => api('POST', '/email/test', { to: me.email ?? '' }), onSuccess: () => toast(`Sent to ${me.email}`) });
-  const undo = useMutation({ mutationFn: () => api<EmailView>('POST', '/email/undo'), onSuccess: keepEmail, onError: (x) => toast(x.message) });
-  const off = useMutation({ mutationFn: () => api<EmailView>('DELETE', '/email'), onSuccess: (now) => { const back = undo.mutate; keepEmail(now); onClose(); toast('Email is off', () => back()); } });
+  const test = useMutation({ mutationFn: () => api('POST', '/email/test', { to: me.email ?? '' }), onMutate: pressed, onSuccess: (_, __, at) => here(`Sent to ${me.email}`, 'ready', at) });
+  const off = useMutation({ mutationFn: () => api<EmailView>('DELETE', '/email'), onSuccess: (now) => { keepEmail(now); onClose(); toast('Email is off', () => api<EmailView>('POST', '/email/undo').then(keepEmail)); } });
   const bad = (test.error ?? redo.error ?? off.error) as Error | null;
   const send = () => {
-    if (!me.email) { onMine(); toast('Add your own email first'); } else if (e.state === 'full') again.mutate(); else test.mutate();
+    if (!me.email) onMine(); else if (e.state === 'full') again.mutate(); else test.mutate();
   };
   const stop = async () => { if (await ask({ title: 'Turn off email?', text: "movo forgets the key. People can't choose a new password by themselves any more, and invites go by link only.", ok: 'Turn off', danger: true })) off.mutate(); };
   return (
@@ -200,8 +199,7 @@ function Works({ of: e, onClose, onMine }: { of: EmailView; onClose: () => void;
 }
 
 function useAgain() {
-  const toast = useToast();
-  return useMutation({ mutationFn: () => api<EmailView>('POST', '/email/again'), onSuccess: (now) => { keepEmail(now); toast(now.state === 'full' ? 'Resend still says the limit is reached' : now.state === 'works' && !now.trouble ? 'Resend sends again' : 'It still doesn\'t work'); }, onError: (x) => toast(x.message) });
+  return useMutation({ mutationFn: () => api<EmailView>('POST', '/email/again'), ...atButton, onSuccess: (now, _, at) => { const fine = now.state === 'works' && !now.trouble; keepEmail(now); here(now.state === 'full' ? 'Resend still says the limit is reached' : fine ? 'Resend sends again' : 'It still doesn\'t work', fine ? 'ready' : 'need', at); } });
 }
 
 /** What is wrong with email now, or nothing. */

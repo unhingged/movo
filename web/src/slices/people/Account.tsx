@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, problem, queries } from '../../api/client';
 import type { AccountView, SignedInDevice } from '../../api/types';
-import { Button, Face, Group, Icon, Load, Note, Page, Row, Sheet, Slot, useToast } from '../../kit';
+import { Button, Face, Group, Icon, Load, Note, Page, Row, Sheet, Slot, toast } from '../../kit';
 import { hasSlot } from '../../kit/Slot';
 import { inUse, low, ROLE, useAccount, usePicture, useTaken } from './api';
 import { Secret } from './password';
@@ -39,11 +39,10 @@ function Mine({ account: { person: p, hasPassword, devices }, picture: { is: pic
   // Asked already, so the grid knows whose they are when it opens
   useTaken(picture !== undefined);
   useEffect(() => { if (from) document.querySelector<HTMLElement>(`.sheet [data-k="${from}"]`)?.focus({ preventScroll: true }); }, [from]);
-  const toast = useToast(), again = () => queries.invalidateQueries({ queryKey: ['people'] });
+  const again = () => queries.invalidateQueries({ queryKey: ['people'] });
   const leave = useMutation({ mutationFn: () => api('DELETE', '/session'), onSuccess: () => queries.invalidateQueries({ queryKey: ['me'] }) });
-  const back = useMutation({ mutationFn: (d: SignedInDevice) => api('POST', `/account/devices/${d.id}/undo`), onSuccess: again });
-  const out = useMutation({ mutationFn: (d: SignedInDevice) => api('DELETE', `/account/devices/${d.id}`), onSuccess: async (_, d) => { await again(); toast(`${d.name} is signed out`, () => back.mutate(d)); } });
-  const wrong = [leave, out, back].map((m) => problem(m.error)).find(Boolean) ?? wrongPicture(save.error);
+  const out = useMutation({ mutationFn: (d: SignedInDevice) => api('DELETE', `/account/devices/${d.id}`), onSuccess: async (_, d) => { await again(); toast(`${d.name} is signed out`, () => api('POST', `/account/devices/${d.id}/undo`).then(again)); } });
+  const wrong = [leave, out].map((m) => problem(m.error)).find(Boolean) ?? wrongPicture(save.error);
   return (
     <>
       {wrong && <Note tone="fail" title={wrong} />}
@@ -73,8 +72,8 @@ function Mine({ account: { person: p, hasPassword, devices }, picture: { is: pic
 function PasswordSheet({ name, onClose }: { name: string; onClose: () => void }) {
   // The owner's opens everything, so the server asks for a longer one
   const least = usePerson().role === 'owner' ? 10 : 8;
-  const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), toast = useToast();
-  const save = useMutation({ mutationFn: () => api('PUT', '/account/password', { current, password }), onSuccess: () => { void queries.invalidateQueries({ queryKey: ['people'] }); onClose(); toast('The password is changed'); } });
+  const [current, setCurrent] = useState(''), [password, setPassword] = useState('');
+  const save = useMutation({ mutationFn: () => api('PUT', '/account/password', { current, password }), onSuccess: () => { void queries.invalidateQueries({ queryKey: ['people'] }); onClose(); toast('The new password is saved'); } });
   return (
     <Sheet size="s" title="Change password" onClose={onClose} main={{ label: 'Save', busy: save.isPending, disabled: !current || password.length < least, onClick: () => save.mutate() }}>
       {problem(save.error) && <Note tone="fail" title={problem(save.error)} />}

@@ -6,7 +6,7 @@ using Movo.Contracts;
 namespace Movo.Catalogue;
 
 /// <summary>Puts together what the screens show: titles from TMDB, with where each one stands in this household.</summary>
-public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, Live live, TimeProvider clock, IGlimpses? glimpses = null, IFilms? films = null)
+public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Library library, IDbContextFactory<Db> dbs, IServiceScopeFactory scopes, Live live, TimeProvider clock, Whites whites, IGlimpses? glimpses = null, IFilms? films = null)
 {
     DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
@@ -82,7 +82,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
             try
             {
                 var f = (await tmdb.About(k.Id, cancel)).Value;
-                return Lasts(cards[k.Id], f) with { HasLettering = f.Lettering(Tmdb.Ours) is not null, Age = Age(f) };
+                return Lasts(cards[k.Id], f) with { HasLettering = f.Lettering(Tmdb.Ours) is not null, Ink = whites.Of(f), Age = Age(f) };
             }
             catch (Problem) { return cards[k.Id]; }
         }));
@@ -300,7 +300,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
             held?.AddedAt, held?.GoneAt, owners, known.Poster is not null, old)
         {
             People = Credits(row, faces), Everybody = full.Everybody,
-            Frees = who.RunsMovo && files.Count > 0 ? await Frees(id, cancel) : null, Scores = worth, ScoreCredits = credit, Awards = awards, HasBackdrop = known.Backdrop is not null, HasLettering = full.Lettering(Tmdb.Ours) is not null, Glimpse = glimpses?.Has(id) is true,
+            Frees = who.RunsMovo && files.Count > 0 ? await Frees(id, cancel) : null, Scores = worth, ScoreCredits = credit, Awards = awards, HasBackdrop = known.Backdrop is not null, HasLettering = full.Lettering(Tmdb.Ours) is not null, Ink = whites.Of(full), Glimpse = glimpses?.Has(id) is true,
             Trailers = [.. Trailers(full, language).Select(v => new TrailerView(v.Key!, Called(v), v.Language, v.Official))], Videos = [.. Videos(full, language)], Scenes = full.Scenes?.Count ?? 0,
             Tagline = full.Tagline is { Length: > 0 } line ? line : null, Status = Status(full.Status), Age = Age(full), Warnings = full.Warnings ?? [], Alike = true,
             Countries = Names(full.ProductionCountries), Studios = Names(full.ProductionCompanies), Networks = Names(full.Networks), Collection = full.BelongsToCollection is { } saga ? await Part(saga, id, cancel) : null,

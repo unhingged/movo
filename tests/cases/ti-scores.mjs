@@ -31,7 +31,7 @@ export default async (t) => {
     await t.page.request.post(`${t.at}/stage/mend/omdb`);
   }
   await t.type('Key from OMDb', ''); await paste(t, '7c41e0b2'); await t.press('Use this key');
-  await t.see('Rotten Tomatoes and Metacritic are on'); await t.see('The key works'); await t.see('From OMDb, stored locked');
+  await t.see('The key works'); await t.see('From OMDb, stored locked');
   await t.gone('Ask OMDb for a free key'); await t.see('It stops at 900, and a free key allows 1,000');
   await t.look('on');
 
@@ -64,7 +64,7 @@ export default async (t) => {
     await t.go('title', { id: 'dune' }); await t.page.reload(); await t.see('83% of critics', 9000);
     await t.go('settings-scores');
   }
-  await t.press('Remove the key'); await t.see('The key is removed'); await t.see('Ask OMDb for a free key');
+  await t.press('Remove the key'); await t.see('Ask OMDb for a free key');
   // The keyboard goes along from step to step
   await t.press('I asked for one'); await t.press('I pressed it'); if (t.real) await focus(t, 'Key from OMDb', 'after the second step').catch(async () => t.is(await t.page.evaluate(() => document.activeElement.tagName), 'INPUT', 'what has the keyboard after the second step'));
   await t.go('title', { id: 'interstellar' }); await t.gone('of critics');

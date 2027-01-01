@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { api, keep, problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { CatalogueView } from '../../api/types';
-import { Button, Code, Field, Group, Load, Note, Page, Row, Tag, useToast } from '../../kit';
+import { Button, Code, Field, Group, Load, Note, Page, Row, Tag } from '../../kit';
 import { useCatalogue } from './api';
 import { Credit, KeyGuide, region } from './KeyGuide';
 import './catalogue.css';
@@ -15,9 +15,9 @@ export default function MovieDatabase() {
 }
 
 function Body({ of: c }: { of: CatalogueView }) {
-  const owner = usePerson().role === 'owner', form = useId(), [open, setOpen] = useState(false), [key, setKey] = useState(''), toast = useToast(), ask = owner && !c.fixed && (open || c.state === 'missing' || c.state === 'refused');
-  const save = useMutation({ mutationFn: () => api<CatalogueView>('PUT', '/catalogue/key', { key, region: c.state === 'missing' ? region() : null }), onSuccess: async (v) => { await keep(['settings', 'tmdb'], v); setKey(''); setOpen(false); toast('The new key works'); } });
-  const move = useMutation({ mutationFn: (to: string) => api<CatalogueView>('PUT', '/catalogue/region', { region: to }), onSuccess: async (v) => { await keep(['settings', 'tmdb'], v); toast('Saved'); } });
+  const owner = usePerson().role === 'owner', form = useId(), [open, setOpen] = useState(false), [key, setKey] = useState(''), ask = owner && !c.fixed && (open || c.state === 'missing' || c.state === 'refused');
+  const save = useMutation({ mutationFn: () => api<CatalogueView>('PUT', '/catalogue/key', { key, region: c.state === 'missing' ? region() : null }), onSuccess: async (v) => { await keep(['settings', 'tmdb'], v); setKey(''); setOpen(false); } });
+  const move = useMutation({ mutationFn: (to: string) => api<CatalogueView>('PUT', '/catalogue/region', { region: to }), onSuccess: (v) => keep(['settings', 'tmdb'], v) });
   const names = new Intl.DisplayNames('en', { type: 'region' }), regions = [...new Set([...REGIONS, c.region])].map((r): [string, string] => [r, names.of(r) ?? r]).sort((a, b) => a[1].localeCompare(b[1]));
   return (
     <>

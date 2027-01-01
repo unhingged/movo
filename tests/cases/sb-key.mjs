@@ -11,7 +11,7 @@ export default async (t) => {
   if (t.real) t.is(await t.page.evaluate(() => [...document.querySelectorAll('input')].map((e) => [e.type, e.value])), [['text', 'home-movies'], ['password', '']], 'what the fields hold');
   await t.type('Password', 'longenough'); await t.press('Sign in'); await t.press('Try it'); await t.see('movo goes on with what was waiting.', 12000);
   await t.look('go on');
-  await t.press('Go on'); await t.see('movo is signed in again'); await t.see('used today');
+  await t.press('Go on'); await t.see('used today');
   if (t.real) { const s = await t.api('GET', '/subtitles/settings'); t.is([s.keyRefused, s.key], [false, '••••••••9c21'], 'the key movo has now'); }
   await t.go('overview'); await t.see('Jellyfin and OpenSubtitles'); await t.gone("OpenSubtitles doesn't accept the key");
 };

@@ -12,7 +12,7 @@ export default async (t) => {
   await t.look('tonight');
   await t.press('Right away');
   await t.press('Get this one now');
-  await t.see('Done. movo gets the 3.7 GB one.');
+  await t.see('Done. movo gets the 3.7 GB one');
   await t.look('taken');
   if (t.real) t.is((await t.api('GET', '/requests/r5')).request.qualityId, 'small', 'the quality');
   await t.press('Undo');

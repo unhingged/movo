@@ -38,7 +38,7 @@ const MOMENTS = [
 // meanwhile, so its Library gets a new film while it's open: how a card makes room is played in the lists below
 const NAV = ['poster flies and comes home', 'sections', 'first time on Discover'];
 // Where a sheet, a question and a message are every 50 ms, with everything on the page held still at that moment
-const FRAMES = [['Play: A sheet', '.sheet', 420], ['Play: A question', '.alert', 300], ['Play: A message', '.toast', 380]];
+const FRAMES = [['Play: A sheet', '.sheet', 420], ['Play: A question', '.alert', 300], ['Play: A message', '.toast', 250]];
 // All of it in one go, because a message is gone by itself after a while
 const frames = (p, box, what, ms) => p.evaluate(([b, w, most]) => {
   const out = [], all = () => document.getAnimations().filter((a) => a.timeline === document.timeline);

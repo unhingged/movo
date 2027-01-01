@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { problem } from '../../api/client';
 import type { LockedFolder, SubtitleSettings } from '../../api/types';
-import { ago, Button, Code, Group, list, Load, many, Note, Page, Row, useToast } from '../../kit';
+import { ago, Button, Code, Group, here, list, Load, many, Note, Page, Row } from '../../kit';
 import { useSaveSettings, useSettings, useSettingsCall, waiting } from './api';
 import { Languages } from './Languages';
 import Locked from './Locked';
@@ -64,7 +64,7 @@ function Set({ of: s, onAgain }: { of: SubtitleSettings; onAgain: () => void }) 
 }
 
 function Trouble({ of: s, onAgain, onFolder }: { of: SubtitleSettings; onAgain: () => void; onFolder: (f: LockedFolder) => void }) {
-  const toast = useToast(), check = useSettingsCall('POST', '/site/check', (now) => toast(now.service === 'away' ? 'Still no answer. movo keeps trying' : now.service === 'refused' ? `${SERVICE} ${now.keyRefused ? "doesn't accept the key" : "doesn't let movo in"}` : `${SERVICE} answers again`)), from = s.since ? `Since ${since(s.since)}. ` : '';
+  const check = useSettingsCall('POST', '/site/check', (now) => here(now.service === 'away' ? 'Still no answer. movo keeps trying' : now.service === 'refused' ? `${SERVICE} ${now.keyRefused ? "doesn't accept the key" : "doesn't let movo in"}` : `${SERVICE} answers again`, now.service === 'away' || now.service === 'refused' ? 'need' : 'ready')), from = s.since ? `Since ${since(s.since)}. ` : '';
   return (
     <>
       {s.service === 'refused' && s.keyRefused && <Note tone="need" title={`${SERVICE} doesn't accept the key`} actions={!s.keyFixed && <Button main onClick={onAgain}>Change the key</Button>}>{from}{s.keyFixed ? 'The key was given when movo was started, so it can only be changed there.' : 'movo needs another one from their page.'} {waiting(s.waiting)} until then.</Note>}

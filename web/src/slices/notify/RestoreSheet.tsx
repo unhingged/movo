@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { BackupView, RestoredView } from '../../api/types';
-import { ago, Field, Icon, Load, Note, Sheet, useAsk, useToast } from '../../kit';
+import { ago, Field, Icon, Load, Note, Sheet, toast, useAsk } from '../../kit';
 import { askAgain, hello, useBackups } from './api';
 import './notify.css';
 
@@ -27,7 +27,6 @@ export const OwnersPassword = ({ value, onChange, error }: { value: string; onCh
 
 /** Puts a backup back. movo starts again afterwards where it can, and onAway hears which one went away. */
 export function useRestore(onAway: (id: string) => void) {
-  const toast = useToast();
   return useMutation({
     mutationFn: async ({ id, password }: { id: string; password?: string }) => {
       const now = await hello();

@@ -12,7 +12,7 @@ export default async (t) => {
   await t.see('movo wouldn\'t take this one by itself: Larger than your limit.');
   await t.look('question');
   await t.press('Take it');
-  await t.see('Done. movo gets the 60 GB one.');
+  await t.see('Done. movo gets the 60 GB one');
   await t.look('taken');
   await t.until('min left');
   await t.until('Ready to watch', 120);

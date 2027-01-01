@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { OfferView, QualitySettings, TitleKind } from '../../api/types';
-import { Button, Field, gb, Group, Icon, Load, Poster, Row, Seg, Toggle, useToast } from '../../kit';
+import { Button, Field, gb, Group, Icon, Load, Poster, Row, Seg, Toggle, wrongHere } from '../../kit';
 import { sharp, useExample, useQuality, useQualityChange, useQualityNow } from './api';
 import { LanguagesSheet, Others, OwnSheet } from './OwnQuality';
 import './indexers.css';
@@ -19,7 +19,7 @@ export const QualityBlock = ({ setup }: { setup?: boolean }) => <Load of={useQua
 
 function Block({ of: saved, setup }: { of: QualitySettings; setup?: boolean }) {
   const q = useQualityNow(saved);
-  const [kind, setKind] = useState<TitleKind>('movie'), change = useQualityChange(), toast = useToast(), save = (c: Parameters<typeof change.mutate>[0]) => change.mutate(c, { onError: (e) => toast(e.message) });
+  const [kind, setKind] = useState<TitleKind>('movie'), change = useQualityChange(), save = (c: Parameters<typeof change.mutate>[0]) => change.mutate(c, { onError: wrongHere() });
   const key = kind === 'movie' ? 'movies' : 'series', now = q[key], usual = ['English', 'Hungarian', 'German'], shown = [...usual, ...q.languages.filter((l) => !usual.includes(l))];
   const [own, setOwn] = useState<string | null>(null), [langs, setLangs] = useState(false), from = q.all.find((x) => x.id === own) ?? q.all.find((x) => x.id === now) ?? q.all[0]!;
   const speak = (l: string) => <div key={l} className="row" data-k={`l-${l}`}><span className="body"><b>{l}</b></span><Toggle on={q.languages.includes(l)} disabled={q.languages.length === 1 && q.languages[0] === l} onChange={(on) => save(on ? { accept: l } : { drop: l })} label={l} /></div>;

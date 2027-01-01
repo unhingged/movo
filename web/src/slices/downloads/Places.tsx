@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, queries } from '../../api/client';
 import type { AppView, PlacesView, PlaceView, Trial } from '../../api/types';
-import { Button, Group, Icon, list, Load, Note, Page, Row, Tag, Toggle, useToast } from '../../kit';
+import { Button, Group, Icon, list, Load, Note, Page, Row, Tag, toast, Toggle } from '../../kit';
 import { AppSheet } from './AppSheet';
 import { faults, parts, spot, useApps, usePlaces, usePlacesChange, useRequests, useTempOff, waitsForApp } from './api';
 import { Silent } from './needs';
@@ -73,13 +73,13 @@ function State({ of: p, apps, connect }: { of: PlacesView; apps: AppView[]; conn
 
 /** SABnzbd can only change its folder while nothing is downloading, so movo may have to wait for that. */
 function Usenet({ of: p }: { of: PlacesView }) {
-  const toast = useToast(), now = p.usenet!, want = p.usenetSuggested, soon = p.usenetSoon;
+  const now = p.usenet!, want = p.usenetSuggested, soon = p.usenetSoon;
   const put = async (path: string) => {
     const t = await api<Trial>('POST', '/files/places/usenet', { what: 'usenet', path, theirs: null });
     if (t.problem) throw new Error(t.problem.message);
     return (await queries.fetchQuery({ queryKey: ['clients', 'places'], queryFn: () => api<PlacesView>('GET', '/files/places'), staleTime: 0 })).usenetSoon;
   };
-  const use = useMutation({ mutationFn: put, onSuccess: (waits, path) => { if (!waits) toast(`SABnzbd uses ${path}`, () => void put(now.path!).catch((e: Error) => toast(e.message))); } });
+  const use = useMutation({ mutationFn: put, onSuccess: (waits, path) => { if (!waits) toast(`SABnzbd uses ${path}`, () => put(now.path!)); } });
   const [title, text] = use.error ? parts(use.error.message) : [];
   return (
     <>

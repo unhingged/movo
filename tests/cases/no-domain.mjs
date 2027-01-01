@@ -20,7 +20,6 @@ export default async (t) => {
   await t.press('Send the test');
   await t.see('Sent. Did it arrive?');
   await t.press('Yes, it arrived');
-  await t.see('Email is on');
   await t.see('From movo@movo.example.com');
   await t.look('on');
   if (t.real) {

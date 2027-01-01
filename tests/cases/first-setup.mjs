@@ -18,7 +18,7 @@ export default async (t) => {
 
   for (const [kind, n] of [['Movies', t.real ? 17 : 15], ['Series', 4]]) {
     await t.press('Add a folder'); await t.press('media'); await t.press(`${kind} ${n}`); await t.press('Use this folder');
-    await t.see(`${kind} go to /media/${kind}`); await t.gone('Use this folder');
+    await t.gone('Use this folder'); await t.see(`/media/${kind}`);
   }
   await t.press('Read my folders');
   await t.see('Reading your folders', 2000).catch(() => {});
@@ -39,14 +39,14 @@ export default async (t) => {
   await t.press('Connect a download app'); await t.press('qBittorrent');
   await t.type('Address', 'http://192.168.1.20:8080'); await t.type('Name', 'admin'); await t.type('Password', 'an invented one'); await t.press('Test and continue');
   await t.see('Downloads will arrive', 15000);
-  await t.press('Connect'); await t.see('qBittorrent is connected'); await t.see('Add SABnzbd'); await t.press('Continue');
+  await t.press('Connect'); await t.see('Add SABnzbd'); await t.press('Continue');
 
   await t.see('Without it, you watch in movo.');
   await t.look('player');
   await t.press('Connect Jellyfin');
   await t.type('Address', 'http://192.168.1.20:8096'); await t.type('Name', 'Nóra'); await t.type('Password', 'an invented one'); await t.press('Test and continue');
   await t.see('Which libraries?', 15000);
-  await t.press('Connect'); await t.see('Jellyfin is connected'); await t.see('Shows Movies and Series'); await t.press('Continue');
+  await t.press('Connect'); await t.see('Shows Movies and Series'); await t.press('Continue');
 
   await t.see('Should movo find subtitles?'); await t.look('subtitles'); await t.press('Skip for now');
   await t.see('Do you want more scores?');

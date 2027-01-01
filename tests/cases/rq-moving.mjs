@@ -9,7 +9,7 @@ export default async (t) => {
   await t.see('Cancel request');
   await t.press('4K with HDR, from a streaming service');
   await t.press('Switch to this one');
-  await t.see('Done. movo gets the 15 GB one.');
+  await t.see('Done. movo gets the 15 GB one');
   await t.look('switched');
   await t.press('What happened');
   await t.see('Picked by hand: Blade.Runner.2049.2017.2160p.WEB-DL.HDR.x265-NORTH');

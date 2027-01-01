@@ -49,7 +49,7 @@
             <div class="wn-words">${F.words(this).map(([k, says]) => `<button class="wn-word wn-glass wp-p${k}" data-do="wp.${k === 'next' ? 'on' : `panel:${k}`}" data-word="${k}" aria-keyshortcuts="${KEY[k].toLowerCase()}" ${k === 'next' ? '' : 'aria-expanded="false"'}>${says}${tip(says, KEY[k])}</button>`).join('')}</div></div>
             <div class="ww-shelf"></div><div class="wn-about"></div></div></div>
         <aside class="wn-menu wn-glass thick" role="dialog" hidden></aside>${this.over}`;
-      for (const q of ['.wp-skip', '.wp-next', '.wp-jump', '.wp-say']) this.n(q).classList.add('wn-glass'); this.n('.wp-next').classList.add('thick');
+      for (const q of ['.wp-skip', '.wp-next', '.wp-jump']) this.n(q).classList.add('wn-glass'); this.n('.wp-next').classList.add('thick');
       this.bar(); const v = this.n('.wp-vol input'); v.addEventListener('input', () => { this.like.vol = v.value / 100; this.like.mute = this.like.vol === 0; this.paint(); }); const s = this.n('.ww-shelf'); this.n('.wn-menu').addEventListener('scroll', () => F.more(this.n('.wn-menu')), true); s.addEventListener('scroll', () => this.ends_(), true); this.tall(); this.paint();
     }
     /* What the words need, and what comes from below or by itself. Somebody can have larger text, in Safari and Firefox even only the text */

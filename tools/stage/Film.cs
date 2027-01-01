@@ -25,7 +25,7 @@ public sealed partial class Film(TimeProvider clock) : IEngine
     /// <summary>Why the next start fails, "gone" or "busy". Only that one, so "Try again" works.</summary>
     public string? Wrong { get; set; }
 
-    sealed record On(string Path, Wish Wish, DateTimeOffset At);
+    sealed record On(string Path, Wish Wish, bool Evens, DateTimeOffset At);
     readonly ConcurrentDictionary<string, On> all = new();
     readonly ConcurrentDictionary<(string, long, DateTime), double> lengths = new();
 
@@ -53,7 +53,7 @@ public sealed partial class Film(TimeProvider clock) : IEngine
         Wrong = null;
         if (why is "busy") throw new Problem("busy", "movo is converting as many films as this server can. Try again when somebody has finished, or choose a film that plays as it is.");
         if (why is not null) throw new Problem("file", "movo can't read this file. It may be damaged, or its disk is away.");
-        all[id] = new(path, wish, clock.GetUtcNow());
+        all[id] = new(path, wish, screen.Evens, clock.GetUtcNow());
         return Task.FromResult(Say(id));
     }
 
@@ -81,14 +81,15 @@ public sealed partial class Film(TimeProvider clock) : IEngine
     {
         var (o, look) = (all[id], Known(all[id].Path)!);
         var (how, why) = o.Wish.Most is null ? (PlayHow.AsIs, (string[])[]) : (PlayHow.Convert, ["The picture gets smaller, so that it comes through a slower line."]);
-        // Another sound or size is another address, as in movo
-        return new(how, why, $"/api/play/s/{id}/{o.Wish.Sound ?? "s1"}-{o.Wish.Most ?? 0}.mp4", false, o.Wish.From, look.Length, look.Facts, Sounds(o.Wish.Sound),
+        // Another sound, size or step is another address, as in movo for a file that goes out as it is
+        return new(how, why, $"/api/play/s/{id}/{o.Wish.Sound ?? "s1"}-{o.Wish.Most ?? 0}-{o.Wish.Even}.mp4", false, o.Wish.From, look.Length, look.Facts, Sounds(o.Wish.Sound),
         [
             Words(id, "en", "English", "English", false), Words(id, "hu", "Hungarian", "Hungarian", false), Words(id, "en-sounds", "English", "English, describes sounds", true),
             .. Found(o.Path).Select(w => Words(id, w.Id, w.Language!, w.Language!, w.Sounds)),
         ], look.Chapters)
         {
             Strip = new($"/api/play/s/{id}/strip", 10, 320, 180, 5, 5, Math.Clamp((int)Math.Ceiling(look.Length / 10), 1, 1440)),
+            Even = o.Evens ? o.Wish.Even : null,
             Rate = look.Height == 2160 ? 40_000 : o.Path.Contains("720p", StringComparison.Ordinal) ? 4_500 : 10_000,
         };
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Button, copyText, Guide, Icon, useToast, type GuideStep, type IconName } from '../../kit';
+import { Button, Guide, here, Icon, type GuideStep, type IconName } from '../../kit';
 
 /** What is done shrinks to one line, the next one is open, and the rest are only named. */
 export interface Stage {
@@ -46,14 +46,8 @@ export const Apps = () => (
 
 /** Browsers let a page read what was copied only over https or on the same computer. Elsewhere there is nothing to press. */
 export function Paste({ onText, label }: { onText: (text: string) => void; label?: string }) {
-  const toast = useToast();
   if (!navigator.clipboard?.readText) return null;
-  return <Button icon="paste" label={label} onClick={() => void navigator.clipboard.readText().then((text) => onText(text.trim()), () => toast('This browser didn\'t allow it. Paste it with the keyboard'))}>Paste</Button>;
-}
-
-export function useCopy() {
-  const toast = useToast();
-  return async (text: string) => toast((await copyText(text)) ? 'Copied' : 'This browser didn\'t copy it. Select it and copy.');
+  return <Button icon="paste" label={label} onClick={() => void navigator.clipboard.readText().then((text) => onText(text.trim()), () => here('This browser didn\'t allow it. Paste it with the keyboard', 'need'))}>Paste</Button>;
 }
 
 /** A notification, as a phone shows it. The buttons are only a picture of what the phone has. */

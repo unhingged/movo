@@ -316,6 +316,7 @@ public sealed class FolkTests
         Assert.Equal((1, $"/f-{theo}.png"), (faces.Count, faces[theo]));
 
         // Nothing of the movie database stays longer than it allows
+        await fair.Saved();
         fair.Clock.Now = fair.Clock.Now.AddDays(181);
         await fair.App.Services.GetRequiredService<Tmdb>().Forget(default);
         Assert.Equal((0, 0), await fair.Rows(async db => (await db.Set<Face>().CountAsync(), await db.Set<Answer>().CountAsync(a => a.Key.StartsWith("people/")))));

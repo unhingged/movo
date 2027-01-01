@@ -8,14 +8,14 @@ export default async (t) => {
   await t.see('Nóra invites you to movo');
   await t.type('Your name', 'Dóra'); await t.type('Choose a password', 'long enough');
   await t.press('Create account');
-  await t.see('You\'re in, Dóra');
+  await t.gone('Create account');
   t.is(await corner(t), '', 'the corner has a picture');
   const has = t.real ? (await t.api('GET', '/me')).person.picture : await t.proto(() => Movo.stage.world.W.people.at(-1).picture);
   t.is([typeof has, ['owl', 'popcorn'].includes(has)], ['string', false], 'one that nobody here has');
   await t.press('Dóra'); await t.see('Can ask and watch'); await t.gone('The letter D');
   await t.press('Picture');
-  await tap(t, 'Owl. Nóra has this one'); await t.see('Nóra has this one');
-  await tap(t, 'Popcorn. Áron has this one'); await t.see('Áron has this one');
+  await tap(t, 'Owl. Nóra has this one');
+  await tap(t, 'Popcorn. Áron has this one');
   await t.press('Ice lolly'); await chosen(t, 'Ice lolly');
   await t.look('joined');
   await t.press('Done'); await t.see('Picture Ice lolly');

@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, keep, problem } from '../../api/client';
 import type { ScoresView } from '../../api/types';
-import { Button, Field, Note, useToast } from '../../kit';
+import { Button, Field, Note } from '../../kit';
 import { Paste, Stages } from '../notify/pieces';
 import { recall, store } from './storage';
 import './catalogue.css';
@@ -14,9 +14,9 @@ export const askedOmdb = () => Number(recall(FAR)) > 0;
 
 /** The way to the free key for Rotten Tomatoes and Metacritic. first: in the setup, where the main button is Continue, below. */
 export function OmdbGuide({ first }: { first?: boolean }) {
-  const [step, setStep] = useState(() => Math.min(Number(recall(FAR)) || 0, 2)), [key, setKey] = useState(''), toast = useToast();
+  const [step, setStep] = useState(() => Math.min(Number(recall(FAR)) || 0, 2)), [key, setKey] = useState('');
   const go = (to: number) => { store(FAR, to ? String(to) : null); setStep(to); };
-  const save = useMutation({ mutationFn: () => api<ScoresView>('PUT', '/catalogue/scores/key', { key: key.trim() }), onSuccess: async (v) => { store(FAR, null); await keep(['settings', 'scores'], v); toast('Rotten Tomatoes and Metacritic are on'); } });
+  const save = useMutation({ mutationFn: () => api<ScoresView>('PUT', '/catalogue/scores/key', { key: key.trim() }), onSuccess: async (v) => { store(FAR, null); await keep(['settings', 'scores'], v); } });
   const type = (v: string) => { setKey(v); save.reset(); };
   return (
     <section className="group" data-k="g-omdb">

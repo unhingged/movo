@@ -86,10 +86,11 @@ export const useSaveMine = () => useMutation({
   onSuccess: async (m) => { if (!last('mine')) return; await keep(['subtitles', 'mine'], m); void again(); },
 });
 
-/** Takes a change back, and that back again. The id is only given to people who run movo, so for everybody else there is nothing to press. */
+const take = (id: string, way: 'undo' | 'again') => api<SubtitleChange>('POST', `/subtitles/history/${at(id)}/${way}`);
+/** turn takes a change back, or does it again. The id is only given to people who run movo, so for everybody else there is nothing to press. */
 export function useUndo() {
-  const turn = useMutation({ mutationFn: ({ id, way }: { id: string; way: 'undo' | 'again' }) => api<SubtitleChange>('POST', `/subtitles/history/${at(id)}/${way}`), onSettled: again });
-  return { turn, undo: (id: string | null) => (id ? () => turn.mutate({ id, way: 'undo' }) : undefined) };
+  const turn = useMutation({ mutationFn: (c: SubtitleChange) => take(c.id, c.undone ? 'again' : 'undo'), onSettled: again });
+  return { turn, undo: (id: string | null) => (id ? () => take(id, 'undo').finally(again) : undefined) };
 }
 
 // ---------- What other pages say ----------

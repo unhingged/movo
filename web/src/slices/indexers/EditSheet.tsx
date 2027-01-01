@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, queries } from '../../api/client';
 import type { IndexerView, TestFix } from '../../api/types';
-import { Button, Code, Field, Group, Icon, many, Note, Row, Sheet, useToast } from '../../kit';
+import { atButton, Button, Code, Field, Group, Icon, many, Note, Row, Sheet } from '../../kit';
 import { usePickFile, useSiteFile } from './AddSheet';
 import { EMPTY, host, iconOf, triesAgain, TROUBLE } from './api';
 import { Learn } from './Learn';
@@ -27,7 +27,7 @@ export function EditSheet({ of: x, onClose, onRemove, onTry, onReport, to, now }
   // When it works the trouble is over, and what the sheet was for stays in view until it closes
   const [renew, setRenew] = useState(t?.kind === 'code'), [asked] = useState(t?.kind), move = to ?? x.trouble?.movedTo ?? null;
   const [typed, setTyped] = useState<Typed>({ ...BLANK, name: x.name, address: x.address, user: x.signedInAs ?? '', helper: x.helper ?? '' }), [by, setBy] = useState<By>(was), [code, setCode] = useState(renew), [more, setMore] = useState(false), [unlock, setUnlock] = useState(false), [file, setFile] = useState<string | null>(null), [fine, setFine] = useState(false);
-  const top = useRef<HTMLDivElement>(null), test = useTest(typed), toast = useToast(), set = (more: Partial<Typed>) => setTyped((f) => ({ ...f, ...more }));
+  const top = useRef<HTMLDivElement>(null), test = useTest(typed), set = (more: Partial<Typed>) => setTyped((f) => ({ ...f, ...more }));
   useReveal(top, test);
 
   const sign = { site: s, typed, set, test, by, setBy: (b: By) => { setBy(b); setRenew(false); test.clear(); }, more, setMore, code, renew, saved: true, values: x.fields, askCode: () => { setCode(true); test.setFail(null); }, onFix: fix };
@@ -43,7 +43,7 @@ export function EditSheet({ of: x, onClose, onRemove, onTry, onReport, to, now }
     if (r?.indexer) setFine(true);
   }
   const mend = async () => { if ((await test.run(`/indexers/${x.id}/repair`, {}))?.indexer) setFine(true); };
-  const save = useMutation({ mutationFn: () => api('PATCH', `/indexers/${x.id}`, { name: typed.name }), onSuccess: async () => { await queries.invalidateQueries({ queryKey: ['indexers'] }); toast(`${typed.name.trim()} saved`); onClose(); }, onError: (e) => toast(e.message) });
+  const save = useMutation({ mutationFn: () => api('PATCH', `/indexers/${x.id}`, { name: typed.name }), onSuccess: async () => { await queries.invalidateQueries({ queryKey: ['indexers'] }); onClose(); }, ...atButton });
   function fix(f: TestFix) {
     if (f.kind === 'cookie') return sign.setBy('cookie');
     if (f.kind === 'unlock') { setUnlock(true); set({ password: '' }); return test.clear(); }

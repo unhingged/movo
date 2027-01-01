@@ -49,7 +49,6 @@ export default async (t) => {
   await t.press('Send it again');
   await t.gone('On an iPhone, a message');
   await t.press('Yes, it arrived');
-  await t.see('ntfy is connected');
   await t.see('192.168.1.20:2586');
   await t.look('on');
   if (t.real) {

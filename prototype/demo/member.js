@@ -87,7 +87,7 @@
     if (!canJoin(c)) return; const W = c.W, jf = c.f.via === 'jellyfin', name = (jf ? c.f.jname : c.f.name).trim(), inv = W.invites.find((i) => i.code === c.v.p.code) || {};
     if (jf) { const bad = c.f.jpw === 'wrong'; M.wire(W, 'Jellyfin', 'POST /Users/AuthenticateByName', bad ? 401 : 200, bad ? 'Jellyfin refuses the name and password' : `Checks ${name}'s name and password`); if (bad) { c.f.bad = true; return; } }
     const id = M.do.join(W, c.v.p.code, { name, email: joinMail(c), jellyfin: jf, role: c.v.p.role });
-    c.f = {}; if (c.v.at === 'do-web') { c.v.p = { ...c.v.p, page: 'in', name }; return; } /* the browser of a phone */ c.v.as = id; c.root('discover'); c.toast(`You're in, ${name}`);
+    c.f = {}; if (c.v.at === 'do-web') { c.v.p = { ...c.v.p, page: 'in', name }; return; } /* the browser of a phone */ c.v.as = id; c.root('discover');
   });
   M.act('member.signin', (c) => {
     if (!(c.f.sname || '').trim() || !c.f.spw) return; const p = M.find(c.W, c.f.sname), ok = p && c.f.spw !== 'wrong';
@@ -98,16 +98,16 @@
   /* ---------- The featured titles, at the top of Discover ----------
      M.parts.featured(c, { over: (id) => text, acts: (id) => html }) draws them for the web and for a phone. Both options may be left
      out. How it is laid out follows from the width of the screen it is in: member.css says what a view has to set for it. */
-  /* Wide pictures and a film's own lettering exist for these. DARK: lettering that was made for white paper */
-  const WIDE = ['shogun', 'slow-horses', 'the-bear', 'only-murders', 'severance', 'andor'], DARK = ['severance'], none = new Set(), asked = new Map();
-  const art = (id, k) => (WIDE.includes(id) && !none.has(`${id}-${k}`) ? `${HERE}stills/${id}-${k}.${k === 'logo' ? 'png' : 'jpg'}` : '');
+  /* Wide pictures and a film's own lettering exist for these. The lettering is the one movo has made white */
+  const WIDE = ['shogun', 'slow-horses', 'the-bear', 'only-murders', 'severance', 'andor'], none = new Set(), asked = new Map();
+  const art = (id, k) => (WIDE.includes(id) && !none.has(`${id}-${k}`) ? `${HERE}stills/${id}-${k === 'logo' ? 'white.png' : `${k}.jpg`}` : '');
   const load = (id) => asked.get(id) || asked.set(id, Promise.all(['wide', 'logo'].map((k) => { const i = new Image(); i.src = art(id, k); return i.src && i.decode().catch(() => none.add(`${id}-${k}`)); }))).get(id);
   M.parts.featured = (c, o = {}) => {
     const f = c.f, ids = leads(c), id = M.star(c), t = T(id), W = c.W, at = (f.turn || 0) % 2, logo = art(id, 'logo'), size = t.t.length > 40 ? 'longer' : t.t.length > 20 ? 'long' : ''; listen(c);
     load(id).then(() => { if (c.none !== none.size) { c.none = none.size; if (none.size) c.onworld(); } }); if (!f.stay) load(ids[(ids.indexOf(id) + 1) % ids.length]);
     const wall = (x) => (!x ? '' : art(x, 'wide') ? `<img src="${art(x, 'wide')}" alt="">` : `<i style="background-image:url('${HERE}posters/${x}.jpg')"></i>`);
     return `<section class="me-lead ${f.stay ? 'stay' : ''} ${f.leaving ? 'leaving' : ''}" aria-roledescription="carousel" aria-label="Featured"><div class="me-room" aria-hidden="true">${[0, 1].map((i) => { const x = i === at ? id : f.was; return `<div class="me-wide ${i === at ? 'on' : ''} ${x && !art(x, 'wide') ? 'soft' : ''}">${wall(x)}</div>`; }).join('')}</div>
-      <div class="me-post" data-land="lead" aria-hidden="true">${art(id, 'wide') ? '' : stand(id)}</div><div class="me-say" id="lead-${c.n}" role="tabpanel" aria-live="${f.stay ? 'polite' : 'off'}" aria-label="${esc(t.t)}"><p class="me-over">${o.over ? o.over(id) : W.have[id] && viewer(c) ? 'New in the library' : 'Popular this week'}</p><h2 class="${logo ? 'me-logo' : size}">${logo ? `<span class="me-sr">${esc(t.t)}</span><img src="${logo}" alt="" class="${DARK.includes(id) ? 'dark' : ''}">` : esc(t.t)}</h2>
+      <div class="me-post" data-land="lead" aria-hidden="true">${art(id, 'wide') ? '' : stand(id)}</div><div class="me-say" id="lead-${c.n}" role="tabpanel" aria-live="${f.stay ? 'polite' : 'off'}" aria-label="${esc(t.t)}"><p class="me-over">${o.over ? o.over(id) : W.have[id] && viewer(c) ? 'New in the library' : 'Popular this week'}</p><h2 class="${logo ? 'me-logo' : size}">${logo ? `<span class="me-sr">${esc(t.t)}</span><img src="${logo}" alt="">` : esc(t.t)}</h2>
         <p class="me-facts"><span><span>${t.kind === 'series' ? 'Series' : 'Movie'}</span><span>${t.g.join(', ')}</span>${o.sign ? o.sign(id) : ''}</span><span><span>${t.y}</span><span>${t.kind === 'series' ? many(t.eps.length, 'season') : dur(t.min)}</span>${rate(t)}</span></p>${o.news ? o.news(id) : ''}<p class="me-sum">${esc(t.s)}</p>${o.acts ? o.acts(id) : acts(c, id, { more: true })}</div>
       ${ids.length > 1 ? `<div class="me-dots" role="tablist" aria-label="What to show here">${ids.map((x) => { const on = x === (f.next || id); return `<button role="tab" data-do="lead.show:${x}" aria-selected="${on}" aria-controls="lead-${c.n}" tabindex="${on ? 0 : -1}" aria-label="Show ${esc(T(x).t)}" ${on ? 'data-same="1"' : ''}><i><i></i></i></button>`; }).join('')}</div>` : ''}</section>`;
   };
@@ -238,7 +238,7 @@
   M.act('member.device', (c, i) => { const p = c.me, d = p.devices.splice(+i, 1)[0]; c.toast(`${d[0]} is signed out`, () => p.devices.splice(+i, 0, d)); });
   M.act('member.signout', (c) => { c.v.as = null; c.f = {}; c.close(); const v = M.views[c.kind]; c.root(v.signin ? 'signin' : (Object.values(v).find((x) => x.bare) || { id: 'discover' }).id); });
   M.sheet('me-password', { title: 'Change password', size: 's', main: (c) => ({ label: 'Save', do: 'member.password', off: !c.f.old || (c.f.npw || '').length < 8 }), render: (c) => `${secret(c, 'old', 'Current password', { error: c.f.bad ? 'This isn\'t the current password. Try again.' : '' })}${secret(c, 'npw', 'New password', { auto: 'new-password', help: 'At least 8 characters. Your other devices are signed out.' })}` });
-  M.act('member.password', (c) => { if (c.f.old === 'wrong') { c.f.bad = true; return; } c.me.devices = c.me.devices.filter((d) => d[1] === 'Now').slice(0, 1); c.f.old = c.f.npw = ''; c.f.bad = false; c.close(); c.toast('The password is changed'); });
+  M.act('member.password', (c) => { if (c.f.old === 'wrong') { c.f.bad = true; return; } c.me.devices = c.me.devices.filter((d) => d[1] === 'Now').slice(0, 1); c.f.old = c.f.npw = ''; c.f.bad = false; c.close(); c.toast('The new password is saved'); });
 
   /* ---------- Use cases ---------- */
   const from = (at = 'discover') => ({ stack: [{ at, p: {}, top: 0 }] }), web = (as, at, p, v) => [{ kind: 'web', as, at, p, v }], back = (W, r, days) => { if (r) r.at -= days * DAY; };

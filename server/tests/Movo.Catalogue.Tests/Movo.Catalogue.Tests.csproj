@@ -7,5 +7,6 @@
     <ProjectReference Include="../../Movo.Fakes/Movo.Fakes.csproj" />
     <ProjectReference Include="../../Movo.Catalogue/Movo.Catalogue.csproj" />
     <Using Include="Xunit" />
+    <None Update="Names/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

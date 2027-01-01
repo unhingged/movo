@@ -11,7 +11,7 @@ export default async (t) => {
   await t.see('They join as a member.');
   await t.see('It works once and for 7 days.');
   await t.look('share');
-  await t.press('Copy link'); await t.see('Link copied');
+  await t.press('Copy link'); await t.see('Copied');
   const link = t.real && await t.page.evaluate(() => navigator.clipboard.readText());
   await t.type('Or send it by email', 'dora'); await t.press('Send'); await t.see('This isn\'t a full email address.');
   await t.type('Or send it by email', 'dora@example.com'); await t.press('Send');

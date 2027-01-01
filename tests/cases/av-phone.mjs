@@ -7,7 +7,7 @@ export default async (t) => {
   await first(t);
   await t.see('Picture The letter Á');
   await t.press('Change your picture. Now: The letter Á'); await chosen(t, 'The letter Á');
-  await tap(t, 'Owl. Nóra has this one'); await t.see('Nóra has this one'); await chosen(t, 'The letter Á');
+  await tap(t, 'Owl. Nóra has this one'); await chosen(t, 'The letter Á');
   await t.press('Ghost'); await chosen(t, 'Ghost');
   await t.press('Done'); await t.see('Picture Ghost');
   await t.press('Picture'); await t.press('Only the letter'); await chosen(t, 'The letter Á');

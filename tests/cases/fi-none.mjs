@@ -25,7 +25,6 @@ export default async (t) => {
   await t.see('Downloads will arrive', 15000);
   await t.see('Same disk as the library, so a film is stored once');
   await t.press('Connect');
-  await t.see('qBittorrent is connected');
   await t.see('All set, nothing to do here');
   await t.gone('Nothing downloads yet');
   await t.see('qBittorrent keeps it here and shares it, so others can get it too.');

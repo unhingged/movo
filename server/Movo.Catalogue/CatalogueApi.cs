@@ -56,7 +56,9 @@ static class CatalogueApi
             : Show(await Try(() => art.Of(id, false, Opens.By(c), c.RequestAborted)), c)).AllowAnonymous();
         api.MapGet("/art/{id}/backdrop", async (string id, string? size, Art art, HttpContext c) => Show(await Try(() => art.Of(id, true, Opens.By(c), c.RequestAborted, size == "large")), c));
         api.MapGet("/art/{id}/scene/{number:int}", async (string id, int number, Art art, HttpContext c) => Show(await Try(() => art.Scene(id, number, Opens.By(c), c.RequestAborted)), c));
-        api.MapGet("/art/{id}/lettering", async (string id, Art art, HttpContext c) => Show(await Try(() => art.Lettering(id, Tmdb.Ours, Opens.By(c), c.RequestAborted)), c));
+        // ?white=1: in white, when there is a white one. An app from before never asks for it, and a movo from before gives it the one in colour
+        api.MapGet("/art/{id}/lettering", async (string id, int? white, Art art, Whites whites, HttpContext c) =>
+            Show(await Try(() => white == 1 ? whites.Any(id, Tmdb.Ours, Opens.By(c), c.RequestAborted) : art.Lettering(id, Tmdb.Ours, Opens.By(c), c.RequestAborted)), c));
         api.MapGet("/art/person/{id:int}", async (int id, string? size, Art art, HttpContext c) => Show(await art.Of(id, size == "small", Opens.By(c), c.RequestAborted), c));
         api.MapGet("/art/{id}/{season:int}/{number:int}", async (string id, int season, int number, string? size, Art art, Stills stills, HttpContext c) =>
             Show(await Try(() => size == "small" ? art.Of(id, season, number, Opens.By(c), c.RequestAborted) : stills.Any(id, season, number, Opens.By(c), c.RequestAborted)), c));

@@ -23,9 +23,9 @@ export function Ways({ open, onOpen }: { open: string | null; onOpen: (which: st
             <Row icon="server" title="Your own ntfy server" sub={n.on ? bare(n.address!) : 'Nothing in between, but more to look after'} trail={n.on ? (n.trouble ? <Broken /> : <On />) : n.draft ? <Half at={nextOf(NTFY_STEPS, n.draft.done) + 1} of={5} /> : <Off />} onClick={() => onOpen('ntfy')} />
           </Group>
           {open === 'phones' && <PhoneSheet onClose={close} />}
-          {open === 'email' && <EmailSheet onClose={close} onMine={() => onOpen('mine')} />}
+          {open === 'email' && <EmailSheet onClose={close} onMine={() => onOpen('first')} />}
           {open === 'ntfy' && <NtfySheet onClose={close} />}
-          {open === 'mine' && <Mine onClose={close} />}
+          {(open === 'mine' || open === 'first') && <Mine first={open === 'first'} onClose={close} />}
         </>
       );
     }}</Load>

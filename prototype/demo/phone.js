@@ -32,7 +32,7 @@
   const gone = (c) => { const down = c.v.net === 'down', b = esc(boss(c.W).name), again = c.v.tried ? ' It still doesn\'t answer.' : '', more = down ? '' : btn('How to use movo from anywhere', 'open:ph-outside', { c: 'big wide' });
     return empty('wifioff', down ? 'movo doesn\'t answer' : 'movo is out of reach', down ? `This phone is at home, but movo is silent.${again} ${c.admin ? 'Check that the computer it runs on is switched on.' : `${b} can look at the computer it runs on.`}` : `This phone isn't on the home network, and movo isn't open to phones outside it.${again} movo connects by itself when you're home.`, `<div class="ph-stack">${btn(c.v.busy ? 'Trying' : 'Try again', 'phone.reach', { c: 'main big wide', off: c.v.busy })}${more}</div>`); };
   const stale = (c) => (away(c) ? note('need', 'Out of reach', 'This is how it was at 18:05. You can look, but changes have to wait.', btn(c.v.busy ? 'Trying' : 'Try again', 'phone.reach', { off: c.v.busy })) : '');
-  act('phone.reach', (c) => { c.v.busy = true; c.later(900, () => { c.v.busy = false; if (c.v.net === 'down') { if (c.v.tried) { c.v.net = null; c.v.tried = false; Movo.wire(c.W, 'movo', 'GET /api/hello', 200, 'movo answers again'); c.toast('movo is back'); } else c.v.tried = true; return; } if (c.W.server.outside) { c.v.net = 'outside'; Movo.wire(c.W, 'movo', 'GET /api/hello', 200, 'The phone reaches movo from outside'); c.toast('Connected from outside'); } else { c.v.tried = true; Movo.wire(c.W, 'movo', `GET ${c.W.server.url}/api/hello`, 'none', 'No answer: a home address only works at home'); } }); });
+  act('phone.reach', (c) => { c.v.busy = true; c.later(900, () => { c.v.busy = false; if (c.v.net === 'down') { if (c.v.tried) { c.v.net = null; c.v.tried = false; Movo.wire(c.W, 'movo', 'GET /api/hello', 200, 'movo answers again'); c.toast('Connected again'); } else c.v.tried = true; return; } if (c.W.server.outside) { c.v.net = 'outside'; Movo.wire(c.W, 'movo', 'GET /api/hello', 200, 'The phone reaches movo from outside'); c.toast('Connected from outside'); } else { c.v.tried = true; Movo.wire(c.W, 'movo', `GET ${c.W.server.url}/api/hello`, 'none', 'No answer: a home address only works at home'); } }); });
   Movo.sheet('ph-outside', { title: 'Use movo from anywhere', cancel: 'Close', render: (c) => { const b = boss(c.W); return `<p class="ph-lead">movo runs at home, so somebody has to open a safe way in first.</p>${group([row({ icon: 'shield', title: 'Private network', sub: 'An app such as Tailscale connects your phone to home. Nothing is open to the internet.' }), row({ icon: 'globe', title: 'Own web address', sub: 'movo gets an address with a lock, behind a proxy. More to set up and to look after.' })], { foot: c.admin ? `Set it up in a browser: ${host(c.W)}, Server, From outside.` : `${esc(b.name)} can turn this on in movo's settings, in a browser. After that, tap Try again here.` })}`; } });
 
   /* ---------- Home: the featured titles, what somebody has begun, what is here and on its way, and under it what one can ask for ---------- */
@@ -74,7 +74,7 @@
 
   /* ---------- One title ---------- */
   /* The page is in title.js, watching in play.js and play-phone.js */
-  act('phone.join', (c, id) => { const r = D.ask(c.W, c.me.id, id); if (r) c.toast('You asked for it too'); });
+  act('phone.join', (c, id) => { D.ask(c.W, c.me.id, id); });
 
   /* ---------- Requests: your own, or everybody's when you run movo ---------- */
   const reqRow = (c, r, o = {}) => { const t = T(r.title), m = o.more ? r.more : null /* Somebody asks for more of a series that is on its way */, ask = (m || r.state === 'asked') && c.admin && !away(c), can = !ask && r.state === 'asked' && !c.admin && !away(c);
@@ -95,7 +95,7 @@
   const undoable = (c, id, text, fn) => { const W = c.W, i = W.requests.findIndex((r) => r.id === id), was = structuredClone(W.requests[i]), notes = structuredClone(W.notes); fn(); c.toast(text, () => { W.requests = W.requests.filter((r) => r.id !== id); W.requests.splice(i, 0, was); W.notes = notes; }); };
   act('phone.approve', (c, id) => undoable(c, id, `${T(Movo.req(c.W, id).title).t} approved`, () => D.approve(c.W, c.me.id, id)));
   act('phone.cancel', (c, id) => { const r = Movo.req(c.W, id); undoable(c, id, 'Request withdrawn', () => { if (r.by.length > 1) r.by = r.by.filter((b) => b !== c.me.id); else D.cancel(c.W, id); }); if (c.v.at === 'request') c.back(); });
-  act('phone.retry', (c, id) => { D.retry(c.W, id); c.toast('Looking again'); });
+  act('phone.retry', (c, id) => { D.retry(c.W, id); });
   act('phone.next', (c, id) => { const r = Movo.req(c.W, id); if (r.rel) r.skip.push(r.rel.id); r.stall = false; D.retry(c.W, id); c.toast('Taking the next best one'); });
 
   /* What went wrong with one request, and what helps from a phone */
@@ -155,7 +155,7 @@
 
   /* ---------- Notifications: asked for once there is something to hear about ---------- */
   const bell = (c) => { if (!c.v.fresh || !c.W.push.on || c.v.bell || !mine(c).some((r) => !['ready', 'declined'].includes(r.state))) return ''; return note('run', 'Want to know when it\'s ready?', 'movo can send a notification. You choose what about, in your account.', btn('Turn on notifications', 'phone.bell') + btn('Not now', 'phone.bell.no', { c: 'plain' })); };
-  act('phone.bell', (c) => c.open('do-sys', { k: 'push' })); act('phone.bell.yes', (c) => { c.v.bell = 'on'; c.me.allow = true; c.toast('Notifications are on'); }); act('phone.bell.no', (c) => { c.v.bell = 'off'; });
+  act('phone.bell', (c) => c.open('do-sys', { k: 'push' })); act('phone.bell.yes', (c) => { c.v.bell = 'on'; c.me.allow = true; }); act('phone.bell.no', (c) => { c.v.bell = 'off'; });
 
   /* ---------- The lock screen ---------- */
   /* The title says who or what, the line under it what happened. Only the latest news of a request is shown */

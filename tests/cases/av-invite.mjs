@@ -12,7 +12,7 @@ export default async (t) => {
   t.is([typeof given, ['owl', 'popcorn'].includes(given)], ['string', false], 'one that nobody here has');
   await t.press('Only the letter'); await t.see('The letter D'); t.is(await has(), null, 'the letter');
   await t.press('See all of them');
-  await tap(t, 'Popcorn. Áron has this one'); await t.see('Áron has this one');
+  await tap(t, 'Popcorn. Áron has this one');
   await t.press('Film reel'); await chosen(t, 'Film reel');
   await t.press('Done'); await t.see('Your picture'); await t.see('Film reel');
   await t.press('Continue');

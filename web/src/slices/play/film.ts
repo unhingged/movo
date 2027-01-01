@@ -16,14 +16,19 @@ export function prime() {
 
 /** line: movo doesn't answer. late: this address is over. broken: the browser can't play what came. */
 export type Trouble = 'line' | 'late' | 'broken';
-export interface Reel { leave(): void; again(): void; sound(index: number): void }
+export interface Reel { leave(): void; again(): void; /** False: this player doesn't know all of them, so it would be a guess which one comes */ sound(at: number, of: number): boolean }
 
 /** Safari plays parts by itself, and keeps AirPlay and HDR that way. */
 const native = () => 'WebKitPlaybackTargetAvailabilityEvent' in window && !!film().canPlayType('application/vnd.apple.mpegurl');
 
-/** Puts a film into the video, so that it begins at this second. */
-export function thread(v: HTMLVideoElement, url: string, parts: boolean, at: number, trouble: (t: Trouble) => void): Reel {
-  let gone = false, hls: Hls | undefined, mended = false;
+type Sounds = EventTarget & { length: number; [n: number]: { enabled: boolean } };
+
+/** Puts a film into the video, so that it begins at this second, and with this sound. */
+export function thread(v: HTMLVideoElement, url: string, parts: boolean, at: number, heard: { at: number; of: number }, trouble: (t: Trouble) => void): Reel {
+  let gone = false, hls: Hls | undefined, mended = false, tries = 0;
+  const sounds = (v as unknown as { audioTracks?: Sounds }).audioTracks, turn = (n: number) => { for (let i = 0; i < sounds!.length; i++) sounds![i]!.enabled = i === n; };
+  // Safari begins with the right sound, and a moment later it changes to the first one by itself. Then it's turned back. Not for ever, should it insist
+  const hold = () => { if (!gone && !hls && sounds && heard.at > 0 && sounds.length === heard.of && !sounds[heard.at]!.enabled && tries++ < 5) turn(heard.at); };
   const start = () => { if (Math.abs(v.currentTime - at) > 0.5) v.currentTime = at; };
   const failed = () => {
     if (gone || !v.error || hls) return;
@@ -32,7 +37,8 @@ export function thread(v: HTMLVideoElement, url: string, parts: boolean, at: num
     fetch(url, { headers: { Range: 'bytes=0-0' } }).then((a) => { if (!gone) trouble(a.status === 404 || a.status === 410 ? 'late' : a.ok ? 'broken' : 'line'); void a.body?.cancel(); }, () => { if (!gone) trouble('line'); });
   };
   const plain = () => { v.addEventListener('loadedmetadata', start, { once: true }); v.src = url; v.load(); };
-  v.addEventListener('error', failed);
+  const early = ['loadedmetadata', 'canplay', 'playing'], turns = ['addtrack', 'change'];
+  v.addEventListener('error', failed); early.forEach((e) => v.addEventListener(e, hold)); turns.forEach((e) => sounds?.addEventListener(e, hold));
 
   if (!parts || native()) plain();
   else void import('hls.js').then(({ default: Player, Events, ErrorTypes }) => {
@@ -55,14 +61,15 @@ export function thread(v: HTMLVideoElement, url: string, parts: boolean, at: num
     /** The line is back. */
     again: () => { if (hls) hls.startLoad(); },
     /** Another sound of the same film: the picture goes on. */
-    sound: (i) => {
-      if (hls) { hls.audioTrack = i; return; }
-      const all = (v as unknown as { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks;
-      if (all) for (let n = 0; n < all.length; n++) all[n].enabled = n === i;
+    sound: (at, of) => {
+      if (at < 0 || (hls ? hls.audioTracks : sounds)?.length !== of) return false;
+      heard = { at, of }; tries = 0;
+      if (hls) hls.audioTrack = at; else turn(at);
+      return true;
     },
     leave: () => {
       gone = true;
-      v.removeEventListener('error', failed);
+      v.removeEventListener('error', failed); early.forEach((e) => v.removeEventListener(e, hold)); turns.forEach((e) => sounds?.removeEventListener(e, hold));
       v.removeEventListener('loadedmetadata', start);
       hls?.destroy();
       v.pause();

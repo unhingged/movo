@@ -7,7 +7,7 @@ export default async (t) => {
   await t.look('silent');
   await runsAgain(t);
   await t.press('Test again');
-  await t.see('qBittorrent answers. 1 download carried on.');
+  await t.see('qBittorrent answers, and 1 download carried on');
   await t.gone('qBittorrent doesn\'t answer');
   await t.look('answers');
   await t.go('activity');

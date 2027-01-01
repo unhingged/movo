@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { NtfyStep, NtfyView, SavePhones } from '../../api/types';
-import { Button, Code, Load, Note, Seg, Sheet, useToast } from '../../kit';
+import { atButton, Button, Code, Load, Note, Seg, Sheet, toast } from '../../kit';
 import { askAgain, keepNtfy, oneByOne, useNtfy, useWaiting } from './api';
 import { Apps, Bubble, Stages, type Stage } from './pieces';
 
@@ -13,13 +13,13 @@ export function PhoneSheet({ onClose }: { onClose: () => void }) {
 }
 
 function Steps({ of: n, onClose }: { of: NtfyView; onClose: () => void }) {
-  const toast = useToast(), p = n.phones, [asked, setAsked] = useState(false), [lost, setLost] = useState(false);
-  const save = useMutation({ ...oneByOne('notify', 'ntfy', 'phones'), mutationFn: (say: Partial<SavePhones>) => api<NtfyView>('PUT', '/notify/phones', { on: null, did: null, again: null, ...say } satisfies SavePhones), onSuccess: (now) => { keepNtfy(now); void askAgain(['notify', 'mine']); }, onError: (e) => toast(e.message) });
+  const p = n.phones, [asked, setAsked] = useState(false), [lost, setLost] = useState(false);
+  const save = useMutation({ ...oneByOne('notify', 'ntfy', 'phones'), mutationFn: (say: Partial<SavePhones>) => api<NtfyView>('PUT', '/notify/phones', { on: null, did: null, again: null, ...say } satisfies SavePhones), onSuccess: (now) => { keepNtfy(now); void askAgain(['notify', 'mine']); }, ...atButton });
   const test = useMutation({ mutationFn: () => api('POST', '/notify/phones/test'), onMutate: () => setLost(false), onSuccess: () => setAsked(true) });
 
   const is = (step: NtfyStep) => p.on && p.done.includes(step), did = (step: NtfyStep) => save.mutate({ did: step }), again = (step: NtfyStep) => save.mutate({ again: step });
   const flip = () => { const { mutate } = save; save.mutate({ on: !p.on }, { onSuccess: () => { setAsked(false); setLost(false); if (p.on) toast('Phones hear nothing from movo now', () => mutate({ on: true })); } }); };
-  const arrived = () => save.mutate({ did: 'test' }, { onSuccess: () => { onClose(); toast('Phone notifications work'); } });
+  const arrived = () => save.mutate({ did: 'test' }, { onSuccess: onClose });
 
   const stages: (Stage & { main: NonNullable<Stage['main']> })[] = [
     { title: 'Switch it on', done: p.on, got: 'On for everybody here', again: 'Switch off', onAgain: flip, main: { label: 'Switch on', onClick: flip }, now: { text: 'It costs nothing, and there is no account to make.' } },

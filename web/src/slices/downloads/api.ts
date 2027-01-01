@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, ApiProblem, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import type { AppKind, AppView, CheckChange, CheckCount, DownloadsView, DownloadView, Fault, FixChange, FixView, PlacesChange, PlacesView, PlaceView, PlayerView, ReleaseFacts, RequestLists, Settled, TagsChange, TagsView, TitleRef } from '../../api/types';
-import { gb, many, useToast } from '../../kit';
+import { atButton, gb, here, many, pressed, toast } from '../../kit';
 
 export { problem };
 export const at = encodeURIComponent;
@@ -54,12 +54,12 @@ const again = (...keys: string[]) => Promise.all(keys.map((k) => queries.invalid
 export const answered = () => again('checks', 'downloads', 'library', 'requests', 'titles');
 
 /**
- * Something that counts at once, without a button to save it. What goes wrong is a sentence at the bottom. Two changes of one thing go one after the other, because on a slow network the
+ * Something that counts at once, without a button to save it. What goes wrong stands beside it. Two changes of one thing go one after the other, because on a slow network the
  * first could arrive last. The page only loads anew after the last one.
  */
 function useNow<T>(what: string, run: (change: T) => Promise<unknown>, ...keys: string[]) {
-  const toast = useToast(), mutationKey = ['now', what];
-  return useMutation({ mutationKey, scope: { id: what }, mutationFn: run, onError: (e) => toast(e.message), onSettled: () => (queries.isMutating({ mutationKey }) > 1 ? undefined : again(...keys)) });
+  const mutationKey = ['now', what];
+  return useMutation({ mutationKey, scope: { id: what }, mutationFn: run, ...atButton, onSettled: () => (queries.isMutating({ mutationKey }) > 1 ? undefined : again(...keys)) });
 }
 const places = (c: Partial<PlacesChange>) => api('PATCH', '/files/places', { temp: null, skipFull: null, after: null, ...c });
 export const usePlacesChange = () => useNow('places', places, 'clients');
@@ -69,22 +69,20 @@ export const useAct = (id: string) => useNow(`act ${id}`, (what: 'pause' | 'resu
 
 /** Tries a silent app again, and says how many downloads went on. On the hook, because the button goes when the app answers. */
 export function useTestApp(kind: AppKind, name: string, waiting: number) {
-  const toast = useToast();
-  return useMutation({ mutationFn: () => api('POST', `/clients/${kind}/test`), onMutate: () => waiting, onSuccess: (_, __, waited) => toast(`${name} answers${waited ? `. ${many(waited, 'download')} carried on.` : ''}`), onError: (e) => toast(e.message), onSettled: () => again('clients', 'downloads', 'requests', 'health') });
+  return useMutation({ mutationFn: () => api('POST', `/clients/${kind}/test`), onMutate: () => ({ waiting, at: pressed() }), onSuccess: (_, __, was) => { if (was.waiting) toast(`${name} answers, and ${many(was.waiting, 'download')} carried on`); }, onError: (e, _, was) => here(e.message, 'fail', was?.at), onSettled: () => again('clients', 'downloads', 'requests', 'health') });
 }
 
 /** Turning the separate folder off can be taken back. to: where films download then. */
 export function useTempOff(to: string | null) {
-  const toast = useToast(), back = useNow('places', places, 'clients');
-  return useMutation({ mutationFn: () => places({ temp: false }), onSuccess: () => toast(`Films download straight to ${to ?? 'one folder'} now`, () => back.mutate({ temp: true })), onError: (e) => toast(e.message), onSettled: () => again('clients') });
+  const back = () => places({ temp: true }).finally(() => again('clients'));
+  return useMutation({ mutationFn: () => places({ temp: false }), onSuccess: () => toast(`Films download straight to ${to ?? 'one folder'} now`, back), ...atButton, onSettled: () => again('clients') });
 }
 
 export const previewFix = (id: string, change: Partial<FixChange>) => api<FixView>('POST', `/downloads/${at(id)}/fix/preview`, { titleId: null, tags: null, folderId: null, ...change });
 
 /** Says what became of a press, with Undo for as long as movo can take it back. coming: it is a large file, and goes on by itself. */
 export function useSaid() {
-  const toast = useToast();
-  return (s: Settled, done: string, coming: string) => toast(s.stayed ?? (s.coming ? coming : done), s.undo.length ? () => void api('POST', '/downloads/undo', { ids: s.undo }).catch((e: Error) => toast(e.message)).then(answered) : undefined);
+  return (s: Settled, done: string, coming: string) => toast(s.stayed ?? (s.coming ? coming : done), s.undo.length ? () => api('POST', '/downloads/undo', { ids: s.undo }).finally(answered) : undefined);
 }
 
 // ---------- Words ----------

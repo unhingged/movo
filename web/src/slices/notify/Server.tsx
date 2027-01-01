@@ -2,10 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, problem } from '../../api/client';
 import type { BackupEvery, BackupView, HelloView, LogView, ServerView } from '../../api/types';
-import { ago, Button, copyText, Group, hasSlot, Icon, Load, many, Note, Page, Row, Seg, Slot, Toggle, useAsk, useToast } from '../../kit';
+import { ago, Button, Copy, Group, hasSlot, here, Icon, Load, many, Note, Page, pressed, Row, Seg, Slot, toast, Toggle, useAsk } from '../../kit';
 import { askAgain, back, keepServer, LOCAL, oneByOne, useBackups, useHistory, useServer, useWaiting } from './api';
 import { Outside } from './Outside';
-import { Steps, useCopy } from './pieces';
+import { Steps } from './pieces';
 import { RestoreSheet } from './RestoreSheet';
 import './notify.css';
 
@@ -14,13 +14,13 @@ const VERSIONS = 'https://github.com/unhingged/movo/tags';
 const EVERY: [BackupEvery, string][] = [['night', 'Every night'], ['week', 'Every week'], ['never', 'Never']];
 
 export default function Server() {
-  const server = useServer(), toast = useToast(), [away, setAway] = useState(false), [sheet, setSheet] = useState<'restore' | 'outside' | null>(null);
+  const server = useServer(), [away, setAway] = useState(false), [sheet, setSheet] = useState<'restore' | 'outside' | null>(null);
   /** Shows that movo is away, and comes back by itself with the new one. */
-  const leave = async (before: string, done: string) => {
+  const leave = async (before: string, done?: string) => {
     setAway(true);
     await back(before);
     setAway(false);
-    toast(done);
+    if (done) toast(done);
   };
   return (
     <Page title="Server">
@@ -31,7 +31,7 @@ export default function Server() {
           <Version of={s} />
           <Backups onRestore={() => setSheet('restore')} />
           <Address of={s} onOutside={() => setSheet('outside')} />
-          <Restart of={s} away={away} onAway={(id) => leave(id, 'movo is back')} />
+          <Restart of={s} away={away} onAway={(id) => leave(id)} />
           <Happened />
           {sheet === 'outside' && <Outside home={s.home} onClose={() => setSheet(null)} />}
           {sheet === 'restore' && <RestoreSheet onClose={() => setSheet(null)} onAway={(id) => leave(id, 'Restored')} />}
@@ -50,8 +50,8 @@ function Failed({ of: { version, update } }: { of: ServerView }) {
 }
 
 function Version({ of: { version, runs, update: u } }: { of: ServerView }) {
-  const toast = useToast(), copy = useCopy(), was = useRef<string>(undefined);
-  const look = useMutation({ mutationFn: () => api<ServerView>('POST', '/server/look'), onSuccess: (now) => { keepServer(now); if (!now.update.trouble) toast(now.update.newer ? `${now.update.newer} is ready` : 'movo is up to date'); } });
+  const was = useRef<string>(undefined);
+  const look = useMutation({ mutationFn: () => api<ServerView>('POST', '/server/look'), onMutate: pressed, onSuccess: (now, _, at) => { keepServer(now); if (!now.update.trouble && !now.update.newer) here('movo is up to date', 'ready', at); } });
   const start = useMutation({ mutationFn: () => api('POST', '/server/update'), onSuccess: () => askAgain(['settings', 'server']) });
   // Said once, by the page that saw it happen
   useEffect(() => {
@@ -70,7 +70,7 @@ function Version({ of: { version, runs, update: u } }: { of: ServerView }) {
         <>
           <p className="soft">Docker updates movo, so this happens in a terminal, in the folder with your compose file. movo backs itself up first, so going back is one changed line.</p>
           <code className="mono su-cmd">{u.command}</code>
-          <div className="acts"><Button main icon="copy" onClick={() => void copy(u.command!)}>Copy the commands</Button></div>
+          <div className="acts"><Copy main text={u.command}>Copy the commands</Copy></div>
         </>
       ) : u.byButton ? (
         <>
@@ -100,8 +100,8 @@ const Card = ({ foot, children }: { foot?: string; children: ReactNode }) => (
 );
 
 function Backups({ onRestore }: { onRestore: () => void }) {
-  const backups = useBackups(), toast = useToast(), b = backups.data, last = b?.backups.find((x) => x.here);
-  const make = useMutation({ mutationFn: () => api<BackupView>('POST', '/backup'), onSuccess: async () => { await askAgain(['notify', 'backup'], ['settings', 'history']); toast('Backed up'); } });
+  const backups = useBackups(), b = backups.data, last = b?.backups.find((x) => x.here);
+  const make = useMutation({ mutationFn: () => api<BackupView>('POST', '/backup'), onSuccess: () => askAgain(['notify', 'backup'], ['settings', 'history']) });
   const often = useMutation({ ...oneByOne('notify', 'backup'), mutationFn: (every: BackupEvery) => api('PUT', '/backup/every', { every }), onSettled: () => askAgain(['notify', 'backup']) });
   const every = useWaiting<BackupEvery>('notify', 'backup').at(-1) ?? b?.every ?? 'night', wrong = problem(make.error) ?? problem(often.error) ?? b?.trouble;
   return (
@@ -121,7 +121,6 @@ function Backups({ onRestore }: { onRestore: () => void }) {
 }
 
 function Address({ of: { home, onlyHere, outside, way }, onOutside }: { of: ServerView; onOutside: () => void }) {
-  const toast = useToast(), copy = useCopy();
   const on = useMutation({ ...oneByOne('settings', 'server'), mutationFn: (before: Pick<ServerView, 'way' | 'outside'>) => api<ServerView>('PUT', '/server/outside', { way: before.way, address: before.outside, anyway: true }), onSuccess: (now) => { keepServer(now); void askAgain(['settings', 'history']); } });
   const off = useMutation({
     ...oneByOne('settings', 'server'),
@@ -133,7 +132,7 @@ function Address({ of: { home, onlyHere, outside, way }, onOutside }: { of: Serv
     <>
       {wrong && <Note tone="fail" title={wrong} />}
       <Group head="Address" className="su-g" foot={onlyHere ? 'Only this computer can open movo now. Start it with --listen any, and phones and other computers at home can reach it too.' : undefined}>
-        <Row icon="home" title="At home" sub={<span className="mono">{home}</span>} trail={<Button icon="copy" onClick={() => void copy(home)}>Copy</Button>} />
+        <Row icon="home" title="At home" sub={<span className="mono">{home}</span>} trail={<Copy text={home} />} />
         <Row icon="globe" title="From outside" sub={outside ? <span className="mono">{outside}</span> : 'Off. movo only answers at home'} trail={<Toggle label="From outside" on={!!outside} disabled={off.isPending} onChange={(yes) => (yes ? onOutside() : off.mutate({ way, outside }))} />} />
       </Group>
       {!onlyHere && LOCAL.test(new URL(home).hostname) && hasSlot('home-address') && <div className="no-home"><Note tone="need" title="Other devices can't open this address">"localhost" means the device itself there. movo needs the address of this computer for links and messages.</Note><Slot name="home-address" /></div>}
@@ -169,8 +168,4 @@ function Happened() {
   );
 }
 
-function CopyLog({ children }: { children: string }) {
-  const toast = useToast();
-  const get = useMutation({ mutationFn: () => api<LogView>('GET', '/server/log'), onSuccess: async (l) => toast((await copyText(l.text)) ? 'Copied' : 'This browser didn\'t copy it. Try again.'), onError: (e) => toast(e.message) });
-  return <Button icon="copy" busy={get.isPending} onClick={() => get.mutate()}>{children}</Button>;
-}
+const CopyLog = ({ children }: { children: string }) => <Copy text={() => api<LogView>('GET', '/server/log').then((l) => l.text)}>{children}</Copy>;

@@ -10,6 +10,7 @@ import { recall, store } from '../catalogue/storage';
 import { heard, later, sendLate, useMore } from './api';
 import { B } from './B';
 import { Bar } from './Bar';
+import { placeOf } from './even';
 import { film, thread, type Reel, type Trouble } from './film';
 import { I } from './icons';
 import { About, Chapters, Episodes, Shelf, wordsOf, type LowName } from './Low';
@@ -19,7 +20,7 @@ import { Said } from './Said';
 import { screen } from './screen';
 import { useSought } from './sought';
 import { useTall } from './tall';
-import type { PlayAsk, PlayChange, PlayStart } from '../../api/types';
+import type { PlayAsk, PlayChange, PlayEven, PlayStart } from '../../api/types';
 import { steer } from './steer';
 import { clamp, ends, time } from './words';
 import { fault, Wrong, type Fault } from './Wrong';
@@ -47,7 +48,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
   const [load, setLoad] = useState(0);
   const { titleId, season, episode } = of, more = useMore(titleId, now?.waits?.season);
   /** over: movo already heard that this one has ended. between: the video still shows what was before. place: the last one that was really seen. ready: the video shows this film, and not the one before or its first second. */
-  const place = useRef({ at: 0, sure: false }), ready = useRef(false), reel = useRef<Reel | null>(null), turn = useRef(0), between = useRef(false), over = useRef(''), plain = useRef(false), lost = useRef(false), lastSub = useRef(''), rest = useRef<ReturnType<typeof setTimeout>>(undefined), touch = useRef({ kind: '', x: 0, at: 0 });
+  const place = useRef({ at: 0, sure: false }), ready = useRef(false), reel = useRef<Reel | null>(null), turn = useRef(0), between = useRef(false), over = useRef(''), plain = useRef(false), lost = useRef(false), lastSub = useRef(''), /** Even sound that somebody chose just when movo was asked anew */ even = useRef<PlayEven | null>(null), rest = useRef<ReturnType<typeof setTimeout>>(undefined), touch = useRef({ kind: '', x: 0, at: 0 });
   const is = useRef({ now, on, panel, wrong, waits, pull, ui });
   is.current = { now, on, panel, wrong, waits, pull, ui };
   useTitle(now?.name ?? '');
@@ -73,7 +74,10 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
     lost.current = false;
     try {
       await sendLate(me.id).catch(() => undefined);
-      const ask: PlayAsk = { titleId, fileId: null, sound: null, season: season ?? null, episode: episode ?? null, from: from ?? null, most: lately.most, screen: await screen(plain.current) }, p = await api<PlayStart>('POST', '/play', ask);
+      const ask: PlayAsk = { titleId, fileId: null, sound: null, season: season ?? null, episode: episode ?? null, from: from ?? null, most: lately.most, screen: await screen(plain.current) };
+      let p = await api<PlayStart>('POST', '/play', ask);
+      const wish = even.current; even.current = null;
+      if (wish && p.even && p.even !== wish && n === turn.current) p = await api<PlayStart>('PUT', `/play/${encodeURIComponent(p.id)}`, { even: wish, from: p.from } satisfies Partial<PlayChange>);
       if (n !== turn.current) { void quit(p.id); return; }
       place.current = { at: p.from, sure: false };
       setSub(p.subtitle ?? ''); setAt(p.from); setHad(p.from); setNow(p); setLoad((l) => l + 1);
@@ -96,17 +100,20 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
     if (!p) return;
     setWrong(null);
     // Another sound is in the same film, most of the time. Then the picture goes on
-    if (c.sound === undefined) { between.current = true; ready.current = false; v.pause(); setWaits(true); }
+    const heard = c.sound !== undefined || c.even !== undefined, halt = () => { between.current = true; ready.current = false; v.pause(); setWaits(true); };
+    if (!heard || (c.even !== undefined && (p.how === 'asIs' || p.oneSound))) halt();
     try {
       const next = await api<PlayStart>('PUT', `/play/${encodeURIComponent(p.id)}`, { ...c, from: place.current.at });
       if (n !== turn.current) return;
-      if (c.sound !== undefined && next.url === p.url) reel.current?.sound(next.sounds.findIndex((s) => s.on));
-      else { between.current = true; ready.current = false; v.pause(); setWaits(true); setLoad((l) => l + 1); }
-      if (c.sound === undefined) setSub(next.subtitle ?? '');
+      // A player that can't tell the sounds apart reads the list once more, and begins with the one that is on
+      const { at: nr, of: all } = placeOf(next);
+      if (!heard || next.url !== p.url || !reel.current?.sound(nr, all)) { halt(); setLoad((l) => l + 1); }
+      if (!heard) setSub(next.subtitle ?? '');
       setNow(next);
     } catch (e) {
       if (n !== turn.current) return;
-      if (e instanceof ApiProblem && (e.code === 'missing' || e.code === 'late')) void begin(place.current.at); else { setWaits(false); setWrong(fault(e)); }
+      if (c.even) setNow((was) => was && { ...was, even: p.even });
+      if (e instanceof ApiProblem && (e.code === 'missing' || e.code === 'late')) { even.current = c.even ?? null; void begin(place.current.at); } else { setWaits(false); setWrong(fault(e)); }
     }
   };
 
@@ -170,7 +177,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
     const now = is.current.now;
     if (!load || !now) return;
     between.current = false; ready.current = false;
-    const r = (reel.current = thread(v, now.url, now.hls, now.from, (t) => troubles.current(t)));
+    const r = (reel.current = thread(v, now.url, now.hls, now.from, placeOf(now), (t) => troubles.current(t)));
     return () => { ready.current = false; reel.current = null; r.leave(); };
   }, [load, v]);
 
@@ -253,7 +260,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
   const less = nextSmaller(most, now?.rate), smaller = (m: number) => { lately.most = m; setMost(m); setPanel(''); void change({ most: m }); };
   const pip = 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled, canFull = document.fullscreenEnabled || !!phoneFull(v).webkitEnterFullscreen;
   const window_ = () => void (document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => undefined);
-  const wide = () => { if (document.fullscreenElement) void document.exitFullscreen(); else if (document.fullscreenEnabled) void box.current!.requestFullscreen().catch(() => undefined); else phoneFull(v).webkitEnterFullscreen?.(); };
+  const wide = () => { if (document.fullscreenElement) void document.exitFullscreen(); else if (document.fullscreenEnabled) void app().requestFullscreen().catch(() => undefined); else phoneFull(v).webkitEnterFullscreen?.(); };
   const leave = (done?: boolean) => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined); onLeave(done); };
   const next = () => { if (now?.next) onNext(now.next); };
   /** To a chapter, or to the beginning: what was open closes, and the keys go to the film again. */
@@ -376,7 +383,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
       </div>
       {now && (
         <Menu key={lastMenu.current} kind={lastMenu.current} open={!!menu && !wrong}>
-          {lastMenu.current === 'sound' ? <SoundMenu of={now} onSound={(s) => { if (!now.sounds.find((x) => x.id === s)?.on) void change({ sound: s }); }} onClose={shut} />
+          {lastMenu.current === 'sound' ? <SoundMenu of={now} onSound={(s) => { if (!now.sounds.find((x) => x.id === s)?.on) void change({ sound: s }); }} onEven={(even) => { if (now.even !== even) { setNow({ ...now, even }); void change({ even }); } }} onClose={shut} />
             : lastMenu.current === 'speed' ? <SpeedMenu of={now} most={most} rate={rate} onMost={(m) => { if (m !== most) smaller(m); }} onRate={setRate} />
             : <SubsMenu of={now} sub={sub} size={mine.size} shift={shift} all={all} onSub={(s) => choose(s)} onSize={(size) => setMine((m) => ({ ...m, size }))} onShift={(by) => setShift((n) => clamp(n + by, -10, 10))} onFind={find} onAll={() => setAll(true)} />}
         </Menu>
@@ -385,7 +392,7 @@ export function Player({ of, onLeave, onNext }: { of: Spot; onLeave: (done?: boo
       {goesOn && now?.next && <NextOne of={now.next} titleId={titleId} left={left} stay={stay} onGo={next} onStay={() => { setStay(true); box.current!.focus({ preventScroll: true }); }} />}
       {lacks && now?.waits && <Missing of={now.waits} more={more} onStay={() => setStay(true)} />}
       {jumped && <span key={jumped.n} className="wp-jump wn-glass go" data-side={jumped.by < 0 ? 'l' : 'r'} aria-hidden="true">{jumped.by < 0 ? `10 seconds back${jumped.lent ? ', with subtitles' : ''}` : '10 seconds on'}</span>}
-      <div className="wp-say wn-glass" role="status">{silent && !wrong && <><I name="wifioff" /><span>No connection to movo. What is here already plays on.</span></>}</div>
+      <div className="wp-say" role="status">{silent && !wrong && <><I name="wifioff" /><span>No connection to movo<small>What is here already plays on</small></span></>}</div>
       <div className="wp-more">
         {wrong ? <Wrong of={wrong} titleId={titleId} how={now?.how} at={place.current.at} onRetry={() => (wrong.kind === 'slow' ? setWrong(null) : retry())} onLess={less === undefined ? undefined : () => smaller(less)} onLeave={() => leave()} />
           : waits ? <Slow convert={now?.how === 'convert'} /> : null}

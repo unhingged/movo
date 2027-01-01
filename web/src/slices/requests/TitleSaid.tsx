@@ -2,15 +2,15 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
-import { Button, list, Note, useToast } from '../../kit';
+import { Button, list, Note, toast } from '../../kit';
 import { again, useTitleAsk, useWrong } from './api';
 import { Better } from './TitleWrong';
 import { WRONG } from './words';
 
 /** What has to be known about a title before anything else: a no, or that something is wrong with it. */
 export default function TitleSaid({ titleId }: { titleId: string }) {
-  const t = useTitleAsk(titleId, true).data, w = useWrong(titleId).data, admin = runs(usePerson()), toast = useToast(), [open, setOpen] = useState(false), at = `/wrong/${encodeURIComponent(titleId)}` as const;
-  const fine = useMutation({ mutationFn: () => api('POST', `${at}/fine`), onSuccess: () => { void again(); toast('Marked as fine', () => void api('POST', `${at}/not-fine`).then(again)); } });
+  const t = useTitleAsk(titleId, true).data, w = useWrong(titleId).data, admin = runs(usePerson()), [open, setOpen] = useState(false), at = `/wrong/${encodeURIComponent(titleId)}` as const;
+  const fine = useMutation({ mutationFn: () => api('POST', `${at}/fine`), onSuccess: () => { void again(); toast('Marked as fine', () => api('POST', `${at}/not-fine`).then(again)); } });
   const here = !!w?.here, first = admin && here ? w.reports[0] : undefined;
   return (
     <>

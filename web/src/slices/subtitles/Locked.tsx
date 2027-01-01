@@ -1,12 +1,12 @@
 import { problem } from '../../api/client';
 import type { LockedFolder } from '../../api/types';
-import { Code, Guide, Note, Sheet, useToast } from '../../kit';
+import { Code, Guide, Note, Sheet, toast } from '../../kit';
 import { useSettingsCall } from './api';
 import { End, Ticked } from './pieces';
 
 /** A folder movo can read and not write to. Only somebody at the server can change that, so this says how. */
 export default function Locked({ of: f, onClose }: { of: LockedFolder; onClose: () => void }) {
-  const toast = useToast(), check = useSettingsCall('POST', '/folders/check', (s) => { if (s.locked.some((x) => x.path === f.path)) return; onClose(); toast('movo can save here now. The subtitles are in place'); });
+  const check = useSettingsCall('POST', '/folders/check', (s) => { if (s.locked.some((x) => x.path === f.path)) return; onClose(); toast('movo can save here now, and the subtitles are in place'); });
   return (
     <Sheet title="movo can't save here" onClose={onClose} cancel="Close" main={{ label: check.isPending ? 'Checking' : 'Check again', busy: check.isPending, onClick: () => check.mutate() }}>
       <Ticked of={[{ state: 'ok', text: `movo can read ${f.path}` }, { state: 'bad', text: "movo can't write there", say: "So it can't put subtitles next to a film" }]} />

@@ -26,7 +26,6 @@ export default async (t) => {
   await t.press('Show titles');
   await t.see('Ready to watch');
   await t.press('Yes, it arrived');
-  await t.see('Phone notifications work');
   await t.see('For everybody who allows them on their phone');
   await t.look('works');
   if (t.real) {

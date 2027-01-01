@@ -2,16 +2,16 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiProblem, problem } from '../../api/client';
 import type { OutsideWay, ServerView } from '../../api/types';
-import { Button, Field, Note, Seg, Sheet, useToast } from '../../kit';
+import { Button, Field, Note, Seg, Sheet } from '../../kit';
 import { askAgain, bare, keepServer } from './api';
 
 const FITS = { domain: /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+\/?$/i, tailscale: /^(https:\/\/)?[a-z0-9-]+\.[a-z0-9-]+\.ts\.net\/?$/i };
 
 export function Outside({ home, onClose }: { home: string; onClose: () => void }) {
-  const [way, setWay] = useState<OutsideWay>('tailscale'), [address, setAddress] = useState(''), toast = useToast();
+  const [way, setWay] = useState<OutsideWay>('tailscale'), [address, setAddress] = useState('');
   const on = useMutation({
     mutationFn: (anyway: boolean) => api<ServerView>('PUT', '/server/outside', { way, address: address.trim().replace(/\/$/, ''), anyway }),
-    onSuccess: (now) => { keepServer(now); void askAgain(['settings', 'history']); onClose(); toast(now.outside ? 'movo answers from outside' : 'Turned on'); },
+    onSuccess: (now) => { keepServer(now); void askAgain(['settings', 'history']); onClose(); },
   });
   const port = home.match(/:(\d+)$/)?.[1] ?? '6686', typed = address.trim(), fits = FITS[way].test(typed), domain = way === 'domain', silent = on.error instanceof ApiProblem && on.error.code === 'unreachable';
   return (

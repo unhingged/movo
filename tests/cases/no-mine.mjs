@@ -21,14 +21,12 @@ export default async (t) => {
   await t.see('Somebody here already uses this address');
   await t.type('My email', '');
   await t.press('Save');
-  await t.see('No more email to you');
   await t.see('Email is empty until you add your address.');
   await t.look('no address');
   await t.comes(all, 'false false true false true false', 'without an address');
   if (t.real) t.is((await t.api('GET', '/notify/mine')).email, null, 'the address');
   await t.type('My email', 'lili@example.org');
   await t.press('Save');
-  await t.see('movo writes to lili@example.org from now on');
   await t.comes(all, 'false false true true true false', 'with a new address');
   await t.press('Done');
   await t.gone('Tell me when');

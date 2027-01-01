@@ -26,7 +26,7 @@ export default async (t) => {
   await t.see('Choose a new password'); await t.see('For Lili\'s account. All other devices are signed out.');
   await t.look('new');
   await t.type('New password', 'a new choice'); await t.press('Save and sign in');
-  await t.see('The password is changed, and 1 device signed out');
+  await t.see('The new password is saved, and 1 device signed out');
   await t.see('Discover');
   if (!t.real) return;
   t.is((await t.api('GET', '/me')).person.name, 'Lili', 'who is signed in');

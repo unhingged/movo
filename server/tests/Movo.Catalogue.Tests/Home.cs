@@ -107,7 +107,12 @@ sealed class TestPress : IPress
     public int Most { get; private set; }
     /// <summary>Somebody watches a film.</summary>
     public bool Busy { get; set; }
-    public Task<bool> Ready(CancellationToken cancel) => Task.FromResult(!Busy);
+    /// <summary>Somebody begins one as soon as movo is in the middle of something.</summary>
+    public bool Begins { get; set; }
+    /// <summary>A program runs, for something movo does by itself.</summary>
+    public bool Works { get; set; }
+    public Task<bool> Ready(CancellationToken cancel) => Task.FromResult(!Busy && !Works);
+    public bool Quiet => !Busy && !Begins;
 
     public async Task<Pressed> Press(string from, string to, int wide, int high, int most, CancellationToken cancel)
     {
@@ -208,7 +213,7 @@ sealed class Home : IAsyncDisposable
 
     public async Task Restart()
     {
-        await App.Services.GetRequiredService<Tmdb>().Settled().WaitAsync(TimeSpan.FromSeconds(20));
+        await Saved();
         await App.DisposeAsync();
         await Boot();
     }
@@ -249,8 +254,12 @@ sealed class Home : IAsyncDisposable
         await Look();
     }
 
+    /// <summary>movo answers first and saves what TMDB said a moment later. On a busy computer that moment is long.</summary>
+    Task Saved() => App.Services.GetRequiredService<Tmdb>().Settled().WaitAsync(TimeSpan.FromSeconds(20));
+
     public async Task<T> Data<T>(Func<Db, Task<T>> ask)
     {
+        await Saved();
         await using var db = await App.Services.GetRequiredService<IDbContextFactory<Db>>().CreateDbContextAsync();
         return await ask(db);
     }

@@ -58,7 +58,6 @@ export default async (t) => {
   await t.press('Send it again');
   await t.gone('Look in the spam folder');
   await t.press('Yes, it arrived');
-  await t.see('Email is on');
   await t.see('From movo@movo.example.com');
   await t.look('on');
   if (t.real) {

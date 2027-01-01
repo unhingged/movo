@@ -11,7 +11,7 @@ export default async (t) => {
   await t.look('tonight');
   await t.press('Approve for tonight');
   await t.see('Starts tonight at 1:00');
-  await t.see('Approved. Áron will hear about it.');
+  await t.see('Approved. Áron will hear about it');
   await t.look('waits');
   if (t.real) {
     const r = (await t.api('GET', '/requests/r1')).request, state = await (await t.page.request.get(`${t.at}/stage/state`)).json();

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { api, problem, queries } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { AskAnswer, OfferView, OldFile, SwapCopy, WrongKind, WrongPage } from '../../api/types';
-import { Button, Field, gb, Group, list, Load, Note, Row, Sheet, useAsk, useToast, Waiting } from '../../kit';
+import { Button, Field, gb, Group, list, Load, Note, Row, Sheet, toast, useAsk, Waiting } from '../../kit';
 import { useHelp } from '../subtitles/marks';
 import { again, useBetter, useTitleAsk, useWrong } from './api';
 import { Choice } from './lines';
@@ -28,7 +28,7 @@ export default function TitleWrong({ titleId, season }: { titleId: string; seaso
 }
 
 function What({ w, admin, onClose, onFind }: { w: WrongPage; admin: boolean; onClose: () => void; onFind: (kind: WrongKind) => void }) {
-  const [kind, setKind] = useState<WrongKind>('language'), toast = useToast(), navigate = useNavigate(), other = admin && kind === 'other', help = useHelp(w.titleId), helps = kind === 'subtitles' && help, send = useMutation({ mutationFn: () => api('POST', '/wrong', { titleId: w.titleId, kind }), onSuccess: () => { void again(); onClose(); toast('Sent. You hear when there is another copy.'); } });
+  const [kind, setKind] = useState<WrongKind>('language'), navigate = useNavigate(), other = admin && kind === 'other', help = useHelp(w.titleId), helps = kind === 'subtitles' && help, send = useMutation({ mutationFn: () => api('POST', '/wrong', { titleId: w.titleId, kind }), onSuccess: () => { void again(); onClose(); toast('Sent. You hear when there is another copy'); } });
   return (
     <Sheet size="s" title="What is wrong?" onClose={onClose} main={{ label: helps ? 'Go on' : other ? 'Say what it is' : admin ? 'Find another copy' : 'Send', busy: send.isPending, onClick: () => (helps ? (onClose(), helps()) : other ? void navigate(`/checks?title=${encodeURIComponent(w.titleId)}`) : admin ? onFind(kind) : send.mutate()) }}>
       <p className="soft rq-lead">{helps ? `movo helps you with that right now. The ${w.titleId.startsWith('m-') ? 'film' : 'series'} stays as it is.` : other ? 'Then movo files it under the right title.' : admin ? 'movo then looks for a copy without this problem.' : `${w.boss} gets a message and can find another copy.`}</p>
@@ -41,9 +41,9 @@ function What({ w, admin, onClose, onFind }: { w: WrongPage; admin: boolean; onC
 
 /** At is the season the page shows. Without it, somebody chooses here. */
 export function Better({ id, at, kind, onClose }: { id: string; at?: number; kind: WrongKind | null; onClose: () => void }) {
-  const here = useTitleAsk(id, true).data?.seasons.filter((s) => s.here > 0).map((s) => s.number) ?? [], [picked, setPicked] = useState<number>(), known = at != null && here.includes(at), season = known ? at : picked ?? here.at(-1) ?? null, copies = useBetter(id, season, kind), toast = useToast(), sure = useAsk();
+  const here = useTitleAsk(id, true).data?.seasons.filter((s) => s.here > 0).map((s) => s.number) ?? [], [picked, setPicked] = useState<number>(), known = at != null && here.includes(at), season = known ? at : picked ?? here.at(-1) ?? null, copies = useBetter(id, season, kind), sure = useAsk();
   const swap = useMutation({ mutationFn: ({ o, old }: { o: OfferView; old: OldFile | null }) => api<AskAnswer>('POST', `/requests/title/${encodeURIComponent(id)}/better`, { offerId: o.id, season, kind, old } satisfies SwapCopy), onSuccess: (_, { o }) => {
-    void queries.invalidateQueries({ queryKey: ['titles'] }); void again(); onClose(); toast(`Getting the ${res(o.facts.resolution) || 'other'} one, ${gb(o.size)}`);
+    void queries.invalidateQueries({ queryKey: ['titles'] }); void again(); onClose(); toast(`Getting the ${res(o.facts.resolution) || 'other'} one, ${gb(o.size)}`, undefined, 'download');
   } });
   const get = async (o: OfferView, old: OldFile | null) => { if (!old || await sure(replaceOld(old))) swap.mutate({ o, old }); };
   return (

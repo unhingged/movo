@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { api, problem } from '../../api/client';
 import type { SubtitleDone, SubtitlePiece, TitleLanguage, TitleSubtitles } from '../../api/types';
-import { ago, Button, Code, Group, Icon, Note, Row, Tag, Toggle, useToast } from '../../kit';
+import { ago, Button, Code, Group, Icon, Note, Row, Tag, toast, Toggle } from '../../kit';
 import { again, path, useDetail, useLook, useTell, useUndo, type Spot } from './api';
 import { Others } from './All';
 import { mark, replaced } from './follow';
@@ -26,7 +26,7 @@ function Looking({ of: t, piece: x }: OneProps) {
 }
 
 function Here({ of: t, lang: { language: l }, spot, piece: x, seen: s, said }: OneProps & { said?: { title: string; text: string } }) {
-  const open = useOpenWindow(), toast = useToast(), { undo } = useUndo(), lines = useDetail(t.titleId, l.code, spot, x).data?.lines, [i, setI] = useState(0), of = film(t.kind), st = state(x, l.name, s), inside = x.state === 'inside', to = (on: 'wrong' | 'pick' | 'file') => () => open({ on, lang: l.code, spot }), words = !lines || lines.length > 0;
+  const open = useOpenWindow(), { undo } = useUndo(), lines = useDetail(t.titleId, l.code, spot, x).data?.lines, [i, setI] = useState(0), of = film(t.kind), st = state(x, l.name, s), inside = x.state === 'inside', to = (on: 'wrong' | 'pick' | 'file') => () => open({ on, lang: l.code, spot }), words = !lines || lines.length > 0;
   const drop = useMutation({ mutationFn: () => api<SubtitleDone>('DELETE', path(t.titleId, l.code, '', spot)), onSuccess: async (d) => { open(null); await again(); toast(`The ${l.name} subtitles are gone`, undo(d.undo)); } });
   return (
     <>

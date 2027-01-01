@@ -98,7 +98,9 @@ class Walk {
       if (hit.asElement()) return hit.asElement(); if (Date.now() > until) throw new Error(`nothing to press says "${name}"${inside ? ` near "${inside}"` : ''}`); await this.page.waitForTimeout(80);
     }
   }
-  async press(name, o) { this.step = `press "${name}"`; for (let k = 0; ; k++) try { const e = await this.find(name, o); await e.scrollIntoViewIfNeeded({ timeout: 2000 }); await e.click({ timeout: 2500 }); break; } catch (x) { if (k > 1 || /nothing to press/.test(x.message)) throw x; } await this.page.waitForTimeout(this.real ? 200 : 60); }
+  async press(name, o) { this.step = `press "${name}"`; for (let k = 0; ; k++) try { const e = await this.find(name, o); await e.scrollIntoViewIfNeeded({ timeout: 2000 }); await e.evaluate((b) => { window.pressed = false; addEventListener('click', (x) => { window.pressed = x.composedPath().includes(b); }, { capture: true, once: true }); }); await e.click({ timeout: 2500 }); break; }
+    // On a busy computer the time can run out after the press has landed. What it did may have taken the button away, and a second press would be one too many
+    catch (x) { if (await this.page.evaluate(() => window.pressed === true).catch(() => false)) break; if (k > 1 || /nothing to press/.test(x.message)) throw x; } await this.page.waitForTimeout(this.real ? 200 : 60); }
   async field(label) {
     const until = Date.now() + WAIT;
     for (;;) {

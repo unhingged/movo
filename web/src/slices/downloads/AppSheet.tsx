@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { api } from '../../api/client';
 import type { AppKind, AppSignIn, AppTrial, AppView } from '../../api/types';
-import { Button, Code, Field, Group, Icon, Load, many, Note, Row, Seg, Sheet, Tag, useAsk, useToast } from '../../kit';
+import { Button, Code, Field, Group, Icon, Load, many, Note, Row, Seg, Sheet, Tag, toast, useAsk } from '../../kit';
 import { AddressField } from './Address';
 import { APPS, host, isHttp, parts, said, useApps, usePlaces, useRequests, waitsForApp } from './api';
 import { Failed, Steps, useTest } from './pieces';
@@ -26,7 +26,7 @@ export function AppSheet({ of, start, onClose }: { of?: AppView; start?: AppKind
 }
 
 function One({ kind, of, onClose }: { kind: AppKind; of?: AppView; onClose: () => void }) {
-  const A = APPS[kind], q = kind === 'qBittorrent', all = useApps(), places = usePlaces().data, waiting = waitsForApp(useRequests()), toast = useToast(), ask = useAsk();
+  const A = APPS[kind], q = kind === 'qBittorrent', all = useApps(), places = usePlaces().data, waiting = waitsForApp(useRequests()), ask = useAsk();
   const [at, setAt] = useState<'one' | 'sign' | 'folder'>(of ? 'one' : 'sign'), [address, setAddress] = useState(of?.address ?? ''), [byKey, setByKey] = useState(of?.usesKey ?? false), [user, setUser] = useState(of?.user ?? ''), [password, setPassword] = useState(''), [key, setKey] = useState('');
   const [app, setApp] = useState<AppTrial>(), [ours, setOurs] = useState<string | null>(null), [good, setGood] = useState<{ linked: boolean }>(), [pick, setPick] = useState(false);
   const usesKey = !q || byKey, secret = usesKey ? key : password, kept = !!of && of.usesKey === usesKey, lib = places?.movies.path ?? places?.series.path ?? 'the library';
@@ -45,8 +45,8 @@ function One({ kind, of, onClose }: { kind: AppKind; of?: AppView; onClose: () =
     if (t.ours && t.theirs) check(t.theirs, t.ours, to);
   });
   const go = (to = address) => void test.run(to, ['Reach the address', usesKey ? 'Use the key' : 'Sign in', 'Make a category called movo', 'Ask where it saves'], { address: to, password, key });
-  const save = useMutation({ mutationFn: () => api('PUT', `/clients/${kind}`, { signIn: signIn(address), theirs: app!.theirs, ours }), onSuccess: async () => { onClose(); toast(waiting ? `${A.name} is back. ${many(waiting, 'waiting download')} sent` : `${A.name} is connected`); await all.refetch(); } });
-  const drop = useMutation({ mutationFn: () => api('DELETE', `/clients/${kind}`), onSuccess: async () => { onClose(); toast('Download app disconnected'); await all.refetch(); } });
+  const save = useMutation({ mutationFn: () => api('PUT', `/clients/${kind}`, { signIn: signIn(address), theirs: app!.theirs, ours }), onSuccess: async () => { onClose(); if (waiting) toast(`${A.name} is back. ${many(waiting, 'waiting download')} sent`); await all.refetch(); } });
+  const drop = useMutation({ mutationFn: () => api('DELETE', `/clients/${kind}`), onSuccess: async () => { onClose(); await all.refetch(); } });
   const wrong = (e: Error | null) => { const [title, text] = e ? parts(said(e)!) : []; return title && <Note tone="fail" title={title}>{text}</Note>; };
 
   if (at === 'one' && of) {

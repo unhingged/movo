@@ -20,7 +20,7 @@ const { titles, episodes } = await page.evaluate(() => ({ titles: [...Movo.title
 const name = Object.fromEntries(titles), want = [
   ...titles.map(([id, says]) => ({ file: `posters/${id}.jpg`, w: 342, h: 513, says, id })),
   ...episodes.map(([id, s, n]) => ({ file: `stills/${id}-${s}-${n}.webp`, w: 250, h: 140, says: `${s}. ${n}.`, id: `${id}-${s}-${n}` })),
-  ...list('WIDE').flatMap((id) => [{ file: `stills/${id}-wide.jpg`, w: 1280, h: 720, says: '', id }, { file: `stills/${id}-logo.png`, w: 800, h: 200, says: name[id] ?? id, id, clear: true }]),
+  ...list('WIDE').flatMap((id) => [{ file: `stills/${id}-wide.jpg`, w: 1280, h: 720, says: '', id }, { file: `stills/${id}-logo.png`, w: 800, h: 200, says: name[id] ?? id, id, clear: true }, { file: `stills/${id}-white.png`, w: 800, h: 200, says: name[id] ?? id, id, clear: true }]),
   ...list('PLAIN').map((id) => ({ file: `stills/${id}.wide.webp`, w: 1280, h: 720, says: '', id })),
 ].filter((p) => !existsSync(`${demo}/${p.file}`));
 for (const folder of ['posters', 'stills']) mkdirSync(`${demo}/${folder}`, { recursive: true });

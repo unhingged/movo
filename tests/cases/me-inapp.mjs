@@ -17,5 +17,5 @@ export default async (t) => {
   await t.see("Nothing happened? Then the app isn't on this device. You can join right here.");
   await t.look('still');
   await t.press('Create account');
-  await t.see("You're in, Dóra");
+  await t.see('New in the library');
 };

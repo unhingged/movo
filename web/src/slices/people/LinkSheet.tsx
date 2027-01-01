@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { PasswordLink } from '../../api/types';
-import { Button, CopyLine, Face, Icon, Load, Note, Sheet, useToast } from '../../kit';
+import { Button, CopyLine, Face, here, Icon, Load, Note, pressed, Sheet } from '../../kit';
 import { usePeople } from './api';
 import { Qr } from './Invite';
 import { leaves, ReachNote } from './Reach';
@@ -11,10 +11,10 @@ import './people.css';
 
 /** The slot "password-link": for somebody who forgot their password and gets no email. personId is chosen already, when it is given. */
 export default function LinkSheet({ personId, onClose }: { personId?: string; onClose: () => void }) {
-  const me = usePerson(), people = usePeople(), toast = useToast(), [id, setId] = useState(personId), who = people.data?.find((p) => p.id === id);
+  const me = usePerson(), people = usePeople(), [id, setId] = useState(personId), who = people.data?.find((p) => p.id === id);
   const [made, setMade] = useState<PasswordLink>(), out = !!made && leaves(made.reach);
   const make = useMutation({ mutationFn: () => api<PasswordLink>('POST', `/people/${id}/password`), onSuccess: setMade });
-  const send = useMutation({ mutationFn: () => api('POST', `/people/${id}/password/letter`, { secret: made!.link.split('#')[1], code: made!.code }), onSuccess: () => toast(`Sent to ${made!.email}`), onError: () => toast("The email couldn't go out") });
+  const send = useMutation({ mutationFn: () => api('POST', `/people/${id}/password/letter`, { secret: made!.link.split('#')[1], code: made!.code }), onMutate: pressed, onSuccess: (_, __, at) => here(`Sent to ${made!.email}`, 'ready', at), onError: (_, __, at) => here("The email couldn't go out", 'fail', at) });
   if (made) return (
     <Sheet title="A link for a new password" onClose={onClose}>
       <div className={out ? 'no-hand' : 'ad-only'}>

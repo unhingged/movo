@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { api, problem } from '../../api/client';
-import { Button, copyText, Field, Note, StepBody, useToast } from '../../kit';
+import { Copy, Field, Note, StepBody } from '../../kit';
 import { useSetup } from './api';
 
 const SHOW = 'docker logs movo';
 
 /** From a container movo can't tell whether somebody sits at its computer, so it asks there too. */
 export function CodeField({ value, onChange, error }: { value: string; onChange: (code: string) => void; error?: string }) {
-  const docker = useSetup().data?.on === 'docker', toast = useToast();
+  const docker = useSetup().data?.on === 'docker';
   return (
     <>
       <Field label="Code from movo's window" value={value} onChange={onChange} auto="one-time-code" hint="ABCD-2345" error={error} autoFocus help={`Only whoever started movo can see this code.${docker ? '' : " It's in the window movo runs in."}`} />
@@ -16,7 +16,7 @@ export function CodeField({ value, onChange, error }: { value: string; onChange:
         <div className="su-show">
           <p className="soft">To see it, open the Terminal app on the computer movo runs on, or PowerShell on Windows. Type this there. The code is in the last lines.</p>
           <code className="mono su-cmd">{SHOW}</code>
-          <Button icon="copy" onClick={() => void copyText(SHOW).then((ok) => toast(ok ? 'Copied' : "This browser didn't copy it. Select it and copy."))}>Copy the command</Button>
+          <Copy text={SHOW}>Copy the command</Copy>
         </div>
       )}
     </>

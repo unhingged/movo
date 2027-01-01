@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { IndexerPage, IndexerView, ShareHow } from '../../api/types';
-import { Button, Code, Empty, Group, Icon, Load, Note, Page, Row, Tag, Toggle, useToast } from '../../kit';
+import { Button, Code, Empty, Group, Icon, Load, Note, Page, Row, Tag, toast, Toggle } from '../../kit';
 import { Chip } from './Browse';
 import { ACCESS, agoLow, cap, days, goalText, host, kindOf, num, secs, TROUBLE, useChange, useIndexer, useNow } from './api';
 import { Learn } from './Learn';
@@ -29,7 +29,7 @@ const signedIn = (x: IndexerView) => {
 };
 
 function One({ of: { indexer, days: week, copy }, sheets }: { of: IndexerPage; sheets: ReturnType<typeof useSheets> }) {
-  const x = useNow(indexer), change = useChange(x.id), set = (c: Parameters<typeof change.mutate>[0]) => change.mutate(c), toast = useToast(), panel = useId(), [more, setMore] = useState(false);
+  const x = useNow(indexer), change = useChange(x.id), set = (c: Parameters<typeof change.mutate>[0]) => change.mutate(c), panel = useId(), [more, setMore] = useState(false);
   const { site: s, trouble: t } = x, feed = s.how === 'feed', standard = s.how === 'newznab' || s.how === 'torznab', quiet = !!s.notReady, limit = x.cap ?? x.siteCap, own = x.share === 'own', rule = s.rule;
   const last = () => { const was = x.when; change.mutate({ when: 'last' }, { onSuccess: () => toast(`movo asks ${x.name} last from now on`, () => set({ when: was })) }); };
   const away = x.otherAddresses;

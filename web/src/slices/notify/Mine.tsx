@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { api, keep, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { AccountForm, MyNews, NewsChoice, NewsTopic, SaveMyNews } from '../../api/types';
-import { Button, CopyLine, Field, Group, Icon, Load, Row, Seg, Sheet, Toggle, useToast } from '../../kit';
+import { atButton, Button, CopyLine, Field, Group, Icon, Load, Row, Seg, Sheet, Toggle } from '../../kit';
 import { askAgain, bare, MAIL, oneByOne, useMine, useWaiting } from './api';
 import './notify.css';
 
@@ -18,12 +18,12 @@ const TOPIC: Partial<Record<NewsTopic, [title: string, sub?: string]>> = {
 };
 type By = 'phone' | 'email';
 
-/** The slot "mine": each person chooses for themselves what reaches them, and how. */
-export default function Mine({ onClose }: { onClose: () => void }) {
+/** The slot "mine": each person chooses for themselves what reaches them, and how. first: somebody wanted a test email and has no address yet. */
+export default function Mine({ first, onClose }: { first?: boolean; onClose: () => void }) {
   const mine = useMine();
   // Opens with its content, so that it doesn't jump and the first field gets the focus
   if (mine.isPending) return null;
-  return <Sheet title="What reaches me" onClose={onClose}><Load of={mine}>{(m) => <Choices of={m} onClose={onClose} />}</Load></Sheet>;
+  return <Sheet title="What reaches me" onClose={onClose}><Load of={mine}>{(m) => <Choices of={m} first={first} onClose={onClose} />}</Load></Sheet>;
 }
 
 interface Say { phoneOn?: boolean; own?: boolean; choice?: { topic: NewsTopic; phone?: boolean; email?: boolean } }
@@ -31,14 +31,14 @@ interface Say { phoneOn?: boolean; own?: boolean; choice?: { topic: NewsTopic; p
 /** With what somebody has just pressed. */
 const useNow = (m: MyNews) => useWaiting<Say>('notify', 'mine').reduce((m, { choice, ...say }) => ({ ...m, ...say, choices: m.choices.map((c) => (c.topic === choice?.topic ? { ...c, ...choice } : c)) }), m);
 
-function Choices({ of, onClose }: { of: MyNews; onClose: () => void }) {
-  const m = useNow(of), toast = useToast();
+function Choices({ of, first, onClose }: { of: MyNews; first?: boolean; onClose: () => void }) {
+  const m = useNow(of);
   const me = usePerson(), go = useNavigate(), run = runs(me), [topic, setTopic] = useState(false);
   const save = useMutation({
     ...oneByOne('notify', 'mine'),
     mutationFn: ({ phoneOn, own, choice }: Say) => api<MyNews>('PUT', '/notify/mine', { phoneOn: phoneOn ?? null, own: own ?? null, choices: choice ? [{ movo: null, phone: null, email: null, ...choice }] : null } satisfies SaveMyNews),
     onSuccess: (now) => { void askAgain(['notify', 'ntfy']); return keep(['notify', 'mine'], now); },
-    onError: (e) => toast(e.message),
+    ...atButton,
   });
   const some = !!(m.phones ?? m.ntfy), can = { phone: some && m.phoneOn, email: m.emailWorks && !!m.email }, own = !!m.ntfy && (m.own || !m.phones), server = own ? m.ntfy : m.phones;
   const why = [
@@ -47,7 +47,7 @@ function Choices({ of, onClose }: { of: MyNews; onClose: () => void }) {
   ].filter(Boolean).join(' ');
   return (
     <>
-      {m.emailWorks && <Address key={m.email} of={m.email} />}
+      {m.emailWorks && <Address key={m.email} of={m.email} first={first} />}
       {some && <Group><Row className="no-mine" icon="phone" title="My phone" sub={m.phoneOn ? 'Allowed on the phone' : 'Hears nothing yet'} trail={<>{m.phoneOn && !topic && !m.ntfy && <Button onClick={() => setTopic(true)}>My topic</Button>}<Toggle on={m.phoneOn} label="Notifications on my phone" onChange={(on) => { setTopic(on); save.mutate({ phoneOn: on }); }} /></>} /></Group>}
       <section className="group no-table">
         <h2>Tell me when</h2>
@@ -82,15 +82,15 @@ const Topic = ({ of: c, title, sub, cell }: { of: NewsChoice; title: string; sub
   </div>
 );
 
-function Address({ of }: { of: string | null }) {
-  const toast = useToast(), [typed, setTyped] = useState(of ?? ''), v = typed.trim(), changed = v !== (of ?? '');
+function Address({ of, first }: { of: string | null; first?: boolean }) {
+  const [typed, setTyped] = useState(of ?? ''), v = typed.trim(), changed = v !== (of ?? '');
   const save = useMutation({
     mutationFn: () => api('PUT', '/account', { name: null, email: v || null } satisfies AccountForm),
-    onSuccess: async () => { await askAgain(['me'], ['notify', 'mine'], ['people']); toast(v ? `movo writes to ${v} from now on` : 'No more email to you'); },
-    onError: (e) => toast(problem(e, 'email') ? 'Somebody here already uses this address' : e.message),
+    onSuccess: () => askAgain(['me'], ['notify', 'mine'], ['people']),
   });
   return (
-    <Field label="My email" type="email" auto="email" value={typed} onChange={setTyped} hint="you@example.com" end={changed && (!v || MAIL.test(v)) && <Button busy={save.isPending} onClick={() => save.mutate()}>Save</Button>}
-      help="movo uses it only to write to you, and Resend delivers it. Leave it empty if you don't want email." error={v.length > 5 && /\s|@.*@/.test(v) ? "This isn't an email address yet." : undefined} />
+    <Field label="My email" type="email" auto="email" value={typed} onChange={(t) => { setTyped(t); save.reset(); }} hint="you@example.com" end={changed && (!v || MAIL.test(v)) && <Button busy={save.isPending} onClick={() => save.mutate()}>Save</Button>}
+      help={`${first && !of ? 'Add your own email first. ' : ''}movo uses it only to write to you, and Resend delivers it. Leave it empty if you don't want email.`}
+      error={v.length > 5 && /\s|@.*@/.test(v) ? "This isn't an email address yet." : problem(save.error, 'email') ? 'Somebody here already uses this address' : problem(save.error)} />
   );
 }

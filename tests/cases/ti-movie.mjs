@@ -17,7 +17,7 @@ export default async (t) => {
   await t.gone('Undo', 12000);
   await t.look('decide');
   await t.press('Approve');
-  await t.see('Approved. Áron will hear about it.');
+  await t.see('Approved. Áron will hear about it');
   await t.until('Downloading,');
   await t.look('downloading');
   // The file calls itself "Dune Part One", so somebody has to say that it is the right film

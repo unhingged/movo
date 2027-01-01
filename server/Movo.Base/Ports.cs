@@ -498,6 +498,9 @@ public interface IPress
 
     /// <summary>Whether it could begin now. For whoever has to fetch a large picture first.</summary>
     Task<bool> Ready(CancellationToken cancel = default);
+
+    /// <summary>Nobody watches, and nobody is about to. For whoever is in the middle of something that would have to begin anew.</summary>
+    bool Quiet { get; }
 }
 
 /// <summary>Same: it doesn't get smaller, so it stays as it is. Broken: this one can't be read. Later: not now, and that goes for every picture.</summary>

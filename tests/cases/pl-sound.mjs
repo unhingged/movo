@@ -1,12 +1,16 @@
-// Another sound, other subtitles, their size, a smaller picture and the speed. movo keeps the languages
+// Another sound, how even it is, other subtitles, their size, a smaller picture and the speed. movo keeps the languages and the step
 import { key, plays, start, wake } from './_play.mjs';
 
 const chosen = (t, group = 0) => t.page.evaluate(([s, g]) => { const all = [...document.querySelector(s).querySelectorAll('.wn-menu:not([hidden]) [role=radiogroup]')][g]; return all.querySelector('[aria-checked=true] b')?.innerText; }, [t.scope, group]);
+const even = (t) => t.page.evaluate((s) => document.querySelector(s).querySelector('.wn-menu:not([hidden]) [aria-label="Even sound"] [aria-pressed=true]')?.innerText, t.scope);
 export default async (t) => {
   if (t.real) { await start(t); await plays(t); await wake(t); await t.press('Sound'); }
   await t.see('Dolby TrueHD 5.1'); await t.see('Dolby Digital stereo, commentary');
   await t.look('sound');
   await t.press('Hungarian'); await t.comes(() => chosen(t), 'Hungarian', 'the sound');
+  await t.see('Loud parts get quieter, voices get clearer.'); await t.comes(() => even(t), 'Off', 'even sound at first');
+  await t.press('A lot'); await t.comes(() => even(t), 'A lot', 'even sound'); await t.comes(() => chosen(t), 'Hungarian', 'the sound after a step');
+  await plays(t); await wake(t); if (await t.page.evaluate((s) => !document.querySelector(s).querySelector('.wn-menu:not([hidden])'), t.scope)) await t.press('Sound');
   await t.press('Subtitles'); await t.see('English, describes sounds'); await t.gone('Dolby TrueHD 5.1');
   await t.look('subtitles');
   await t.press('Hungarian'); await t.comes(() => chosen(t), 'Hungarian', 'the subtitles');
@@ -40,4 +44,6 @@ export default async (t) => {
   }
   await wake(t); await t.press('Subtitles');
   await t.comes(() => chosen(t), 'Hungarian', 'the subtitles the next time');
+  await wake(t); await t.press('Sound');
+  await t.comes(() => even(t), 'A lot', 'even sound the next time'); await t.comes(() => chosen(t), 'Hungarian', 'the sound the next time');
 };

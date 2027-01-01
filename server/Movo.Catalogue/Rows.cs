@@ -94,6 +94,6 @@ public sealed partial class Pages
         var had = await tmdb.Had(best, cancel);
         var prizes = await scores.Prizes([.. had.Values.Select(f => f.ExternalIds?.ImdbId).OfType<string>()], cancel);
         return [.. (await Cards(best.Select(id => known[id]), who, cancel)).Select(c => had.TryGetValue(c.Id, out var f)
-            ? Lasts(c, f) with { HasLettering = f.Lettering(Tmdb.Ours) is not null, Awards = f.ExternalIds?.ImdbId is { } number ? prizes.GetValueOrDefault(number) : null } : c)];
+            ? Lasts(c, f) with { HasLettering = f.Lettering(Tmdb.Ours) is not null, Ink = whites.Of(f), Awards = f.ExternalIds?.ImdbId is { } number ? prizes.GetValueOrDefault(number) : null } : c)];
     }
 }

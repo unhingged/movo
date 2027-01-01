@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { problem } from '../../api/client';
 import { usePerson } from '../../api/me';
-import { Face, Icon, Note, Sheet, useToast } from '../../kit';
+import { Face, Icon, Note, Sheet } from '../../kit';
 import { REGULARS } from '../../kit/regulars';
 import { usePicture, useTaken } from './api';
 import './people.css';
@@ -14,10 +14,10 @@ export const wrongPicture = (error: unknown) => problem(error, 'picture') ?? pro
 
 /** Each picture belongs to one person here. A taken one stays in the grid and says whose it is. The letter is never taken. */
 export function PictureSheet({ picture: { is, save }, onClose }: { picture: ReturnType<typeof usePicture>; onClose: () => void }) {
-  const me = usePerson(), taken = new Map(useTaken().map((t) => [t.picture, t.person.name])), toast = useToast(), [at, setAt] = useState<string>(), wrong = wrongPicture(save.error);
+  const me = usePerson(), taken = new Map(useTaken().map((t) => [t.picture, t.person.name])), [at, setAt] = useState<string>(), wrong = wrongPicture(save.error);
   // One that only a newer movo knows is shown as the letter, but it isn't the letter that was chosen
   const on = is ?? LETTER, stop = at ?? (ALL.includes(on) ? on : ALL[0]);
-  const press = (id: string) => { const by = taken.get(id); if (by) toast(`${by} has this one`); else if (id !== on) save.mutate(id === LETTER ? null : id); };
+  const press = (id: string) => { if (!taken.has(id) && id !== on) save.mutate(id === LETTER ? null : id); };
   // Every press counts at once, so the arrows only move. The group is one stop for Tab, where somebody is or else on what is chosen
   const move = (e: KeyboardEvent<HTMLElement>) => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')], i = all.indexOf(e.target as HTMLElement);

@@ -19,7 +19,7 @@ export default async (t) => {
   }
   await t.type('Your address', 'https://movo.example.com');
   await t.press('Check and turn on');
-  await t.see('movo answers from outside'); await t.see('https://movo.example.com'); await t.see('Turned on from outside');
+  await t.see('https://movo.example.com'); await t.see('Turned on from outside');
   await t.look('on');
   if (t.real) t.is(await outside(), 'https://movo.example.com', 'the address');
   await t.press('From outside');

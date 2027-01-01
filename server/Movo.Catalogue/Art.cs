@@ -4,6 +4,9 @@ using System.Text.RegularExpressions;
 
 namespace Movo.Catalogue;
 
+/// <summary>The lettering of a title: what TMDB calls it, and how large movo takes it.</summary>
+public sealed record Sign(string Name, string Size);
+
 /// <summary>Soon: a better one is on its way, so a browser asks again the next time.</summary>
 public sealed record Picture(string Path, string Type, string Mark, bool Soon = false);
 
@@ -11,7 +14,7 @@ public sealed record Picture(string Path, string Type, string Mark, bool Soon = 
 public sealed partial class Art(IHttpClientFactory http, IConfiguration config, DataFolder data, Tmdb tmdb, Titles titles, TimeProvider clock, ILogger<Art> log)
 {
     public const string Poster = "w500", Still = "w300-", Avif = ".avif", Webp = ".webp";
-    const string Wide = "w1280", Whole = "original", Passing = "passing";
+    const string Wide = "w1280", Whole = "original", Narrow = "w500", Passing = "passing";
     const int MostBytes = 6_000_000;
     /// <summary>Off, only TMDB's own files are shown, and the smaller ones go with the next <see cref="Sweep"/>.</summary>
     public bool MakesSmaller { get; } = config.SmallerPictures();
@@ -44,10 +47,40 @@ public sealed partial class Art(IHttpClientFactory http, IConfiguration config, 
 
     public async Task<Picture?> Lettering(string titleId, string language, Opens opens, CancellationToken cancel)
     {
-        if ((await tmdb.About(titleId, cancel)).Value.Lettering(language) is not { } found) return null;
+        return await Sign(titleId, language, cancel) is { } sign ? await Lettering(sign, opens, cancel) : null;
+    }
+
+    public async Task<Picture?> Lettering(Sign sign, Opens opens, CancellationToken cancel) =>
+        await Get(sign.Name, sign.Size, opens, cancel) ?? (sign.Size == Whole ? await Get(sign.Name, Narrow, opens, cancel) : null);
+
+    public async Task<Sign?> Sign(string titleId, string language, CancellationToken cancel) => Sign((await tmdb.About(titleId, cancel)).Value, language);
+
+    internal static Sign? Sign(Full title, string language)
+    {
+        if (title.Lettering(language) is not { FilePath: { } path } found) return null;
         // TMDB also gives a drawing (SVG) as a PNG, under the same name
-        var name = Path.ChangeExtension(found.FilePath, ".png");
-        return (name == found.FilePath && found.Width <= 2400 ? await Get(name, Whole, opens, cancel) : null) ?? await Get(name, "w500", opens, cancel);
+        var name = Path.ChangeExtension(path, ".png");
+        return Name().IsMatch(name) ? new(name, name == path && found.Width <= 2400 ? Whole : Narrow) : null;
+    }
+
+    /// <summary>What movo has made of a picture and laid beside it, or null. It was wanted now, for <see cref="Sweep"/>.</summary>
+    internal string? Beside(string name) => Here(name[1..], "")?.Path;
+
+    /// <summary>All pictures beside which lies something with this ending. One look at the folder, for whoever would otherwise ask the disk for every title of a page.</summary>
+    internal IReadOnlyList<string> Having(string ending)
+    {
+        try { return Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder, "*" + ending).Select(f => "/" + Path.GetFileName(f)[..^ending.Length])] : []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>Lays something there, as old as the picture it was made of.</summary>
+    internal async Task Lay(string name, byte[] bytes, DateTime came, CancellationToken cancel)
+    {
+        var file = Path.Combine(folder, name[1..]);
+        var part = $"{file}.{Ids.New()}.part";
+        await File.WriteAllBytesAsync(part, bytes, cancel);
+        File.SetLastWriteTimeUtc(part, came);
+        File.Move(part, file, overwrite: true);
     }
 
     /// <summary>The picture of an episode: the sharp one when it is here, for whoever can open it, and otherwise the small one TMDB has.</summary>

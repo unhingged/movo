@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiProblem, keep, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import type { IndexerChange, IndexerDraft, IndexerPage, IndexerView, ListRefreshed, OfferView, QualityChange, QualityExample, QualitySettings, SearchView, ShareRule, SiteListView, SitesView, SiteView, TestResult, TitleKind, TroubleKind } from '../../api/types';
-import { ago, gb, list, useToast, type IconName } from '../../kit';
+import { ago, atButton, gb, here, type IconName, list, pressed, toast } from '../../kit';
 import type { Tone } from '../../kit/say';
 
 const at = encodeURIComponent;
@@ -26,14 +26,14 @@ export const useSites = () => useQuery({ queryKey: ['indexers', 'sites'], queryF
 
 /** Gets the newest list of sites. */
 export function useRefresh() {
-  const toast = useToast();
   return useMutation({
     mutationFn: async () => {
       const first = !queries.getQueryData<SitesView>(['indexers', 'sites'])?.list?.at, { mended } = await api<ListRefreshed>('POST', '/sites/refresh', {});
       await queries.invalidateQueries({ queryKey: ['indexers'] });
       return { first, mended };
     },
-    onSuccess: ({ first, mended }) => { const n = queries.getQueryData<SitesView>(['indexers', 'sites'])?.sites.filter((s) => !onlyName(s)).length; toast(mended.length ? `${list(mended)} can be read again` : first && n ? `${num(n)} sites are here now` : 'The list is up to date'); },
+    onMutate: pressed,
+    onSuccess: ({ first, mended }, _, at) => { if (mended.length) toast(`${list(mended)} can be read again`); else if (!first) here('The list is up to date', 'ready', at); },
   });
 }
 
@@ -84,14 +84,13 @@ export const useNow = (x: IndexerView) => useWaiting<Change>(changes(x.id)).redu
   ...((skip || use) && { skippedCategories: [...x.skippedCategories.filter((n) => n !== use), ...(skip ? [skip] : [])] }),
 }), x);
 
-/** One change to one indexer. It counts at once, so there is no button for it, and what goes wrong is a sentence at the bottom. Send only what changes: the server puts it together. */
+/** One change to one indexer. It counts at once, so there is no button for it, and what goes wrong stands in its row. Send only what changes: the server puts it together. */
 export function useChange(id: string) {
-  const toast = useToast();
   const show = async (x: IndexerView) => {
     await keep<IndexerView[]>(['indexers'], (all) => all?.map((y) => (y.id === x.id ? x : y)));
     await keep<IndexerPage>(['indexers', 'one', id], (page) => page && { ...page, indexer: x });
   };
-  return useMutation({ ...oneAfterAnother(changes(id)), mutationFn: (change: Change) => api<IndexerView>('PATCH', `/indexers/${at(id)}`, change), onSuccess: show, onError: (e) => toast(e.message) });
+  return useMutation({ ...oneAfterAnother(changes(id)), mutationFn: (change: Change) => api<IndexerView>('PATCH', `/indexers/${at(id)}`, change), onSuccess: show, ...atButton });
 }
 
 export async function remove(id: string) {

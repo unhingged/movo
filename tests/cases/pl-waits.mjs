@@ -5,7 +5,11 @@ export default async (t) => {
   await start(t);
   await t.see('Season 2, episode 1'); await t.see('The next one isn\'t here yet');
   await t.look('it isn\'t here');
-  await t.press('Ask for season 2');
+  // Nobody answers the first time: it says so over the film, and offers it again
+  if (t.real) {
+    await t.page.route((u) => u.pathname === '/api/requests', (r) => r.fulfill({ status: 503, body: '' }), { times: 1 }); t.refused(503);
+    await t.press('Ask for season 2'); await t.see("That didn't work"); await t.see('Ask for season 2'); await t.press('Try again');
+  } else await t.press('Ask for season 2');
   await t.see('You asked for it');
   await t.press('All right'); await t.gone('You asked for it');
   // With the episodes it says the same

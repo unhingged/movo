@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, problem, queries } from '../../api/client';
 import type { BackupsView, BackupView, RestoredView } from '../../api/types';
-import { ago, Load, many, Note, StepBody, useToast } from '../../kit';
+import { ago, here, Load, many, Note, pressed, StepBody, toast, useCopy } from '../../kit';
 import { back, hello } from './api';
-import { Steps, useCopy } from './pieces';
+import { Steps } from './pieces';
 import { Choose, OwnersPassword } from './RestoreSheet';
 import './notify.css';
 
@@ -15,7 +15,7 @@ const from = (b: BackupView) => { const t = ago(b.madeAt), day = new Date(b.made
 
 /** The slot "setup-restore": on a new server, put the backup of an old one back instead of setting it up. code is the one from movo's window. */
 export default function SetupRestore({ code, onBusy, onDone }: { code?: string; onBusy: (busy: boolean, wide?: boolean) => void; onDone?: () => void }) {
-  const toast = useToast(), copy = useCopy(), go = useNavigate(), headers = code ? { 'X-Movo-Code': code } : undefined;
+  const { done: copied, copy } = useCopy(), go = useNavigate(), headers = code ? { 'X-Movo-Code': code } : undefined;
   const [id, setId] = useState<string>(), [password, setPassword] = useState(''), [step, setStep] = useState(0), [done, setDone] = useState<RestoredView>(), [up, setUp] = useState(false);
   const list = useQuery({ queryKey: ['notify', 'found'], queryFn: () => api<BackupsView>('GET', '/backup', undefined, headers), gcTime: 0, enabled: !done, refetchInterval: up ? 1000 : false });
   const update = useMutation({ mutationFn: () => api('POST', '/backup/update', undefined, headers), onSuccess: () => list.refetch() });
@@ -48,8 +48,8 @@ export default function SetupRestore({ code, onBusy, onDone }: { code?: string; 
   if (up && u?.newer) return <Waiting title={`Updating movo to ${u.newer}`} text="Then it can read the backup." names={[`Downloading ${u.newer}`, 'Checking the signature', `Starting ${u.newer}`]} at={u.step === 'start' || u.step === 'check' ? 2 : 0} />;
 
   const picked = view?.backups.find((b) => b.id === id), wrong = problem(restore.error) ?? problem(update.error) ?? (u?.failed && u.why ? `${u.failed} didn't start. ${u.why}` : undefined);
-  const main = !view?.backups.length ? { label: 'Look again', busy: list.isFetching && !list.isPending, onClick: () => void list.refetch().then((r) => toast(r.data?.backups.length ? `${many(r.data.backups.length, 'backup')} found` : 'No backup there yet')) }
-    : picked?.tooNew && !u?.byButton ? { label: 'Copy the commands', disabled: !u?.command, onClick: () => void copy(u!.command!) }
+  const main = !view?.backups.length ? { label: 'Look again', busy: list.isFetching && !list.isPending, onClick: () => { const at = pressed(); void list.refetch().then((r) => r.data && !r.data.backups.length && here('No backup there yet', 'need', at)); } }
+    : picked?.tooNew && !u?.byButton ? { label: copied ? 'Copied' : 'Copy the commands', disabled: !u?.command, onClick: () => void copy(u!.command!) }
     : picked?.tooNew ? { label: `Update to ${picked.version}`, busy: update.isPending, onClick: () => update.mutate(undefined, { onSuccess: () => { setUp(true); onBusy(true, false); } }) }
       : { label: 'Restore', disabled: !picked || !picked.here && !password, onClick: () => restore.mutate() };
   return (

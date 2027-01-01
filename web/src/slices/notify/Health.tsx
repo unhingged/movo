@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { api, keep, problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { HealthGroup, HealthLine, HealthView } from '../../api/types';
-import { Button, Group, Icon, Load, many, Note, Page, Slot, Tag, useToast, type IconName } from '../../kit';
+import { atButton, Button, Group, here, Icon, type IconName, Load, many, Note, Page, pressed, Slot, Tag } from '../../kit';
 import type { Need } from '../../slice';
 import { routes, useNeeds } from '../../slices';
 import { askAgain, unwell, useHealth } from './api';
@@ -12,13 +12,14 @@ import './notify.css';
 const HEAD: Record<HealthGroup, string> = { files: 'Files', finding: 'Finding releases', programs: 'Other programs', safety: 'Safety' };
 
 export default function Health() {
-  const health = useHealth(), toast = useToast(), needs = useNeeds();
+  const health = useHealth(), needs = useNeeds();
   const check = useMutation({
     mutationFn: () => api<HealthView>('POST', '/health/check'),
-    onSuccess: (now) => {
+    onMutate: pressed,
+    onSuccess: (now, _, at) => {
       void keep(['health'], now);
       const n = unwell(now).length;
-      toast(n ? `${many(n, 'thing')} still ${n === 1 ? 'needs' : 'need'} a look` : 'Everything is fine');
+      here(n ? `${many(n, 'thing')} still ${n === 1 ? 'needs' : 'need'} a look` : 'Everything is fine', n ? 'need' : 'ready', at);
     },
   });
   return (
@@ -48,8 +49,8 @@ const Shape = ({ id, icon, tone, title, text, children }: { id: string; icon?: s
 );
 
 function Act({ of: { act, path } }: { of: HealthLine }) {
-  const role = usePerson().role, toast = useToast(), to = act?.open ?? path;
-  const post = useMutation({ mutationFn: () => api('POST', act!.post as `/${string}`), onSuccess: () => { if (act!.post === '/backup') toast('Copy saved'); }, onError: (e) => toast(e.message), onSettled: () => askAgain(['health'], ['notify']) });
+  const role = usePerson().role, to = act?.open ?? path;
+  const post = useMutation({ mutationFn: () => api('POST', act!.post as `/${string}`), ...atButton, onSettled: () => askAgain(['health'], ['notify']) });
   if (!act) return null;
   if (act.post) return <Button busy={post.isPending} onClick={() => post.mutate()}>{act.label}</Button>;
   // Some pages are the owner's. A button that leads to a closed door helps nobody

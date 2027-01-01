@@ -15,7 +15,7 @@ public sealed class CatalogueModule : IModule
         services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Finder>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Scan>().AddSingleton<Pages>().AddSingleton<Asks>();
         services.AddSingleton<ICatalogue>(s => s.GetRequiredService<Titles>()).AddSingleton<ILibrary>(s => s.GetRequiredService<Library>());
         services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>().AddHostedService<FolkLoop>();
-        services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>().AddHostedService<Smaller>().AddSingleton<Stills>().AddHostedService<StillLoop>();
+        services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>().AddHostedService<Smaller>().AddSingleton<Stills>().AddHostedService<StillLoop>().AddSingleton<Whites>().AddHostedService<WhiteLoop>();
         Scores.Services(services);
     }
 

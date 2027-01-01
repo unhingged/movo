@@ -12,7 +12,7 @@ export default async (t) => {
   await t.see('Is season 1 enough to start with?');
   await t.look('lili');
   await t.press('Yes');
-  await t.see('Answer sent');
+  await t.see('Lili: Season 1 is enough');
   await t.look('answered');
   if (t.real) t.is((await t.api('GET', '/requests/r2')).request.seasons, [1], 'the seasons after a yes');
   await t.as('nora', 'request', { id: 'r2' });

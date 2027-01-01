@@ -8,7 +8,7 @@ export default async (t) => {
   await t.press('From outside');
   await t.type("The server's name in Tailscale", 'https://home.example.ts.net');
   await t.press('Check and turn on');
-  await t.see('movo answers from outside'); await t.see('https://home.example.ts.net');
+  await t.see('https://home.example.ts.net');
   await t.look('on');
   if (t.real) t.is((await link()).startsWith('https://home.example.ts.net/join/'), true, 'an invite after');
 };

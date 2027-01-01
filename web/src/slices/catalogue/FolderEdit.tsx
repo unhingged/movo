@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { FolderList, LibraryFolderView, PlacesView, TitleKind } from '../../api/types';
-import { Button, Field, gb, Group, many, Note, Row, Seg, Sheet, Tag, useAsk, useToast } from '../../kit';
+import { Button, Field, gb, Group, many, Note, Row, Seg, Sheet, Tag, useAsk } from '../../kit';
 import { useFolders, useQualities, useScan } from './api';
 import { FolderPicker, Line } from './FolderPicker';
 
@@ -21,10 +21,10 @@ const Kind = ({ of, onChange }: { of: TitleKind; onChange: (kind: TitleKind) => 
 
 /** Setup: movo reads the folders in the next step, so not one by one already here. */
 function AddFolder({ setup, onClose }: { setup?: boolean; onClose: () => void }) {
-  const [folder, setFolder] = useState<FolderList | null>(null), [kind, setKind] = useState<TitleKind>('movie'), [tag, setTag] = useState(''), toast = useToast();
+  const [folder, setFolder] = useState<FolderList | null>(null), [kind, setKind] = useState<TitleKind>('movie'), [tag, setTag] = useState('');
   // The Downloads part answers, under the name it uses itself
   const done = useQuery({ queryKey: ['clients', 'places'], queryFn: () => api<PlacesView>('GET', '/files/places'), retry: false }).data?.finished.path;
-  const add = useMutation({ mutationFn: () => api('POST', `/library/folders${setup ? '?read=false' : ''}`, { path: folder!.path, kind, tag: tag || null, qualityId: null }), onSuccess: () => { onClose(); toast(`${holds(kind, tag)} go to ${folder!.path}`); } });
+  const add = useMutation({ mutationFn: () => api('POST', `/library/folders${setup ? '?read=false' : ''}`, { path: folder!.path, kind, tag: tag || null, qualityId: null }), onSuccess: onClose });
   const chosen = (f: FolderList | null) => {
     setFolder(f);
     add.reset();
@@ -52,9 +52,9 @@ function AddFolder({ setup, onClose }: { setup?: boolean; onClose: () => void })
 }
 
 function EditFolder({ of: f, setup, onClose }: { of: LibraryFolderView; setup?: boolean; onClose: () => void }) {
-  const ask = useAsk(), toast = useToast(), away = f.state === 'gone' || f.state === 'noRead';
+  const ask = useAsk(), away = f.state === 'gone' || f.state === 'noRead';
   const change = useMutation({ mutationFn: (kind: TitleKind) => api('PUT', `/library/folders/${f.id}${setup ? '?read=false' : ''}`, { path: f.path, kind, tag: f.tag, qualityId: null }) });
-  const drop = useMutation({ mutationFn: () => api('DELETE', `/library/folders/${f.id}`), onSuccess: () => { onClose(); toast('Folder removed. Its files are untouched'); } });
+  const drop = useMutation({ mutationFn: () => api('DELETE', `/library/folders/${f.id}`), onSuccess: onClose });
   const gone = useMutation({ mutationFn: () => api('POST', `/library/folders/${f.id}/gone`), onSuccess: onClose });
   const stop = async () => { if (await ask({ title: 'Stop using this folder?', text: 'movo forgets what is in it. No file is deleted.', ok: 'Stop using it', danger: true })) drop.mutate(); };
   const error = change.error ?? drop.error ?? gone.error;

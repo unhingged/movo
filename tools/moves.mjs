@@ -35,14 +35,14 @@ const PRESSES = [
   { name: 'indexer', case: 'co-add', steps: ['Add an indexer', { type: ['Find a site', 'harb'] }, 'NZB Harbor', { type: ['API key', 'harbor-key-1a2b'] }, ['Test and add', 'works and is added']] },
   { name: 'filter', case: 'me-filter', steps: ['Filters', 'Series', '2020s', 'Disney+', ['Show 4 titles', 'Most popular first'], 'Remove 2020s', 'Clear all'] },
   { name: 'soon', case: 'me-soon', steps: ['Night Ferry', 'Ask for it', ['Ask', 'movo waits for'], 'Back'] },
-  { name: 'own', case: 'admin-own', steps: ['Make your own', 'Only 4K', 'HDR first', ['Save and use', 'Movies now take'], 'Good on a TV'] },
+  { name: 'own', case: 'admin-own', steps: ['Make your own', 'Only 4K', 'HDR first', ['Save and use', '4K, HDR first, up to'], 'Good on a TV'] },
   { name: 'level', case: 'co-quality', steps: ['/media/Kids', 'Done'] },
   { name: 'sub-film', case: 'sb-film', slow: 900, steps: ['Hungarian and English subtitles', 'HU', 'Another line', 'Something is wrong with them', "They don't belong to this", ['Fix it', 'These are new'], 'Remove them', 'Undo'] },
   { name: 'sub-time', case: 'sb-film', steps: ['Hungarian and English subtitles', 'HU', 'Something is wrong with them', ['Fix it', 'movo finds nothing to move'], 'Earlier', 'Before', 'After'] },
   { name: 'sub-series', case: 'sb-series', steps: ['2 episodes without Hungarian subtitles', ['Get both', 'Every episode has them'], 'Done'] },
   { name: 'sub-pick', case: 'sb-film', steps: ['Hungarian and English subtitles', 'HU', 'Choose others by hand', ['Use the one: made for another copy', 'subtitles are next to the film'], 'Undo'] },
   { name: 'sub-langs', case: 'sb-overview', steps: ['Languages', 'French', 'More languages', 'Done'] },
-  { name: 'sub-history', case: 'sb-history', steps: ['Undo: Knives Out, moved the Hungarian subtitles by 2.4 seconds', 'Undo'] },
+  { name: 'sub-history', case: 'sb-history', steps: ['Undo: Knives Out, moved the Hungarian subtitles by 2.4 seconds', 'Do again: Knives Out, moved the Hungarian subtitles by 2.4 seconds'] },
   { name: 'finish', ...NORA, proto: `${NORA.proto}requests`, real: '/requests', steps: [{ until: ['Ready to watch', 2] }] },
 ];
 

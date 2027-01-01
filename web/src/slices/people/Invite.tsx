@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { api, problem, queries } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { InviteLink, InviteView, Role } from '../../api/types';
-import { Button, Code, copyText, Field, Icon, many, Note, Sheet, useToast } from '../../kit';
+import { Button, Code, Copy, Field, Icon, many, Note, Sheet } from '../../kit';
 import { ROLE, useDoor } from './api';
 import { qr } from './qr';
 import { leaves, ReachNote } from './Reach';
@@ -64,8 +64,8 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
 
 /** The link, as a code to scan and as text, and by email when movo can write. */
 export function ShareSheet({ made: first, onClose }: { made: InviteLink; onClose: () => void }) {
-  const [made, setMade] = useState(first), out = leaves(made.reach), [email, setEmail] = useState(''), [bad, setBad] = useState(''), door = useDoor().data, toast = useToast(), { invite: i, link } = made, to = email.trim();
-  const send = useMutation({ mutationFn: () => api<InviteView>('POST', `/invites/${i.id}/letter`, { email: to }), onSuccess: () => { void queries.invalidateQueries({ queryKey: ['invites'] }); toast('Invite sent'); }, onError: (e) => setBad(problem(e, 'email') ?? "The email can't go out today. Send the link yourself.") });
+  const [made, setMade] = useState(first), out = leaves(made.reach), [email, setEmail] = useState(''), [bad, setBad] = useState(''), door = useDoor().data, { invite: i, link } = made, to = email.trim();
+  const send = useMutation({ mutationFn: () => api<InviteView>('POST', `/invites/${i.id}/letter`, { email: to }), onSuccess: () => queries.invalidateQueries({ queryKey: ['invites'] }), onError: (e) => setBad(problem(e, 'email') ?? "The email can't go out today. Send the link yourself.") });
   const again = useMutation({ mutationFn: () => api<InviteLink>('GET', `/invites/${i.id}/link`), onSuccess: setMade });
   const mail = () => {
     if (!to || send.isPending) return;
@@ -81,7 +81,7 @@ export function ShareSheet({ made: first, onClose }: { made: InviteLink; onClose
         <div>
           <p><b>{`They join as ${ROLE[i.role].a}.`}</b>{`${out ? " Let them scan the code with their phone's camera, or send the link." : ''} It works ${works(i).replace(',', ' and')}.`}</p>
           <p className="ad-link"><Code>{link}</Code></p>
-          <Button main={out} icon="copy" onClick={() => void copyText(link).then((done) => toast(done ? 'Link copied' : "This browser didn't copy it. Select it and copy."))}>Copy link</Button>
+          <Copy main={out} text={link}>Copy link</Copy>
           {again.error && <Note tone="fail" title={again.error.message} />}
           <ReachNote reach={made.reach} home="The link works on your home network." className="ad-small" onKnown={again.mutate} />
         </div>

@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from './controls';
+import { Copy } from './Copy';
 import { Code, Icon } from './pieces';
-import { useToast } from './talk';
-import { copyText } from './text';
 
 export interface GuideStep {
   title: string;
@@ -37,13 +36,10 @@ export const Guide = ({ steps }: { steps: GuideStep[] }) => (
   </ol>
 );
 
-export function CopyLine({ label, value }: { label: string; value: string }) {
-  const toast = useToast();
-  return (
-    <div className="copy">
-      <small>{label}</small>
-      <Code>{value}</Code>
-      <Button icon="copy" label={`Copy ${label}`} onClick={() => void copyText(value).then((done) => toast(done ? 'Copied' : 'This browser didn\'t copy it. Select it and copy.'))}>Copy</Button>
-    </div>
-  );
-}
+export const CopyLine = ({ label, value }: { label: string; value: string }) => (
+  <div className="copy">
+    <small>{label}</small>
+    <Code>{value}</Code>
+    <Copy text={value} label={`Copy ${label}`} />
+  </div>
+);

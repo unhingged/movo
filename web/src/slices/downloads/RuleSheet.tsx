@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import type { FitsView, FolderList, LibraryFolderView, RuleView, TagsView, TitleKind } from '../../api/types';
-import { arrows, Button, Group, Icon, many, Note, Poster, Row, Seg, Sheet, useToast } from '../../kit';
+import { arrows, Button, Group, Icon, many, Note, Poster, Row, Seg, Sheet, toast } from '../../kit';
 import { useFolders } from '../catalogue/api';
 import { FolderPicker } from '../catalogue/FolderPicker';
 import { above, parts, said, spot, usePlace, usePlaces } from './api';
@@ -17,7 +17,7 @@ const inside = (path: string, folder: string) => path === folder || path.startsW
 /** A rule is a library folder that asks for a tag. Null: a new one. onSaved says whether another sheet follows. */
 export function RuleSheet({ rule, view: v, onSaved, onClose }: { rule: RuleView | null; view: TagsView; onSaved: (folderId: string) => Promise<boolean>; onClose: () => void }) {
   const [kind, setKind] = useState<TitleKind>(rule?.kind ?? 'movie'), [tag, setTag] = useState(rule?.tag ?? Object.keys(RULES).find((k) => !v.rules.some((r) => r.kind === 'movie' && r.tag === k)) ?? 'kids');
-  const [own, setOwn] = useState(rule?.path ?? null), [picking, setPicking] = useState(false), [found, setFound] = useState<FolderList | null>(null), toast = useToast(), folders = useFolders().data, places = usePlaces().data;
+  const [own, setOwn] = useState(rule?.path ?? null), [picking, setPicking] = useState(false), [found, setFound] = useState<FolderList | null>(null), folders = useFolders().data, places = usePlaces().data;
   const restOf = (k: TitleKind) => v.folders.find((f) => f.kind === k && !f.tag), base = (restOf(kind) ?? v.folders[0])?.path, path = own ?? (base ? above(base).replace(/[\\/]$/, '') + slash(base) + RULES[tag]!.folder + (kind === 'series' ? ' series' : '') : '');
   const here = usePlace(path), there = usePlace(found?.path ?? ''), says = (t: string, k: TitleKind) => RULES[t]?.says[k === 'series' ? 1 : 0] ?? t, done = places?.finished.path;
   const fits = useQuery({ queryKey: ['library', 'tags', 'fits', kind, tag, rule?.folderId], queryFn: () => api<FitsView>('GET', `/tags/fits?kind=${kind}&tag=${encodeURIComponent(tag)}&but=${rule?.folderId ?? ''}`), placeholderData: keepPreviousData }).data;
@@ -38,12 +38,12 @@ export function RuleSheet({ rule, view: v, onSaved, onClose }: { rule: RuleView 
       await put(rule.folderId, { path: rule.path, kind: rule.kind, tag: null });
       return next;
     },
-    onSuccess: async (f) => { if (!await onSaved(f.id)) toast(`${says(tag, kind)} go to ${path}`); },
+    onSuccess: async (f) => { await onSaved(f.id); },
   });
   const drop = useMutation({
     // Its place among the rules is kept first, so that it doesn't become the folder for everything else
     mutationFn: async () => { await api('PATCH', '/tags', { upperWins: null, ask: null, order: v.rules.map((r) => r.folderId) }); await put(rule!.folderId, { path: rule!.path, kind: rule!.kind, tag: null }); },
-    onSuccess: () => { onClose(); toast('Rule removed. Its files stay where they are.', () => void put(rule!.folderId, { path: rule!.path, kind: rule!.kind, tag: rule!.tag }).catch((e: Error) => toast(e.message))); },
+    onSuccess: () => { onClose(); toast('Rule removed. Its files stay where they are', () => put(rule!.folderId, { path: rule!.path, kind: rule!.kind, tag: rule!.tag })); },
   });
 
   if (picking) return (

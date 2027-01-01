@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { SaveTiming, SubtitleDone, TimingView, WordSpan } from '../../api/types';
-import { Button, Note, Seg, Sheet, useToast } from '../../kit';
+import { Button, Note, Seg, Sheet, toast } from '../../kit';
 import { again, path, spot as fields, useUndo, works } from './api';
 import type { OneProps } from './One';
 import { End, Ticked } from './pieces';
@@ -15,7 +15,7 @@ const MOST = 60, tenth = (n: number) => Math.round(n * 10) / 10, fits = (d: numb
 export function Time({ of: t, lang: { language: l }, spot, seen: s, onClose }: OneProps & { onClose: () => void }) {
   const asked = useQuery({ queryKey: ['subtitle-timing', t.titleId, l.code, spot?.season, spot?.episode], queryFn: () => api<TimingView>('GET', path(t.titleId, l.code, '/timing', spot)), staleTime: Infinity, gcTime: 0, retry: false }), v = asked.data, of = v?.against, best = v ? tenth(-v.move) || 0 : 0, drifts = !!v && v.stretch !== 1;
   // by: what somebody moves, in seconds. More than 0 is earlier. It starts where the words are, and then they go to where movo found they belong
-  const [by, setBy] = useState(0), [found, setFound] = useState(false), [was, setWas] = useState(false), [far, setFar] = useState(1), open = useOpenWindow(), toast = useToast(), { undo } = useUndo();
+  const [by, setBy] = useState(0), [found, setFound] = useState(false), [was, setWas] = useState(false), [far, setFar] = useState(1), open = useOpenWindow(), { undo } = useUndo();
   useEffect(() => { if (!of) return; const go = setTimeout(() => { setBy(best); setFound(true); }, 420); return () => clearTimeout(go); }, [v]);
   const stretch = v && found ? v.stretch : 1, now = was ? 0 : by, late = best - now, right = fits(late) && !(drifts && (was || !found)), step = of ? 0.1 : far, move = (n: number) => { setFound(true); setBy(tenth(by + n)); };
   const save = useMutation({ mutationFn: () => api<SubtitleDone>('PUT', path(t.titleId, l.code, '/timing'), { move: -by, stretch, ...fields(spot) } satisfies SaveTiming), onSuccess: async (d) => { await again(); onClose(); toast(of && fits(best - by) ? 'They fit now' : 'The new timing is saved', undo(d.undo)); } });

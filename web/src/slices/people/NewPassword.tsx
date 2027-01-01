@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { api, ApiProblem, problem } from '../../api/client';
 import type { NewPasswordDone, PasswordLinkOffer, PasswordLinkState } from '../../api/types';
-import { Button, Load, many, Note, useToast } from '../../kit';
+import { Button, Load, many, Note, toast } from '../../kit';
 import { cameIn, secretHere, useDoor } from './api';
 import { AskSheet } from './AskSheet';
 import { BackToSignIn } from './Forgot';
@@ -20,13 +20,13 @@ export default function NewPassword() {
 }
 
 function Choose({ name, secret, again }: { name: string; secret: string; again: () => void }) {
-  const [password, setPassword] = useState(''), form = useRef<HTMLFormElement>(null), navigate = useNavigate(), toast = useToast(), ready = password.length >= 8;
+  const [password, setPassword] = useState(''), form = useRef<HTMLFormElement>(null), navigate = useNavigate(), ready = password.length >= 8;
   const save = useMutation({
     mutationFn: () => api<NewPasswordDone>('POST', '/password', { secret, password }),
     onSuccess: async ({ signedOut }) => {
       await cameIn();
       void navigate('/', { replace: true });
-      toast(`The password is changed${signedOut ? `, and ${many(signedOut, 'device')} signed out` : ''}`);
+      toast(`The new password is saved${signedOut ? `, and ${many(signedOut, 'device')} signed out` : ''}`);
     },
     onError: (e) => {
       if (problem(e, 'password')) backTo(form.current, 'new-password');

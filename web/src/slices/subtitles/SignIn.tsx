@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { SubtitleSettings, SubtitleSignIn, SubtitleStart, SubtitleTrial } from '../../api/types';
-import { Button, Field, list, many, Note, Toggle, useToast } from '../../kit';
+import { Button, Field, list, many, Note, toast, Toggle } from '../../kit';
 import { useTest } from '../downloads/pieces';
 import { Paste, Stages, type Stage } from '../notify/pieces';
 import { useSaveSettings, useSettingsCall } from './api';
@@ -17,8 +17,8 @@ const did = (all: string[]) => (all.length > 1 ? 'Use these' : 'Use this one');
 export function SignIn({ of: s, first, again, onDone }: { of: SubtitleSettings; first?: boolean; again?: boolean; onDone?: () => void }) {
   // In the setup it stays on the page once it works, with everything ticked
   const on = !!first && s.service !== 'off';
-  const [langs, setLangs] = useState(on), [account, setAccount] = useState(on || !!again), [user, setUser] = useState(on || again ? s.user ?? '' : ''), [password, setPassword] = useState(''), [typed, setTyped] = useState(on), [key, setKey] = useState(''), [keyed, setKeyed] = useState(s.keyFixed || on || (!!again && !!s.key && !s.keyRefused)), [odd, setOdd] = useState(false), [works, setWorks] = useState(on), [ticket, setTicket] = useState<string>(), [old, setOld] = useState(true), toast = useToast(), save = useSaveSettings();
-  const start = useSettingsCall<SubtitleStart>('PUT', '/site', () => { setWorks(true); setKey(''); if (!first) toast(again ? 'movo is signed in again' : 'movo looks for subtitles from now on'); onDone?.(); });
+  const [langs, setLangs] = useState(on), [account, setAccount] = useState(on || !!again), [user, setUser] = useState(on || again ? s.user ?? '' : ''), [password, setPassword] = useState(''), [typed, setTyped] = useState(on), [key, setKey] = useState(''), [keyed, setKeyed] = useState(s.keyFixed || on || (!!again && !!s.key && !s.keyRefused)), [odd, setOdd] = useState(false), [works, setWorks] = useState(on), [ticket, setTicket] = useState<string>(), [old, setOld] = useState(true), save = useSaveSettings();
+  const start = useSettingsCall<SubtitleStart>('PUT', '/site', () => { setWorks(true); setKey(''); if (!first && !again) toast('movo looks for subtitles from now on'); onDone?.(); });
   const test = useTest((who: SubtitleSignIn) => api<SubtitleTrial>('POST', '/subtitles/site/try', who), (t) => t.trial, (t) => { setPassword(''); if (first) start.mutate({ ticket: t.ticket!, old: null }); else { setTicket(t.ticket!); setWorks(true); } });
   const all = inOrder(s.all), name = (code: string) => all.find((l) => l.code === code)?.name ?? code, home = list(s.home.map(name)), can = !!user.trim() && !!password, bad = test.steps.some((x) => x.state === 'bad') || !!test.fail, keyBad = test.fail?.field === 'key';
   const redo = () => { test.clear(); start.reset(); setTicket(undefined); setWorks(false); setTyped(false); setPassword(''); };

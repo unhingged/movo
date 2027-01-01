@@ -1,15 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
 import { api, problem, queries } from '../../api/client';
 import type { SignedInDevice } from '../../api/types';
-import { ago, Button, Group, Icon, Note, Row, useToast } from '../../kit';
+import { ago, Button, Group, Icon, Note, Row, toast } from '../../kit';
 import { inUse } from './api';
 
 /** Where somebody is signed in. path is where one of them is signed out. */
 export function Devices({ devices, path, may }: { devices: SignedInDevice[]; path: `/${string}`; may: boolean }) {
-  const toast = useToast(), again = () => queries.invalidateQueries({ queryKey: ['people'] });
-  const back = useMutation({ mutationFn: (d: SignedInDevice) => api('POST', `${path}/${d.id}/undo`), onSuccess: again });
-  const out = useMutation({ mutationFn: (d: SignedInDevice) => api('DELETE', `${path}/${d.id}`), onSuccess: async (_, d) => { await again(); toast(`${d.name} signed out`, () => back.mutate(d)); } });
-  const wrong = problem(out.error) ?? problem(back.error);
+  const again = () => queries.invalidateQueries({ queryKey: ['people'] });
+  const out = useMutation({ mutationFn: (d: SignedInDevice) => api('DELETE', `${path}/${d.id}`), onSuccess: async (_, d) => { await again(); toast(`${d.name} signed out`, () => api('POST', `${path}/${d.id}/undo`).then(again)); } });
+  const wrong = problem(out.error);
   return (
     <>
       <Group head="Devices">

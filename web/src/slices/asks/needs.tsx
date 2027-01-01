@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Button, Group, list, many, Poster, Row, Tag, useToast } from '../../kit';
+import { atButton, Button, Group, list, many, Poster, Row, Tag, toast } from '../../kit';
 import type { Need } from '../../slice';
 import { answered, files as tell, useAsks, yes } from './api';
 import { last, ofDownload, ofFiles, type Ask } from './model';
@@ -22,10 +22,10 @@ export function useAskNeeds(): Need[] {
 }
 
 function Yes({ of: q }: { of: Ask }) {
-  const toast = useToast(), t = q.title!;
+  const t = q.title!;
   const go = useMutation({
     mutationFn: () => (q.f ? tell([{ sets: q.f.sets, titleId: t.id, was: null }]) : yes(q.id, `${t.name} is in the library`)),
-    onSuccess: (d) => toast(d.say ?? (q.f ? `It's ${t.name}` : `${t.name} goes into the library`), d.undo && (() => void d.undo!().catch((e: Error) => toast(e.message)).then(answered))), onError: (e) => toast(e.message), onSettled: answered,
+    onSuccess: (d) => toast(d.say ?? (q.f ? `It's ${t.name}` : `${t.name} goes into the library`), d.undo && (() => d.undo!().finally(answered))), ...atButton, onSettled: answered,
   });
   return <Button icon="check" busy={go.isPending} label={`${q.h} Yes`} onClick={() => go.mutate()}>Yes</Button>;
 }

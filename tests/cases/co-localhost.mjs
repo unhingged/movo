@@ -9,7 +9,6 @@ export default async (t) => {
   await t.see('Downloads will arrive', 15000);
   await t.look('arrives');
   await t.press('Connect');
-  await t.see('qBittorrent is connected');
   await t.see('Add SABnzbd');
   await t.look('connected');
 
@@ -21,6 +20,6 @@ export default async (t) => {
   await t.see(t.real ? 'Same disk as the library, so movo just moves it' : 'Same disk as the library, so a film is stored once');
   await t.look('usenet');
   await t.press('Connect');
-  await t.see('SABnzbd is connected');
+  await t.gone('Downloads will arrive');
   if (t.real) t.is((await t.api('GET', '/clients')).map((a) => [a.address, a.answers, a.folder?.ours]), [['http://192.168.1.20:8080', true, '/media/downloads'], ['http://192.168.1.20:8085', true, '/media/downloads']], 'the download apps');
 };

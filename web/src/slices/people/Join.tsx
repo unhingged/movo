@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { api, problem } from '../../api/client';
 import { useMe } from '../../api/me';
 import type { InviteOffer, JoinedView, NameIsFree } from '../../api/types';
-import { Button, Field, Load, Note, useToast } from '../../kit';
+import { Button, Field, Load, Note, toast } from '../../kit';
 import { cameIn, secretHere, useDoor } from './api';
 import { backTo, Front } from './Front';
 import { atLeast8, Secret } from './password';
@@ -29,13 +29,13 @@ const ADDRESS = /^[^\s@]+@([a-z0-9-]+\.)+[a-z]{2,}$/i;
 
 function Form({ offer: o, secret, again }: { offer: InviteOffer; secret: string; again: () => void }) {
   const [jellyfin, setJellyfin] = useState(false), [name, setName] = useState(''), [password, setPassword] = useState(''), [email, setEmail] = useState(o.email ?? '');
-  const { data: me } = useMe(), door = useDoor().data, form = useRef<HTMLFormElement>(null), navigate = useNavigate(), toast = useToast(), mail = email.trim();
+  const { data: me } = useMe(), door = useDoor().data, form = useRef<HTMLFormElement>(null), navigate = useNavigate(), mail = email.trim();
   const join = useMutation({
     mutationFn: () => api<JoinedView>('POST', '/invites/join', { secret, jellyfin, name, password, email: mail || null }),
     onSuccess: async ({ person, new: fresh }) => {
       await cameIn();
       void navigate('/', { replace: true });
-      toast(fresh ? `You're in, ${person.name}` : `${person.name}, you already had an account here. The invite is still good.`);
+      if (!fresh) toast(`${person.name}, you already had an account here. The invite is still good`);
     },
     onError: (e) => {
       if (problem(e, 'name')) backTo(form.current, 'username');

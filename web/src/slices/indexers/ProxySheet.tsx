@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import type { IndexerView, ProxyKind } from '../../api/types';
-import { Field, Seg, Sheet, useToast } from '../../kit';
+import { Field, Seg, Sheet } from '../../kit';
 import { read } from './SignIn';
 import { At, BLANK, Failed, Steps, useTest } from './Steps';
 
 /** A server in between, for one site only. */
 export function ProxySheet({ of: x, onClose }: { of: IndexerView; onClose: () => void }) {
   const [kind, setKind] = useState<ProxyKind | ''>(x.proxy?.kind ?? ''), [typed, setTyped] = useState({ ...BLANK, address: x.proxy?.address ?? '', user: x.proxy?.user ?? '' });
-  const test = useTest(typed), toast = useToast();
+  const test = useTest(typed);
   const save = async () => {
     const r = await test.run(`/indexers/${x.id}/proxy`, kind ? { kind, address: typed.address, user: typed.user || null, password: typed.password || null } : { kind: null, address: null, user: null, password: null });
     if (!r?.indexer) return;
     onClose();
-    toast(kind ? `movo reaches ${x.name} through the proxy` : `movo reaches ${x.name} directly`);
   };
   return (
     <Sheet title="Proxy" onClose={onClose} main={{ label: test.busy ? 'Testing' : kind ? 'Test and save' : 'Save', onClick: () => void save(), busy: test.busy, disabled: kind ? !read(`http://${typed.address.replace(/^\w+:\/\//, '')}`) || !typed.address.trim() : !x.proxy }}>

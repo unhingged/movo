@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef, useState, type DragEvent } from 'react';
 import { api, problem } from '../../api/client';
 import type { PutSubtitleFile, SubtitleDone, SubtitleFile } from '../../api/types';
-import { Button, Code, Field, Icon, Note, Sheet, useToast } from '../../kit';
+import { Button, Code, Field, Icon, Note, Sheet, toast } from '../../kit';
 import { parts } from '../downloads/api';
 import { again, path, spot as fields, useMine, useUndo, works } from './api';
 import type { OneProps } from './One';
@@ -13,7 +13,7 @@ const MOST = 5e6;
 
 /** A file of somebody's own. movo reads it first and says what it found, and only then puts it next to the film. */
 export function File({ of: t, lang: { language: l }, spot, onClose }: OneProps & { onClose: () => void }) {
-  const pick = useRef<HTMLInputElement>(null), [chosen, setChosen] = useState<string>(), [over, setOver] = useState(false), [big, setBig] = useState<string>(), all = useMine().data?.all ?? [l], toast = useToast(), { undo } = useUndo(), of = film(t.kind);
+  const pick = useRef<HTMLInputElement>(null), [chosen, setChosen] = useState<string>(), [over, setOver] = useState(false), [big, setBig] = useState<string>(), all = useMine().data?.all ?? [l], { undo } = useUndo(), of = film(t.kind);
   const read = useMutation({ mutationFn: (f: globalThis.File) => api<SubtitleFile>('POST', `${path(t.titleId, l.code, '/file')}?${new URLSearchParams({ name: f.name, ...(spot ? { season: String(spot.season), episode: String(spot.episode) } : {}) })}`, f), onSuccess: (f) => setChosen(f.looks?.code ?? l.code) }), f = read.data;
   const put = useMutation({ mutationFn: () => api<SubtitleDone>('PUT', path(t.titleId, chosen!, `/file/${encodeURIComponent(f!.ticket!)}`), fields(spot) satisfies PutSubtitleFile), onSuccess: async (d) => { await again(); onClose(); toast(`${all.find((x) => x.code === chosen)?.name ?? l.name} subtitles are next to the ${of}`, undo(d.undo)); } });
   const take = (file?: globalThis.File) => { if (!file) return; put.reset(); setBig(file.size > MOST ? `${(file.size / 1e6).toFixed(0)} MB` : undefined); if (file.size <= MOST) read.mutate(file); }, choose = () => pick.current?.click();
