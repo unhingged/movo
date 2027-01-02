@@ -139,9 +139,11 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
     {
         var here = await looker.Here(t, cancel);
         var l = new List<AskSeason>();
-        foreach (var s in t.Seasons.Where(s => s.Number > 0 || here.Any(e => e.Season == 0) || r?.Wish.Seasons.Contains(0) == true).OrderBy(s => s.Number))
+        List<SeasonInfo> seasons = [.. t.Seasons.Where(s => s.Number > 0 || here.Any(e => e.Season == 0) || r?.Wish.Seasons.Contains(0) == true).OrderBy(s => s.Number)];
+        var said = await looker.Episodes(t, seasons, cancel);
+        foreach (var s in seasons)
         {
-            var all = await looker.Episodes(t, s, cancel);
+            var all = said[s.Number];
             var have = all.Count(e => here.Contains(e.Ref));
             l.Add(new(s.Number, all.Count, all.Count(e => e.Out), have, r is not null && (r.Wish.Seasons.Contains(s.Number) || r.More?.Seasons.Contains(s.Number) == true), s.Airs, have == 0 ? [] : [.. all.Where(e => e.Out && !here.Contains(e.Ref)).Select(e => e.Ref.Number)]));
         }

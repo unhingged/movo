@@ -92,10 +92,15 @@ public sealed class Library(IDbContextFactory<Db> dbs, Titles titles, Tmdb tmdb,
         return rows.Count == 0 ? null : new(titleId, [.. rows.Select(r => new HeldFile(r.Path, r.Size, r.Facts, r.Episodes))]);
     }
 
-    public async Task<IReadOnlyList<Holding>> All(CancellationToken cancel = default)
+    public async Task<IReadOnlyDictionary<string, Holding>> Of(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default) => (await All(titleIds, cancel)).ToDictionary(h => h.TitleId);
+    public Task<IReadOnlyList<Holding>> All(CancellationToken cancel = default) => All(null, cancel);
+
+    async Task<IReadOnlyList<Holding>> All(IReadOnlyCollection<string>? some, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        var rows = await db.Set<HeldRow>().AsNoTracking().Where(r => r.State == FileState.Held).Select(r => new { r.TitleId, r.Path, r.Size, r.Facts, r.Episodes }).ToListAsync(cancel);
+        var held = db.Set<HeldRow>().AsNoTracking().Where(r => r.State == FileState.Held);
+        if (some is not null) held = held.Where(r => some.Contains(r.TitleId!));
+        var rows = await held.Select(r => new { r.TitleId, r.Path, r.Size, r.Facts, r.Episodes }).ToListAsync(cancel);
         return [.. rows.GroupBy(r => r.TitleId!).Select(g => new Holding(g.Key, [.. g.OrderBy(r => r.Path, StringComparer.Ordinal).Select(r => new HeldFile(r.Path, r.Size, r.Facts, r.Episodes))]))];
     }
 

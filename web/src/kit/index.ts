@@ -1,5 +1,5 @@
 export { arrows } from './arrows';
-export { Button, Field, Group, Row, Seg, Toggle } from './controls';
+export { Button, enters, Field, Group, Row, Seg, Toggle } from './controls';
 export { Empty } from './Empty';
 export { Go } from './Go';
 export { Copy, useCopy } from './Copy';

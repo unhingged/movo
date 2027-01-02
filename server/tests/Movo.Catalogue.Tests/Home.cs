@@ -153,9 +153,11 @@ sealed class TestFilms : IFilms
 sealed class TestWords : ISubtitles
 {
     public Dictionary<string, (bool Any, bool Sounds)>? Here { get; set; }
+    /// <summary>What each person misses.</summary>
+    public Func<Caller, IReadOnlyDictionary<string, SubtitleLack>> Lacks { get; set; } = _ => new Dictionary<string, SubtitleLack>();
 
     public Task<IReadOnlyDictionary<string, (bool Any, bool Sounds)>> Beside(string titleId, CancellationToken cancel = default) => Task.FromResult<IReadOnlyDictionary<string, (bool Any, bool Sounds)>>(Here ?? []);
-    public Task<IReadOnlyDictionary<string, SubtitleLack>> Lacking(Caller who, CancellationToken cancel = default) => Task.FromResult<IReadOnlyDictionary<string, SubtitleLack>>(new Dictionary<string, SubtitleLack>());
+    public Task<IReadOnlyDictionary<string, SubtitleLack>> Lacking(Caller who, CancellationToken cancel = default) => Task.FromResult(Lacks(who));
     public Task<IReadOnlyDictionary<string, string>?> Behind(string titleId, IReadOnlyCollection<string> personIds, bool now, CancellationToken cancel = default) => throw new NotSupportedException();
     public Task<IReadOnlyList<PlayFind>?> Finds(string titleId, int? season, int? episode, Caller who, CancellationToken cancel = default) => throw new NotSupportedException();
 }

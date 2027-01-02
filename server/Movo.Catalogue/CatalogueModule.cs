@@ -12,7 +12,7 @@ public sealed class CatalogueModule : IModule
         services.AddHttpClient(Tmdb.Client, c => { c.Timeout = TimeSpan.FromSeconds(12); c.MaxResponseContentBufferSize = 8 << 20; })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
         services.AddHostedService<ReadLoop>();
-        services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Finder>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Scan>().AddSingleton<Pages>().AddSingleton<Asks>();
+        services.AddSingleton<Disk>().AddSingleton<Tmdb>().AddSingleton<Finder>().AddSingleton<Art>().AddSingleton<Titles>().AddSingleton<Library>().AddSingleton<Shelf>().AddSingleton<Scan>().AddSingleton<Pages>().AddSingleton<Asks>();
         services.AddSingleton<ICatalogue>(s => s.GetRequiredService<Titles>()).AddSingleton<ILibrary>(s => s.GetRequiredService<Library>());
         services.AddSingleton<IHealth, Health>().AddSingleton<IHandle<RequestMoved>, Followers>().AddSingleton<IHandle<DataRestored>, Restored>().AddHostedService<ScanLoop>().AddHostedService<FolkLoop>();
         services.AddSingleton<DoorWall>().AddHostedService<DoorLoop>().AddHostedService<Smaller>().AddSingleton<Stills>().AddHostedService<StillLoop>().AddSingleton<Whites>().AddHostedService<WhiteLoop>();
@@ -58,13 +58,14 @@ sealed class Followers(Live live) : IHandle<RequestMoved>
     public Task Handle(RequestMoved happened, CancellationToken cancel) => live.Changed("titles");
 }
 
-sealed class Restored(Tmdb tmdb, Omdb omdb, Finder finder, Scan scan, DoorWall wall, Asks asks) : IHandle<DataRestored>
+sealed class Restored(Tmdb tmdb, Omdb omdb, Finder finder, Shelf shelf, Scan scan, DoorWall wall, Asks asks) : IHandle<DataRestored>
 {
     public Task Handle(DataRestored happened, CancellationToken cancel)
     {
         tmdb.Restart();
         omdb.Restart();
         finder.Restart();
+        shelf.Restart();
         wall.Soon();
         asks.Forget();
         return scan.Restart(cancel);

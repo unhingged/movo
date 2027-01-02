@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Movo.Contracts;
 using Movo.Fakes;
 
@@ -348,14 +349,63 @@ public class FinderTests
         }
     }
 
+    /// <summary>A search box takes its question back with every letter, and right after a start each of them would begin to read all names anew.</summary>
+    [Fact]
+    public async Task The_names_are_read_once_even_when_whoever_asked_first_has_left()
+    {
+        var during = new During();
+        await using var app = await TestApp.Start([new CatalogueModule()], s => s.ConfigureDbContext<Db>(o => o.AddInterceptors(during)));
+        var finder = app.Services.GetRequiredService<Finder>();
+        using var leaves = new CancellationTokenSource();
+        during.Read = () =>
+        {
+            leaves.Cancel();
+            finder.Learn([new() { Id = "m-901", Name = "Paper Lighthouse" }]);
+        };
+        await Record.ExceptionAsync(() => finder.Remember(Typed.Read("paper lighthouse", 2027), null, leaves.Token));
+        Assert.Contains("m-901", await finder.Remember(Typed.Read("paper lighthouse", 2027), null, default));
+        Assert.Equal(1, during.Times);
+    }
+
+    [Fact]
+    public async Task Names_that_could_not_be_read_are_read_again_for_the_next_one()
+    {
+        var during = new During();
+        await using var app = await TestApp.Start([new CatalogueModule()], s => s.ConfigureDbContext<Db>(o => o.AddInterceptors(during)));
+        var finder = app.Services.GetRequiredService<Finder>();
+        during.Read = () => throw new InvalidOperationException("The disk is gone");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => finder.Remember(Typed.Read("paper lighthouse", 2027), null, default));
+        await finder.Remember(Typed.Read("paper lighthouse", 2027), null, default);
+        Assert.Equal(2, during.Times);
+    }
+
+    [Fact]
+    public async Task Nobody_reads_names_for_a_movo_that_stops()
+    {
+        var during = new During();
+        await using var app = await TestApp.Start([new CatalogueModule()], s => s.ConfigureDbContext<Db>(o => o.AddInterceptors(during)));
+        var finder = app.Services.GetRequiredService<Finder>();
+        during.Read = () =>
+        {
+            finder.Learn([new() { Id = "m-901", Name = "Paper Lighthouse" }]);
+            app.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => finder.Remember(Typed.Read("paper lighthouse", 2027), null, default));
+        Assert.Equal(0, finder.Names);
+    }
+
     /// <summary>Does something once, right after the titles were read.</summary>
     sealed class During : DbCommandInterceptor
     {
+        int times;
+        public int Times => times;
         public Action? Read { get; set; }
 
         public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData e, DbDataReader result, CancellationToken cancel = default)
         {
-            if (Read is { } read && command.CommandText.Contains("FROM \"CatalogueKnown\"", StringComparison.Ordinal)) { Read = null; read(); }
+            if (!command.CommandText.Contains("FROM \"CatalogueKnown\"", StringComparison.Ordinal)) return new(result);
+            Interlocked.Increment(ref times);
+            if (Read is { } read) { Read = null; read(); }
             return new(result);
         }
     }

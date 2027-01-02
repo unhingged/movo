@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, queries } from '../../api/client';
+import { api, ask, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import { moving } from './pieces';
 import type {
@@ -33,18 +33,18 @@ const years = (y: string) => (y === 'older' ? { year: '', until: 1979 } : y.ends
 export const useFind = (by: Narrow, best: boolean, enabled = true) => useInfiniteQuery({
   enabled,
   queryKey: ['titles', 'find', by, best],
-  queryFn: ({ pageParam }) => api<TitlePage>('GET', `/discover/find${query({ ...by, ...years(by.year), sort: best ? 'rating' : '', page: pageParam })}`),
+  queryFn: ({ pageParam, signal }) => ask<TitlePage>(`/discover/find${query({ ...by, ...years(by.year), sort: best ? 'rating' : '', page: pageParam })}`, signal),
   initialPageParam: 1,
   getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
   // While somebody goes through the filters, what was there before stays until the new titles come
   placeholderData: keepPreviousData,
 });
 
-export const useSearch = (q: string, kind?: TitleKind) => useQuery({ queryKey: ['titles', 'search', q, kind], queryFn: () => api<SearchView>('GET', `/discover/search${query({ q, kind })}`), enabled: !!q, placeholderData: keepPreviousData });
+export const useSearch = (q: string, kind?: TitleKind) => useQuery({ queryKey: ['titles', 'search', q, kind], queryFn: ({ signal }) => ask<SearchView>(`/discover/search${query({ q, kind })}`, signal), enabled: !!q, placeholderData: keepPreviousData });
 /** The page Search: more results by scrolling. Where is a kind, 'people' or 'library'. */
 export const useLook = (q: string, where: string, exact: boolean, on = true) => useInfiniteQuery({
   queryKey: ['titles', 'search', q, 'pages', where, exact],
-  queryFn: ({ pageParam }) => api<SearchView>('GET', `/discover/search${query({ q, ...(where === 'movie' || where === 'series' ? { kind: where } : { only: where }), exact, page: pageParam })}`),
+  queryFn: ({ pageParam, signal }) => ask<SearchView>(`/discover/search${query({ q, ...(where === 'movie' || where === 'series' ? { kind: where } : { only: where }), exact, page: pageParam })}`, signal),
   initialPageParam: 1,
   getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
   enabled: !!q && on,
@@ -57,14 +57,19 @@ export const useMaker = (id: string | null) => useQuery({ queryKey: ['titles', '
 /** What the household has on its way for this person. The Requests part answers. */
 export const useMine = () => useQuery({ queryKey: ['requests', 'mine', 'discover'], queryFn: () => api<RequestLists>('GET', '/requests?mine=true&take=50'), retry: false, refetchInterval: (q) => (q.state.data?.moving.lines.some((r) => r.state === 'downloading') ? 5000 : false) });
 
-/** What somebody types, once they pause. */
-export function useSettled(text: string, ms = 260) {
-  const [settled, set] = useState(text);
+/** What somebody types, once they pause. The second one is for Enter, which doesn't wait for that. */
+export function useSettled(text: string) {
+  const words = text.trim(), [settled, set] = useState(words);
   useEffect(() => {
-    const t = setTimeout(() => set(text), text.trim() ? ms : 0);
+    const t = setTimeout(() => set(words), words ? 260 : 0);
     return () => clearTimeout(t);
-  }, [text, ms]);
-  return settled.trim();
+  }, [words]);
+  return [settled, set] as const;
+}
+/** Titles for what somebody types. fresh: the answer is for these very words. Until then the one before stays, and Enter mustn't take the first of it. */
+export function useTyped(text: string, kind?: TitleKind) {
+  const [words, setWords] = useSettled(text), found = useSearch(words, kind);
+  return { words, setWords, found, fresh: words === text.trim() && !found.isPlaceholderData };
 }
 
 // ---------- One title ----------
@@ -129,7 +134,7 @@ export interface Shown { kind: 'all' | TitleKind | 'gaps'; genre: string; sort: 
 const PAGE = 60;
 export const useLibrary = (by: Shown) => useInfiniteQuery({
   queryKey: ['library', 'list', by],
-  queryFn: ({ pageParam }) => api<LibraryView>('GET', `/library${query({ kind: by.kind === 'movie' || by.kind === 'series' ? by.kind : '', gaps: by.kind === 'gaps', subtitles: by.mute, genre: by.genre, sort: by.sort, q: by.q, skip: pageParam, take: PAGE })}`),
+  queryFn: ({ pageParam, signal }) => ask<LibraryView>(`/library${query({ kind: by.kind === 'movie' || by.kind === 'series' ? by.kind : '', gaps: by.kind === 'gaps', subtitles: by.mute, genre: by.genre, sort: by.sort, q: by.q, skip: pageParam, take: PAGE })}`, signal),
   initialPageParam: 0,
   getNextPageParam: (last, all) => (all.length * PAGE < last.total ? all.length * PAGE : undefined),
   placeholderData: keepPreviousData,

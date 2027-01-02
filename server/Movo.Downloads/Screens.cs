@@ -23,11 +23,11 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
         var (saved, places) = (await where.Apps(cancel), await where.Places(cancel));
         // What somebody can still take back is in the library already
         var now = (await Jobs.AsNoTracking().Where(j => j.Stage != Stage.Landed && j.Stage != Stage.Failed && j.Stage != Stage.Removed).OrderByDescending(j => j.At).ToListAsync(cancel)).Where(j => j is not { Stage: Stage.Placed, Back.Shown: true });
-        var views = new List<DownloadView>();
+        var (views, folders) = (new List<DownloadView>(), await where.Folders(cancel));
         foreach (var job in now)
         {
             var app = saved.Of(job.App);
-            var goes = await filing.FolderFor(job, cancel);
+            var goes = Filing.FolderFor(job, folders);
             List<string> way = [];
             if (app?.Kind is AppKind.QBittorrent && places is { Temp: true, Unfinished: { } temp, TheirUnfinished: not null } && !job.Direct) way.Add(temp);
             if (app is not null) way.Add(app.Ours);
@@ -74,10 +74,13 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
         var asks = Jobs.AsNoTracking().Where(j => j.Stage == Stage.Checking && !without.Contains(j.Id)).OrderByDescending(j => j.Id == first).ThenByDescending(j => j.At).ThenBy(j => j.Id);
         var waiting = await (take is { } few ? asks.Take(Math.Clamp(few, 1, 200)) : asks).ToListAsync(cancel);
         if (waiting.Count == 0) return [];
-        var folders = await where.Folders(cancel);
+        // Everything is read once for all of them
+        var on = await filing.Look(waiting, cancel);
+        var folders = on.Folders;
         var asked = await requests.Open([.. waiting.Select(j => j.Title.Id).Distinct()], cancel);
         var saved = await where.Apps(cancel);
-        var after = (await where.Places(cancel)).After;
+        string[] mains = [.. waiting.Select(j => j.From).OfType<string>().Distinct()];
+        var shared = mains.Length == 0 ? [] : await Jobs.Where(j => mains.Contains(j.Id) && j.InApp).Select(j => j.Id).ToListAsync(cancel);
         var views = new List<CheckView>();
         foreach (var job in waiting)
         {
@@ -86,19 +89,19 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
             var can = !Doubts.Empty(doubt.Code) && job.Real.Id.Length > 0;
             IReadOnlyList<Placement> plan = [];
             string? trouble = null;
-            if (can) try { plan = await filing.Plan(job, cancel); } catch (Problem p) { trouble = p.Message; }
+            if (can) try { plan = await filing.Plan(job, on, cancel); } catch (Problem p) { trouble = p.Message; }
             if (can && plan.Count == 0 && job.Real.Kind is TitleKind.Series && job.Files.All(f => f.Episodes.Count == 0)) trouble ??= "No file has the number of an episode. If it is another title, choose that one.";
             // The rest has a question of its own, once this part is filed
-            var agreed = doubt.Code == "other" ? _ => true : await wanted.Of(job, cancel);
+            var agreed = doubt.Code == "other" ? _ => true : wanted.Among(job, asked);
             var two = doubt.Code == "rules" ? Where.Wanting(folders, job.Real.Kind, job.Tags) : [];
-            var rule = await filing.FolderFor(job, cancel);
+            var rule = Filing.FolderFor(job, folders);
             var how = plan.Count > 0 ? plan[0].How : (How?)null;
             views.Add(new(job.Id, job.RequestId.Length > 0 ? job.RequestId : null, doubt.Code, job.Of(doubt), doubt.Sure, can && trouble is null && plan.Count > 0, Ref(job.Real), Ref(job.Title), What(job),
                 job.From is null ? asked.GetValueOrDefault(job.Title.Id)?.By ?? [] : [], job.App is null ? Path.GetFileName(job.Name) : job.Name, saved.Of(job.App)?.Name, doubt.Clues,
-                can ? await filing.Goes(job, cancel) : null, trouble is null ? HowTitle(how) : "It can't go there now", trouble ?? HowText(plan.FirstOrDefault(), job), Switches(job.Tags), job.FolderId, Where.For(folders, job.Real.Kind, job.Tags)?.Path,
+                can ? await Filing.Goes(job, on) : null, trouble is null ? HowTitle(how) : "It can't go there now", trouble ?? HowText(plan.FirstOrDefault(), job), Switches(job.Tags), job.FolderId, Where.For(folders, job.Real.Kind, job.Tags)?.Path,
                 [.. folders.Where(f => f.Kind == job.Real.Kind).Select(Choice)], two.Count > 1 ? [.. two.Select(Choice)] : [], two.Count > 1 ? rule?.Id : null,
                 [.. job.Files.Where(f => (f.Kind is not InsideKind.Junk || job.Files.Count < 6) && (f.Episodes.Count == 0 || f.Episodes.Any(agreed))).Select(f => new CheckFile(f.Path, f.FileName, f.Size, f.Kind.ToString().ToLowerInvariant(), f.Kind is InsideKind.Video && job.Real.Kind is TitleKind.Movie ? releases.Read(Path.GetFileNameWithoutExtension(f.Path)) is { Title: { } called } read ? read.Year is { } y ? $"{called} ({y})" : called : null : null, plan.FirstOrDefault(p => p.From == f.Full)?.To is { } to ? Path.GetFileName(to) : null, f.Path == job.Film))],
-                job.RequestId.Length == 0 && job.From is null, job.From is { } main && !await Jobs.AnyAsync(j => j.Id == main && j.InApp, cancel) ? Path.GetDirectoryName(job.Files[0].Full) : null));
+                job.RequestId.Length == 0 && job.From is null, job.From is { } main && !shared.Contains(main) ? Path.GetDirectoryName(job.Files[0].Full) : null));
         }
 
         return views;

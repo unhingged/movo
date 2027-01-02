@@ -3,8 +3,8 @@ import { useLocation, useNavigate, useNavigation, useNavigationType, useSearchPa
 import { problem } from '../../api/client';
 import { usePerson } from '../../api/me';
 import type { MakerView, TitleCard } from '../../api/types';
-import { Button, Empty, Face, Go, Icon, list, many, Note, Page, Poster, Row, toast } from '../../kit';
-import { useDiscover, useKnown, useMaker, type Narrow, useUnseen } from './api';
+import { Button, Empty, enters, Face, Go, Icon, list, many, Note, Page, Poster, Row, toast } from '../../kit';
+import { useDiscover, useKnown, useMaker, type Narrow, useSettled, useUnseen } from './api';
 import { Filters, NONE } from './Filters';
 import { useFinding, type Shown, type Where } from './finding';
 import { step } from './keys';
@@ -27,7 +27,7 @@ const TYPES = 'input, textarea, select, [contenteditable]';
 export default function Search() {
   const [params] = useSearchParams(), at = useLocation(), how = useNavigationType(), go = useNavigate(), going = useNavigation().state !== 'idle', me = usePerson();
   const input = useRef<HTMLInputElement>(null), box = useRef<HTMLDivElement>(null), jump = useRef(false), on = useRef<string>(undefined);
-  const inAddress = params.get('q') ?? '', [text, setText] = useState(inAddress), [q, setQ] = useState(inAddress), [seen, setSeen] = useState(at.key);
+  const inAddress = params.get('q') ?? '', [text, setText] = useState(inAddress), [q, setQ] = useSettled(text), [seen, setSeen] = useState(at.key);
   // Back, and a name on this page, bring other words. What is typed here goes into the address after a pause, and that changes nothing
   if (seen !== at.key) {
     setSeen(at.key);
@@ -38,8 +38,6 @@ export default function Search() {
   const by = Object.fromEntries(Object.keys(NONE).map((k) => [k, (!words && params.get(k)) || ''])) as unknown as Narrow, narrow = Object.values(by).some(Boolean);
   const { shown, look } = useFinding(person ? '' : text, person ? '' : q, where, exact), ready = !shown.asking;
 
-  // No question with every letter, only when somebody pauses or presses Enter
-  useEffect(() => { const t = setTimeout(() => setQ(words), words ? 260 : 0); return () => clearTimeout(t); }, [words]);
   const address = (change: Record<string, string>, push = false) => {
     const p = new URLSearchParams(Object.entries(change).filter(([, v]) => v));
     return go(`/search${p.size ? `?${p}` : ''}`, { replace: !push, state: push ? null : at.state });
@@ -98,7 +96,7 @@ export default function Search() {
     <Page title="Search" wide light={light.current?.hasPoster ? [light.current.id, 0.95] : null} back={narrow || !!person} tools={(
       <span className="se-field">
         {look.isFetching && !ready && words && !person ? <i className="spin" /> : <Icon name="search" />}
-        <input ref={input} value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) enter(); }} placeholder="Movies, series, people" aria-label="Search movies, series and people" autoComplete="off" spellCheck={false} enterKeyHint="search" />
+        <input ref={input} value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (enters(e)) enter(); }} placeholder="Movies, series, people" aria-label="Search movies, series and people" autoComplete="off" spellCheck={false} enterKeyHint="search" />
         {text ? <button type="button" aria-label="Clear the search" onClick={clear}><Icon name="close" /></button> : <kbd className="keycap" aria-hidden="true">/</kbd>}
       </span>
     )}>

@@ -404,7 +404,7 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
     async Task Always(Job job, CancellationToken cancel)
     {
         var folders = await where.Folders(cancel);
-        if (await filing.FolderFor(job, cancel) is not { Tag: not null } chosen || Where.Wanting(folders, job.Real.Kind, job.Tags).FirstOrDefault() is not { } top) return;
+        if (Filing.FolderFor(job, folders) is not { Tag: not null } chosen || Where.Wanting(folders, job.Real.Kind, job.Tags).FirstOrDefault() is not { } top) return;
         var rules = await settings.Get<TagRules>(cancel);
         rules.UpperWins = true;
         rules.Order = [.. folders.Where(f => f.Tag is not null).Select(f => f.Id)];

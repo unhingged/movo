@@ -382,6 +382,29 @@ public class ApiTests
     }
 
     [Fact]
+    public async Task The_seasons_and_the_length_of_many_are_those_of_each_page()
+    {
+        await using var home = await Home.Start();
+        var (all, tmdb) = (home.App.Services.GetRequiredService<ICatalogue>(), home.App.Services.GetRequiredService<Tmdb>());
+        string[] ids = ["m-101", "m-108", "m-115", "s-201", "s-202", "s-206", "s-213"];
+        var pages = new Dictionary<string, TitleInfo>();
+        foreach (var id in ids) pages[id] = await all.Title(id);
+        await tmdb.Settled();
+        home.Tmdb.Asked.Clear();
+        var before = home.Questions.Count;
+        var seasons = await all.Seasons([.. ids, "s-999999"]);
+        Assert.Equal(1, home.Questions.Count - before);
+        Assert.Equal(ids.Order(), seasons.Keys.Order());
+        Assert.Contains(seasons.Values, s => s.Count > 1);
+        foreach (var id in ids) Assert.Equal(pages[id].Seasons, seasons[id]);
+
+        var (whole, lengths) = (await tmdb.Had(ids, default), await tmdb.Lengths(ids, default));
+        Assert.Contains(whole.Values, f => Titles.Minutes(f) > 0);
+        foreach (var id in ids) Assert.Equal(Titles.Minutes(whole[id]), Titles.Minutes(lengths[id]));
+        Assert.Empty(home.Tmdb.Asked);
+    }
+
+    [Fact]
     public async Task Gives_other_parts_the_poster_as_a_file_and_what_a_title_is_about()
     {
         await using var home = await Home.Start();

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type React
 import { View } from 'react-native';
 import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { problem, usePerson } from '@/api/client';
+import { useSettled } from '@/api/library';
 import { useUnseen } from '@/api/play';
 import type { TitleCard } from '@/api/types';
 import { Poster } from '@/kit';
@@ -40,17 +41,15 @@ const BARE = 22;
 
 /** The letters stand in one line at the top, and under them what is found, with every letter. A name on another page comes with ?q=…&at=…, where at makes the same name count twice. */
 export function Search() {
-  const from = useLocalSearchParams<{ q?: string; at?: string }>(), me = usePerson(), [text, setText] = useState(''), [q, setQ] = useState(''), [exact, setExact] = useState(false);
+  const from = useLocalSearchParams<{ q?: string; at?: string }>(), me = usePerson(), [text, setText] = useState(''), [q, setQ] = useSettled(text), [exact, setExact] = useState(false);
   const words = text.trim(), { shown, look } = useFinding(text, q, '', exact), bare = !shown.titles.length && !shown.people.length, [none, setNone] = useState(''), [down, setDown] = useState<unknown>(null);
-  // No question with every letter, only when somebody pauses
-  useEffect(() => { const t = setTimeout(() => setQ(words), words ? 260 : 0); return () => clearTimeout(t); }, [words]);
   // Nothing before and nothing yet: what was said stays until the next answer, or it would blink with every letter
   useEffect(() => { if (!shown.asking) setNone(bare ? words : ''); }, [shown.asking, bare, words]);
   const put = useCallback((to: string) => { setText(to); setQ(to.trim()); setExact(false); }, []);
   useEffect(() => { if (from.q) put(from.q); }, [from.q, from.at]);
   const type = (to: string) => { if (to !== text) setExact(false); setText(to); };
   // A title that was opened stands among the last searches with its cover, and the words that led to it don't. Without one the words stay
-  const past = useSearches(me.id), done = () => { if (words) void remember(me.id, words); };
+  const past = useSearches(me.id), done = () => { if (!words) return; setQ(words); void remember(me.id, words); };
   const press = (t: TitleCard) => { void keep(me.id, latelyOf(t)); const left = past && without(past, words); if (left && left !== past) save(me.id, left); };
   return (
     <Room star ends={!words ? LAST : bare ? BARE : LAST - NAMED}>

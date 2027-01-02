@@ -1,6 +1,6 @@
 // The pictures of people, with answers of its own: choosing in the account, taken ones, somebody who was faster, the keyboard, what a screen reader hears, less movement,
 // a slow line, long names, an older movo, and every place a face stands.   node tests/pictures.mjs [folder for screenshots]
-import { app, at, stop, webkit } from './_open.mjs';
+import { app, at, soon, stop, webkit } from './_open.mjs';
 
 const shots = process.argv[2]; let good = 0, bad = 0;
 const ok = (what, yes, saw = '') => { if (yes) good++; else { bad++; console.log(`FAIL ${what}${saw === '' ? '' : `: ${JSON.stringify(saw)}`}`); } }, is = (what, saw, want) => ok(what, JSON.stringify(saw) === JSON.stringify(want), saw);
@@ -8,12 +8,12 @@ const part = async (name, run) => { try { await run(); } catch (e) { bad++; cons
 const someone = (id, name, picture, role = 'member') => ({ id, name, picture, email: null, role, skipsApproval: false, limit: null, via: 'movo', seenAt: '2026-12-31T10:00:00Z' });
 
 /** movo with four people. Nora has the owl, or what `mine` says. old: a movo that knows no pictures. fast: somebody takes this picture before the next press arrives. */
-async function home({ old, mine = 'owl', others = [someone('aron', 'Ben', 'popcorn'), someone('dani', 'Dani', 'ticket', 'viewer'), someone('lili', 'Lili', null, 'admin')], delay = 0, fast, asks = {}, name = 'Nora', ...o } = {}) {
-  const has = { people: others, puts: [], fast, delay }, person = () => W.me.person, W = await app({ ...o, asks: {
+async function home({ old, mine = 'owl', others = [someone('aron', 'Ben', 'popcorn'), someone('dani', 'Dani', 'ticket', 'viewer'), someone('lili', 'Lili', null, 'admin')], fast, asks = {}, name = 'Nora', ...o } = {}) {
+  const has = { people: others, puts: [], fast }, person = () => W.me.person, W = await app({ ...o, asks: {
     '/account': (r) => r.fulfill({ json: { person: person(), hasPassword: true, canLeave: true, devices: [{ id: 'd1', name: 'This browser', seenAt: new Date().toISOString(), here: true }] } }),
     '/account/pictures': (r) => (old ? r.fulfill({ status: 404, json: { code: 'missing', message: 'Not here.', field: null } }) : r.fulfill({ json: { taken: has.people.filter((p) => p.picture).map(({ id, name, picture }) => ({ picture, person: { id, name } })) } })),
     '/account/picture': async (r) => {
-      const { picture } = r.request().postDataJSON(); has.puts.push(picture); await (has.held ?? wait(has.delay));
+      const { picture } = r.request().postDataJSON(); has.puts.push(picture); await has.held;
       if (has.fast === picture) { has.fast = undefined; has.people = has.people.map((p) => (p.id === 'lili' ? { ...p, picture } : p)); }
       const by = picture && has.people.find((p) => p.picture === picture); if (by) return r.fulfill({ status: 409, json: { code: 'picture-taken', message: `${by.name} has this picture already. Choose another one.`, field: 'picture' } });
       person().picture = picture; return r.fulfill({ status: 200 });
@@ -78,9 +78,11 @@ await Promise.all([
   }),
 
   part('a slow line', async () => {
-    const { p, has, close } = await home({ delay: 700 }); await p.goto(`${at}/people`); await open(p); await p.locator('[data-k="av-dog"]').click(); await wait(150); await p.locator('[data-k="av-reel"]').click(); await p.waitForSelector('[data-k="av-reel"][aria-checked="true"]'); is('the last press shows', [await on(p), await pic(p, '.av-now .face')], [['av-reel'], 'reel']); await wait(900); is('and stays while the first answer comes', [await on(p), await pic(p, '.av-now .face')], [['av-reel'], 'reel']);
+    // Each answer comes when the test says so. movo is asked about the second press once the first answer is there
+    const { p, has, close } = await home(), later = () => { let free; has.held = new Promise((r) => (free = r)); return free; }, one = later(); await p.goto(`${at}/people`); await open(p); await p.locator('[data-k="av-dog"]').click(); await soon(() => has.puts.length, (n) => n === 1); const two = later();
+    await p.locator('[data-k="av-reel"]').click(); await p.waitForSelector('[data-k="av-reel"][aria-checked="true"]'); is('the last press shows', [await on(p), await pic(p, '.av-now .face')], [['av-reel'], 'reel']); one(); await soon(() => has.puts.length, (n) => n === 2); is('and stays while the first answer comes', [await on(p), await pic(p, '.av-now .face'), has.puts], [['av-reel'], 'reel', ['dog', 'reel']]); two();
     await p.waitForFunction(() => document.querySelector('.side .me .face').dataset.pic === 'reel'); is('and is what is kept', [has.puts, await on(p)], [['dog', 'reel'], ['av-reel']]); await close();
-    const L = await home({ fast: 'dog', delay: 900 }); await L.p.goto(`${at}/people`); await open(L.p); await L.p.locator('[data-k="av-dog"]').click(); await L.p.locator('.sheet footer button').click(); await L.p.waitForSelector('.av-me ~ .note.fail, .note.fail ~ .av-me'); is('refused after Done: the account says so', [(await L.p.innerText('.sheet .note.fail')).trim(), await pic(L.p, '.av-me .face')], ['Lili has this picture already. Choose another one.', 'owl']); await L.close();
+    const L = await home({ fast: 'dog' }); let free; L.has.held = new Promise((r) => (free = r)); await L.p.goto(`${at}/people`); await open(L.p); await L.p.locator('[data-k="av-dog"]').click(); await L.p.locator('.sheet footer button').click(); await L.p.waitForSelector('.av-me'); free(); await L.p.waitForSelector('.av-me ~ .note.fail, .note.fail ~ .av-me'); is('refused after Done: the account says so', [(await L.p.innerText('.sheet .note.fail')).trim(), await pic(L.p, '.av-me .face')], ['Lili has this picture already. Choose another one.', 'owl']); await L.close();
   }),
 
   part('an older movo', async () => {

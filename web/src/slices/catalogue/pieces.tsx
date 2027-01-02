@@ -2,7 +2,7 @@ import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { ApiProblem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { Standing, TitleCard, TitleKind } from '../../api/types';
-import { Button, Empty, Go, Icon, list, Load, many, Poster, say, type Said } from '../../kit';
+import { Button, Empty, enters, Go, Icon, list, Load, many, Poster, say, type Said } from '../../kit';
 import { calm } from '../../theme';
 
 // ---------- Words ----------
@@ -99,12 +99,12 @@ export const Pick = ({ label, value, items, onChange }: { label: string; value: 
 );
 
 /** Finds something on this page. The page Search has its own large field. */
-export function Find({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function Find({ label, value, onChange, onEnter }: { label: string; value: string; onChange: (v: string) => void; onEnter: (words: string) => void }) {
   const input = useRef<HTMLInputElement>(null), clear = () => { onChange(''); input.current?.focus(); };
   return (
     <span className="me-find">
       <Icon name="search" />
-      <input ref={input} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.preventDefault(); clear(); } }} placeholder={label} aria-label={label} autoComplete="off" spellCheck={false} enterKeyHint="search" />
+      <input ref={input} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.preventDefault(); clear(); } else if (enters(e)) onEnter(value.trim()); }} placeholder={label} aria-label={label} autoComplete="off" spellCheck={false} enterKeyHint="search" />
       {value && <button type="button" aria-label="Clear the search" onClick={clear}><Icon name="close" /></button>}
     </span>
   );

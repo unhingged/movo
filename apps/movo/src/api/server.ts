@@ -1,7 +1,7 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, queries } from './client';
 import { useRuns } from './downloads';
-import type { BackupEvery, BackupsView, BackupView, HappenedView, HelloView, LogView, OfferView, OverviewView, PlayBusy, QualitySettings, ScoresView, SearchView, ServerView, TryResult } from './types';
+import type { BackupEvery, BackupsView, BackupView, HappenedView, HelloView, LogView, OfferView, OverviewView, PlayBusy, QualitySettings, ScoresView, ServerView, TryResult } from './types';
 
 /* The server itself: its version, its backups, and what happened there. After web/src/slices/notify/api.ts. */
 
@@ -16,8 +16,6 @@ export const useScores = () => useQuery({ queryKey: ['settings', 'scores'], quer
 export const useBusy = () => useQuery({ queryKey: ['play', 'busy'], queryFn: () => api<PlayBusy>('GET', '/play/busy'), enabled: useRuns() });
 export const useQuality = () => useQuery({ queryKey: ['quality'], queryFn: () => api<QualitySettings>('GET', '/quality'), enabled: useRuns() });
 
-/** Titles for a search that only shows what movo would do. */
-export const useTitles = (settled: string) => useQuery({ queryKey: ['titles', 'search', settled, undefined], queryFn: () => api<SearchView>('GET', `/discover/search?q=${encodeURIComponent(settled)}`), enabled: !!settled, placeholderData: keepPreviousData });
 /** Asks the sites and downloads nothing. With offers it asks nobody, and judges those once more. */
 export const tryOut = (to: { titleId: string; qualityId: string | null; season: number | null; indexerId: string | null; offers: OfferView[] | null }) => api<TryResult>('POST', '/search/try', to);
 

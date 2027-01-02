@@ -32,6 +32,26 @@ public interface ICatalogue
 
     Task<IReadOnlyList<EpisodeInfo>> Episodes(string titleId, int season, CancellationToken cancel = default);
 
+    /// <summary>The seasons of many series, as far as movo has them already. Nobody outside is asked, and a series that isn't known yet isn't in it.</summary>
+    async Task<IReadOnlyDictionary<string, IReadOnlyList<SeasonInfo>>> Seasons(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default)
+    {
+        var all = new Dictionary<string, IReadOnlyList<SeasonInfo>>();
+        foreach (var id in titleIds.Distinct())
+            try { all[id] = (await Title(id, cancel)).Seasons; }
+            catch (Exception e) when (e is Problem or HttpRequestException) { }
+        return all;
+    }
+
+    /// <summary>The same as <see cref="Episodes(string, int, CancellationToken)"/> for many seasons, with one look into movo's own tables. A season that can't be had, or not in time, isn't in it.</summary>
+    async Task<IReadOnlyDictionary<SeasonRef, IReadOnlyList<EpisodeInfo>>> Episodes(IReadOnlyCollection<SeasonRef> seasons, CancellationToken cancel = default)
+    {
+        var all = new Dictionary<SeasonRef, IReadOnlyList<EpisodeInfo>>();
+        foreach (var s in seasons.Distinct())
+            try { all[s] = await Episodes(s.TitleId, s.Season, cancel); }
+            catch (Exception e) when (e is Problem or HttpRequestException or OperationCanceledException) { }
+        return all;
+    }
+
     /// <summary>
     /// What movo knows about many titles already, for a page that shows a whole library. The answer comes from movo's own tables and never from outside. A title that isn't
     /// in it is not known yet.
@@ -60,6 +80,8 @@ public interface ICatalogue
     /// <summary>The same for ffmpeg, which opens more than a letter does: it can be the smaller one, an AVIF.</summary>
     Task<string?> Cover(string titleId, CancellationToken cancel = default) => Poster(titleId, cancel);
 }
+
+public readonly record struct SeasonRef(string TitleId, int Season);
 
 /// <summary>Enough to name a title and to give it its tags. Genres are English, as in <see cref="TitleInfo.Genres"/>.</summary>
 public sealed record TitleBrief(string Id, TitleKind Kind, string Name, int? Year, IReadOnlyList<string> Genres);
@@ -99,6 +121,14 @@ public interface ILibrary
 {
     Task<IReadOnlyList<LibraryFolder>> Folders(CancellationToken cancel = default);
     Task<Holding?> Of(string titleId, CancellationToken cancel = default);
+
+    /// <summary>The same for many titles, in one question. A title that isn't here isn't in it.</summary>
+    async Task<IReadOnlyDictionary<string, Holding>> Of(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default)
+    {
+        var all = new Dictionary<string, Holding>();
+        foreach (var id in titleIds.Distinct()) if (await Of(id, cancel) is { } held) all[id] = held;
+        return all;
+    }
 
     /// <summary>Files that were just put in a library folder. A file that took the place of an older one says which.</summary>
     Task Add(string titleId, IReadOnlyList<HeldFile> files, IReadOnlyList<string> replaced, CancellationToken cancel = default);

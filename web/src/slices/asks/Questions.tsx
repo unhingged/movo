@@ -242,7 +242,7 @@ function useKeys(box: React.RefObject<HTMLDivElement | null>, act: Act, q?: Ask)
       const hit = (b?: HTMLElement | null) => { if (!b) return; e.preventDefault(); if (!e.repeat) b.click(); };
       const button = (label: string) => [...el.querySelectorAll<HTMLElement>('.as-do button')].find((b) => b.querySelector('kbd')?.textContent === label);
       if (e.key === 'Escape') { if (el.querySelector('[data-no]')) { e.preventDefault(); act.back(); } return; }
-      if (typing) { if (e.key === 'Enter' && at!.closest('.as-seek')) hit(picks[0]); return; }
+      if (typing) return;
       if (e.key === 'Enter') { if (e.repeat) e.preventDefault(); else if (!own) hit(button('↵')); return; }
       if (/^[1-9]$/.test(e.key)) { hit(picks[+e.key - 1]); return; }
       if (/^Arrow/.test(e.key)) { if (!picks.length) return; const i = picks.indexOf(at!); e.preventDefault(); picks[Math.max(0, Math.min(picks.length - 1, i < 0 ? 0 : i + (/Right|Down/.test(e.key) ? 1 : -1)))]!.focus(); return; }

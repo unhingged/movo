@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, useWindowDimensions, View, type TextInput } from 'react-native';
 import { usePerson } from '@/api/client';
+import { useSettled } from '@/api/library';
 import { usePlayTitle, useUnseen } from '@/api/play';
 import { useDiscover, useKnown, useMaker } from '@/api/titles';
 import type { MakerView, TitleCard } from '@/api/types';
@@ -28,10 +29,8 @@ const knownFor = (p: MakerView) => p.knownFor && `Known for ${p.knownFor.replace
 
 /** The search on a tablet, after web/src/slices/catalogue/Search.tsx: the field is the title, the best match is large, and the people stand beside it. */
 export function PadSearch() {
-  const from = useLocalSearchParams<{ q?: string; person?: string; at?: string; type?: string }>(), me = usePerson(), input = useRef<ComponentRef<typeof TextInput>>(null), [text, setText] = useState(from.q ?? ''), [q, setQ] = useState(from.q ?? ''), [where, setWhere] = useState<Where>(''), [exact, setExact] = useState(false), [person, setPerson] = useState<{ id: string; name: string } | null>(null);
+  const from = useLocalSearchParams<{ q?: string; person?: string; at?: string; type?: string }>(), me = usePerson(), input = useRef<ComponentRef<typeof TextInput>>(null), [text, setText] = useState(from.q ?? ''), [q, setQ] = useSettled(text), [where, setWhere] = useState<Where>(''), [exact, setExact] = useState(false), [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const words = text.trim(), { shown, look } = useFinding(person ? '' : text, person ? '' : q, words ? where : '', exact), bare = !shown.titles.length && !shown.people.length, [none, setNone] = useState(''), lit = useRef<string>(undefined);
-  // No question with every letter, only when somebody pauses
-  useEffect(() => { const t = setTimeout(() => setQ(words), words ? 260 : 0); return () => clearTimeout(t); }, [words]);
   // Nothing before and nothing yet: what was said stays until the next answer, or it would blink with every letter
   useEffect(() => { if (!shown.asking) setNone(bare ? words : ''); }, [shown.asking, bare, words]);
   // And what was found stays until there is something else, instead of an empty page in between

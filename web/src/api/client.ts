@@ -34,16 +34,18 @@ export async function keep<T>(queryKey: readonly string[], now: T | ((before: T 
   if (asked) void queries.invalidateQueries(one);
 }
 
-/** api<PersonView[]>('GET', '/people'). The header tells the server that the question comes from movo's own page. A Blob as the body goes as it is. `headers` is for what must not stand in an address, such as the code from movo's window. */
-export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: `/${string}`, body?: unknown, headers?: Record<string, string>): Promise<T> {
+/** api<PersonView[]>('GET', '/people'). The header tells the server that the question comes from movo's own page. A Blob as the body goes as it is. `headers` is for what must not stand in an address, such as the code from movo's window. With a `signal` the question can be taken back. */
+export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: `/${string}`, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal): Promise<T> {
   let answer: Response;
   try {
     answer = await fetch(`/api${path}`, {
       method,
+      signal,
       headers: { ...headers, 'X-Movo': '1', ...(body === undefined ? {} : { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }) },
       body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
-  } catch {
+  } catch (e) {
+    if (signal?.aborted) throw e;
     throw new ApiProblem('offline', "movo doesn't answer. Check that it runs, then try again.");
   }
 
@@ -59,6 +61,9 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | '
   if (data === undefined) throw new ApiProblem('unknown', "movo's answer made no sense. Is it the same version as this page?", null, answer.status);
   return data as T;
 }
+
+/** A question that changes with what somebody types or chooses. Once nobody waits for it any more it stops, here and on the server: `queryFn: ({ signal }) => ask(path, signal)`. */
+export const ask = <T,>(path: `/${string}`, signal: AbortSignal) => api<T>('GET', path, undefined, undefined, signal);
 
 function read(text: string): unknown {
   try {

@@ -100,32 +100,46 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
         var titles = (await db.Set<PlaceRow>().AsNoTracking().Where(p => p.PersonId == personId).ToListAsync(cancel)).GroupBy(p => p.TitleId).Select(g => (Id: g.Key, Rows: g.ToList(), At: g.Max(p => p.MovedAt)));
         var gone = await db.Set<TakenOutRow>().AsNoTracking().Where(t => t.PersonId == personId).ToDictionaryAsync(t => t.TitleId, t => t.At, cancel);
         var all = new List<CarryOn>();
-        // The names of episodes may have to be fetched, and the page doesn't wait long for them
-        using var soon = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        soon.CancelAfter(TimeSpan.FromSeconds(4));
-        foreach (var (id, rows, moved) in titles.OrderByDescending(t => t.At))
+        var open = new List<(string Id, List<PlaceRow> Rows, DateTimeOffset At)>();
+        foreach (var one in titles.OrderByDescending(t => t.At))
         {
-            if (all.Count == Most) break;
             // Only watching brings it back, and not a mark
-            if (gone.TryGetValue(id, out var since) && !rows.Any(r => r.PlayedAt > since)) continue;
-            foreach (var row in rows) if (row.PlayedAt <= since) row.At = null;
+            if (gone.TryGetValue(one.Id, out var since) && !one.Rows.Any(r => r.PlayedAt > since)) continue;
+            foreach (var row in one.Rows) if (row.PlayedAt <= since) row.At = null;
             // A film that was seen to its end needs no look into the library, and somebody may have seen thousands
-            if (Kind(id) is TitleKind.Movie && rows[0].At is null || await library.Of(id, cancel) is not { Files.Count: > 0 } holding) continue;
-            if (Kind(id) is TitleKind.Movie)
-            {
-                if (rows[0] is { At: { } at } film) all.Add(new(id, "", TitleKind.Movie, null, null, null, at, film.Length, moved));
-                continue;
-            }
-
-            var places = rows.ToDictionary(r => (r.Season, r.Episode));
-            if (Story.Next(await Line(id, holding.Files, cancel), places) is not { Here: true } next) continue;
-            var place = places.GetValueOrDefault((next.Season, next.Number));
-            EpisodeInfo? about = null;
-            try { about = await About(id, next.Season, next.Number, soon.Token); }
-            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { }
-            all.Add(new(id, "", TitleKind.Series, next.Season, next.Number, about?.Name, place?.At ?? 0, Length(next, about, place), moved) { HasStill = about?.Picture is true });
+            if (Kind(one.Id) is TitleKind.Series || one.Rows[0].At is not null) open.Add(one);
         }
 
+        // As many at once as the row has room for. Who has finished a lot of series needs a second look, hardly anybody a third
+        foreach (var some in open.Chunk(Most))
+        {
+            if (all.Count >= Most) break;
+            var held = await library.Of([.. some.Select(o => o.Id)], cancel);
+            var seasons = await catalogue.Seasons([.. held.Keys.Where(id => Kind(id) is TitleKind.Series)], cancel);
+            var next = new Dictionary<string, Step>();
+            foreach (var (id, rows, _) in some)
+                if (Kind(id) is TitleKind.Series && held.GetValueOrDefault(id) is { Files.Count: > 0 } holding
+                    && Story.Next(Story.Line(seasons.GetValueOrDefault(id) ?? [], holding.Files), rows.ToDictionary(r => (r.Season, r.Episode))) is { Here: true } step) next[id] = step;
+
+            // The names of episodes may have to be fetched, and the page doesn't wait long for them
+            using var soon = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            soon.CancelAfter(TimeSpan.FromSeconds(4));
+            var names = await catalogue.Episodes([.. next.Select(n => new SeasonRef(n.Key, n.Value.Season))], soon.Token);
+            cancel.ThrowIfCancellationRequested();
+            foreach (var (id, rows, moved) in some)
+            {
+                if (held.GetValueOrDefault(id) is not { Files.Count: > 0 }) continue;
+                if (Kind(id) is TitleKind.Movie) all.Add(new(id, "", TitleKind.Movie, null, null, null, rows[0].At!.Value, rows[0].Length, moved));
+                else if (next.GetValueOrDefault(id) is { } step)
+                {
+                    var place = rows.Find(r => (r.Season, r.Episode) == (step.Season, step.Number));
+                    var episode = names.GetValueOrDefault(new(id, step.Season))?.FirstOrDefault(e => e.Number == step.Number);
+                    all.Add(new(id, "", TitleKind.Series, step.Season, step.Number, episode?.Name, place?.At ?? 0, Length(step, episode, place), moved) { HasStill = episode?.Picture is true });
+                }
+            }
+        }
+
+        all = [.. all.Take(Most)];
         var known = await catalogue.Known([.. all.Select(c => c.TitleId)], cancel);
         return [.. all.Where(c => known.ContainsKey(c.TitleId)).Select(c => c with { Name = known[c.TitleId].Name })];
     }
@@ -134,9 +148,11 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
     public async Task<IReadOnlyList<TitleSeen>> Marks(string personId, CancellationToken cancel)
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        var titles = (await db.Set<PlaceRow>().AsNoTracking().Where(p => p.PersonId == personId).ToListAsync(cancel)).GroupBy(p => p.TitleId);
+        var titles = (await db.Set<PlaceRow>().AsNoTracking().Where(p => p.PersonId == personId).ToListAsync(cancel)).GroupBy(p => p.TitleId).ToList();
         var gone = await db.Set<TakenOutRow>().AsNoTracking().Where(t => t.PersonId == personId).ToDictionaryAsync(t => t.TitleId, t => t.At, cancel);
         var all = new List<TitleSeen>();
+        var held = await library.Of([.. titles.Select(t => t.Key).Where(id => Kind(id) is TitleKind.Series)], cancel);
+        var seasons = await catalogue.Seasons([.. held.Keys], cancel);
         foreach (var title in titles)
         {
             var away = gone.TryGetValue(title.Key, out var since) && !title.Any(r => r.PlayedAt > since);
@@ -150,8 +166,8 @@ public sealed class Places(IDbContextFactory<Db> dbs, ILibrary library, ICatalog
                 continue;
             }
 
-            if (await library.Of(title.Key, cancel) is not { Files.Count: > 0 } holding) continue;
-            var line = await Line(title.Key, holding.Files, cancel);
+            if (held.GetValueOrDefault(title.Key) is not { Files.Count: > 0 } holding) continue;
+            var line = Story.Line(seasons.GetValueOrDefault(title.Key) ?? [], holding.Files);
             var rows = title.ToDictionary(r => (r.Season, r.Episode));
             double part = 0;
             if (!away && Story.Next(line, rows) is { Here: true } next)

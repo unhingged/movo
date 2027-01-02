@@ -13,8 +13,13 @@ public sealed class Titles(Tmdb tmdb, IServiceProvider services) : ICatalogue
 
     public async Task<TitleInfo> Title(string titleId, CancellationToken cancel = default) => Info(titleId, (await tmdb.About(titleId, cancel)).Value);
 
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<SeasonInfo>>> Seasons(IReadOnlyCollection<string> titleIds, CancellationToken cancel = default) =>
+        (await tmdb.Lengths(titleIds, cancel)).ToDictionary(t => t.Key, t => Counted(t.Value));
+
+    static IReadOnlyList<SeasonInfo> Counted(Full f) => [.. Seasons(f).Where(s => s.SeasonNumber > 0).Select(s => new SeasonInfo(s.SeasonNumber, s.EpisodeCount, Dates.Of(s.AirDate)))];
+
     static TitleInfo Info(string id, Full f) => new(
-        id, Tmdb.Read(id).Kind, f.Shown, f.Original, f.Released?.Year, f.Others, [.. Seasons(f).Where(s => s.SeasonNumber > 0).Select(s => new SeasonInfo(s.SeasonNumber, s.EpisodeCount, Dates.Of(s.AirDate)))],
+        id, Tmdb.Read(id).Kind, f.Shown, f.Original, f.Released?.Year, f.Others, Counted(f),
         f.OriginalLanguage ?? "en", f.ExternalIds?.ImdbId, f.ExternalIds?.TvdbId, Minutes(f), f.Released) { Genres = Genres.Official(f.Genres ?? []), Overview = f.Overview ?? "", Running = f.Running };
 
     /// <summary>What a letter can carry. A poster is a tenth of it.</summary>
@@ -38,8 +43,14 @@ public sealed class Titles(Tmdb tmdb, IServiceProvider services) : ICatalogue
     public async Task<IReadOnlyList<EpisodeInfo>> Episodes(string titleId, int season, CancellationToken cancel = default)
     {
         if (Tmdb.Read(titleId).Kind is TitleKind.Movie) return [];
-        return [.. ((await tmdb.Season(titleId, season, cancel))?.Value.Episodes ?? []).Select(e => new EpisodeInfo(season, e.EpisodeNumber, e.Name is { Length: > 0 } n ? n : $"Episode {e.EpisodeNumber}", Dates.Of(e.AirDate), e.StillPath is not null, e.Runtime is > 0 ? e.Runtime : null))];
+        return Episodes(season, (await tmdb.Season(titleId, season, cancel))?.Value);
     }
+
+    public async Task<IReadOnlyDictionary<SeasonRef, IReadOnlyList<EpisodeInfo>>> Episodes(IReadOnlyCollection<SeasonRef> seasons, CancellationToken cancel = default) =>
+        (await tmdb.Seasons([.. seasons.Where(s => Tmdb.Read(s.TitleId).Kind is TitleKind.Series)], cancel)).ToDictionary(s => s.Key, s => Episodes(s.Key.Season, s.Value));
+
+    static IReadOnlyList<EpisodeInfo> Episodes(int season, SeasonAnswer? said) =>
+        [.. (said?.Episodes ?? []).Select(e => new EpisodeInfo(season, e.EpisodeNumber, e.Name is { Length: > 0 } n ? n : $"Episode {e.EpisodeNumber}", Dates.Of(e.AirDate), e.StillPath is not null, e.Runtime is > 0 ? e.Runtime : null))];
 
     public async Task<IReadOnlyList<TitleGuess>> Guess(string name, int? year, TitleKind? kind, CancellationToken cancel = default) =>
         await Task.WhenAll((await Likely(name, year, kind, cancel)).Take(5).Select(async g => new TitleGuess(Info(g.Id, (await tmdb.About(g.Id, cancel)).Value), g.Sure)));

@@ -125,4 +125,38 @@ public sealed class LineTests(Xunit.Abstractions.ITestOutputHelper say)
             await db.SaveChangesAsync();
         }
     }
+
+    [Fact]
+    public async Task Whoever_keeps_something_in_memory_hears_of_every_change_when_it_can_be_read()
+    {
+        await using var app = await TestApp.Start([]);
+        await app.SignIn("Nora", Role.Owner);
+        var (dbs, line) = (app.Services.GetRequiredService<IDbContextFactory<Db>>(), app.Services.GetRequiredService<Line>());
+        var (settings, both) = (line.Watch("Settings"), line.Watch("Settings", "People"));
+        await using var db = await dbs.CreateDbContextAsync();
+
+        async Task Counts(bool one, bool two, Func<Task> work)
+        {
+            var (a, b) = (settings.Count, both.Count);
+            await work();
+            Assert.Equal((one, two), (settings.Count > a, both.Count > b));
+        }
+
+        await Counts(false, false, async () => await db.Settings.AsNoTracking().ToListAsync());
+        await Counts(true, true, async () => { db.Settings.Add(new() { Key = "a", Json = "{}" }); await db.SaveChangesAsync(); });
+        await Counts(true, true, async () => { for (var i = 0; i < 9; i++) db.Settings.Add(new() { Key = $"a{i}", Json = "{}" }); await db.SaveChangesAsync(); });
+        await Counts(false, true, () => db.People.ExecuteUpdateAsync(p => p.SetProperty(x => x.Email, "nora@example.com")));
+        await Counts(true, true, () => db.Settings.Where(s => s.Key == "a").ExecuteDeleteAsync());
+        await Counts(true, true, () => db.Database.ExecuteSqlAsync($"UPDATE Settings SET Json = '[]' WHERE Key = 'a1'"));
+        db.ChangeTracker.Clear();
+        // Nobody can read it before all of it is done, so nobody hears of it before
+        await Counts(true, true, () => db.InTurn(async () =>
+        {
+            var before = settings.Count;
+            await db.Settings.Where(s => s.Key == "a2").ExecuteDeleteAsync();
+            db.Settings.Add(new() { Key = "b", Json = "{}" });
+            await db.SaveChangesAsync();
+            Assert.Equal(before, settings.Count);
+        }, default));
+    }
 }

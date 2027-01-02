@@ -23,11 +23,17 @@ public sealed class Looker(Book book, ICatalogue catalogue, ILibrary library, IR
     }
 
     /// <summary>The episodes of a season, and which of them are out. Without the catalogue the numbers are all movo has.</summary>
-    public async Task<IReadOnlyList<(EpisodeRef Ref, bool Out, DateOnly? Airs)>> Episodes(TitleInfo t, SeasonInfo s, CancellationToken cancel)
+    public async Task<IReadOnlyDictionary<int, IReadOnlyList<(EpisodeRef Ref, bool Out, DateOnly? Airs)>>> Episodes(TitleInfo t, IReadOnlyCollection<SeasonInfo> seasons, CancellationToken cancel)
     {
-        IReadOnlyList<EpisodeInfo> all;
-        try { all = await catalogue.Episodes(t.Id, s.Number, cancel); }
-        catch (Problem) { all = []; }
+        var said = await catalogue.Episodes([.. seasons.Select(s => new SeasonRef(t.Id, s.Number))], cancel);
+        cancel.ThrowIfCancellationRequested();
+        return seasons.DistinctBy(s => s.Number).ToDictionary(s => s.Number, s => Episodes(s, said.GetValueOrDefault(new(t.Id, s.Number)) ?? []));
+    }
+
+    public async Task<IReadOnlyList<(EpisodeRef Ref, bool Out, DateOnly? Airs)>> Episodes(TitleInfo t, SeasonInfo s, CancellationToken cancel) => (await Episodes(t, [s], cancel))[s.Number];
+
+    IReadOnlyList<(EpisodeRef Ref, bool Out, DateOnly? Airs)> Episodes(SeasonInfo s, IReadOnlyList<EpisodeInfo> all)
+    {
         if (all.Count == 0) all = [.. Enumerable.Range(1, s.Episodes).Select(n => new EpisodeInfo(s.Number, n, "", s.Airs))];
         var today = book.Today;
         // An episode without a date is out when a later one is, or when the whole season has no dates and has begun
@@ -56,9 +62,11 @@ public sealed class Looker(Book book, ICatalogue catalogue, ILibrary library, IR
         List<EpisodeRef> episodes = [], pieces = [];
         List<DateOnly?> dates = [];
         var single = wish.Episodes.Where(e => !wish.Seasons.Contains(e.Season)).ToLookup(e => e.Season);
-        foreach (var s in t.Seasons.Where(s => wish.Seasons.Contains(s.Number) || single.Contains(s.Number)).OrderBy(s => s.Number))
+        List<SeasonInfo> wanted = [.. t.Seasons.Where(s => wish.Seasons.Contains(s.Number) || single.Contains(s.Number)).OrderBy(s => s.Number)];
+        var said = await Episodes(t, wanted, cancel);
+        foreach (var s in wanted)
         {
-            var all = await Episodes(t, s, cancel);
+            var all = said[s.Number];
             var asked = wish.Seasons.Contains(s.Number) ? all : [.. all.Where(e => single[s.Number].Contains(e.Ref))];
             var left = asked.Where(e => !here.Contains(e.Ref)).ToList();
             var whole = asked.Count == all.Count && left.Count == all.Count;
@@ -82,9 +90,8 @@ public sealed class Looker(Book book, ICatalogue catalogue, ILibrary library, IR
     public async Task<(IReadOnlyList<EpisodeRef> Out, DateOnly? Next)> Out(TitleInfo t, IReadOnlyList<EpisodeRef> pieces, CancellationToken cancel)
     {
         if (t.Kind is TitleKind.Movie) return t.Released > book.Today ? ([], t.Released) : (pieces, null);
-        var all = new List<(EpisodeRef Ref, bool Out, DateOnly? Airs)>();
-        foreach (var n in pieces.Select(p => p.Season).Distinct()) all.AddRange(await Episodes(t, t.Seasons.FirstOrDefault(s => s.Number == n) ?? new(n, 0, null), cancel));
-        var later = all.Where(e => !e.Out && pieces.Contains(e.Ref)).ToList();
+        var all = await Episodes(t, [.. pieces.Select(p => p.Season).Distinct().Select(n => t.Seasons.FirstOrDefault(s => s.Number == n) ?? new(n, 0, null))], cancel);
+        var later = all.Values.SelectMany(e => e).Where(e => !e.Out && pieces.Contains(e.Ref)).ToList();
         return ([.. pieces.Except(later.Select(e => e.Ref))], later.Count == 0 ? null : later.Min(e => e.Airs) ?? book.Today.AddDays(7));
     }
 

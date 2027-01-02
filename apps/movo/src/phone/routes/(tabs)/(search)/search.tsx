@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { SearchBarCommands } from 'react-native-screens';
 import { usePerson } from '@/api/client';
+import { useSettled } from '@/api/library';
 import { useUnseen } from '@/api/play';
 import { useKnown, useMaker } from '@/api/titles';
 import type { MakerView, TitleCard } from '@/api/types';
@@ -25,10 +26,8 @@ import { Top } from '@/phone/parts/Top';
 export default function Search() { return usePad() ? <PadSearch /> : <OnPhone />; }
 
 function OnPhone() {
-  const from = useLocalSearchParams<{ q?: string; person?: string; at?: string }>(), me = usePerson(), field = useRef<SearchBarCommands>(null), quiet = useRef(0), [text, setText] = useState(''), [q, setQ] = useState(''), [exact, setExact] = useState(false), [person, setPerson] = useState<{ id: string; name: string } | null>(null);
+  const from = useLocalSearchParams<{ q?: string; person?: string; at?: string }>(), me = usePerson(), field = useRef<SearchBarCommands>(null), quiet = useRef(0), [text, setText] = useState(''), [q, setQ] = useSettled(text), [exact, setExact] = useState(false), [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const words = text.trim(), { shown, look } = useFinding(person ? '' : text, person ? '' : q, '', exact), bare = !shown.titles.length && !shown.people.length, [none, setNone] = useState('');
-  // No question with every letter, only when somebody pauses
-  useEffect(() => { const t = setTimeout(() => setQ(words), words ? 260 : 0); return () => clearTimeout(t); }, [words]);
   // Nothing before and nothing yet: what was said stays until the next answer, or it would blink with every letter
   useEffect(() => { if (!shown.asking) setNone(bare ? words : ''); }, [shown.asking, bare, words]);
   // And what was found stays until there is something else, instead of an empty page in between

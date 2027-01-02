@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { problem } from '@/api/client';
 import { secs, useIndexers } from '@/api/indexers';
-import { useSettled } from '@/api/library';
-import { tryOut, useQuality, useTitles } from '@/api/server';
+import { tryOut, useQuality } from '@/api/server';
+import { useTyped } from '@/api/titles';
 import type { OfferView, TitleKind } from '@/api/types';
 import { Button, Empty, Field, Group, Note, Pick, Poster, Row, Sheet, Tag } from '@/kit';
 import { CORNER, gb, Icon, LIFT, list, many, MONO, SIZE, T, useColours, useDark } from '@/look';
@@ -30,7 +30,7 @@ export function TrySheet({ id }: { id?: string }) {
   const judge = useMutation({ mutationFn: (qualityId: string) => tryOut({ titleId: title!.id, qualityId, season: title!.kind === 'series' ? Number(season) : null, indexerId: id ?? null, offers: run.data!.offers }) });
   const chosen = judge.variables ?? run.data?.qualityId ?? '', find = (t: Film, s = '1') => { judge.reset(); setTitle(t); setText(t.name); setSeason(s); run.mutate({ title: t, season: s, quality: chosen || null }); };
 
-  const q = fold(text), open = !!q && text !== title?.name, settled = useSettled(open ? text : ''), found = useTitles(settled), known = films ? FREE.filter((t) => fold(t.name).includes(q)) : [];
+  const q = fold(text), open = !!q && text !== title?.name, { words: settled, setWords, found, fresh } = useTyped(open ? text : ''), known = films ? FREE.filter((t) => fold(t.name).includes(q)) : [];
   const matches: Film[] = [...known, ...(settled ? found.data?.titles ?? [] : []).filter((t) => !known.some((k) => k.name === t.name && k.year === t.year))].slice(0, 5);
   const now = judge.data ?? run.data, offers = now?.offers ?? [], good = offers.filter((o) => o.fits), no = offers.filter((o) => !o.fits), [best, ...more] = good;
   const card = { backgroundColor: c.card, borderRadius: CORNER.card(SIZE.box), boxShadow: LIFT.card[dark ? 'dark' : 'light'] } as const;
@@ -42,7 +42,7 @@ export function TrySheet({ id }: { id?: string }) {
   );
   return (
     <Sheet title={only ? `Try ${only.name}` : 'Try a search'} cancel="Done">
-      <Field label="Movie or series" value={text} onChange={setText} hint="Type a title" go="search" onGo={() => { if (open && matches[0]) find(matches[0]); }} />
+      <Field label="Movie or series" value={text} onChange={setText} hint="Type a title" go="search" onGo={() => { if (!open) return; if (known.length || fresh) { if (matches[0]) find(matches[0]); } else setWords(text.trim()); }} />
       {open ? (
         matches.length > 0 ? <Group>{matches.map((t) => <Row key={t.id} icon={isFree(t) ? 'film' : undefined} img={isFree(t) ? undefined : <Poster id={t.id} title={t.name} size="s" quiet none={!t.hasPoster} />} title={t.name} sub={[t.year, t.kind === 'series' ? 'series' : 'movie'].filter(Boolean).join(', ')} onPress={() => find(t)} />)}</Group>
           : found.error ? <Note tone="need" title="The search didn't work">{problem(found.error)}</Note>

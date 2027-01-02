@@ -26,12 +26,13 @@ public sealed class MakeRoom(Db db, ILibrary library, ICatalogue catalogue, Fili
         var asked = page.Select(h => Task.Run(() => Ask(h, tight, cancel), cancel)).ToArray();
         await Task.WhenAny(Task.WhenAll(asked), Task.Delay(spots.Patience * 3, cancel));
         cancel.ThrowIfCancellationRequested();
+        var held = await library.Of([.. page.Select(h => h.TitleId)], cancel);
         var titles = new List<RoomTitle>();
         foreach (var (h, answer) in page.Zip(asked))
         {
             var title = Storage.Ref(h.TitleId, known, h.Files[0], folders);
             var said = answer.IsCompletedSuccessfully ? answer.Result : null;
-            var tags = known.GetValueOrDefault(h.TitleId) is { } brief && await library.Of(h.TitleId, cancel) is { } holding ? tagger(brief, holding.Outline()) : [];
+            var tags = known.GetValueOrDefault(h.TitleId) is { } brief && held.GetValueOrDefault(h.TitleId) is { } holding ? tagger(brief, holding.Outline()) : [];
             titles.Add(new(title, h.Size, string.Join(", ", tags.Where(t => t is not "hdr" && Tags.Quality.Contains(t)).Select(Tags.Name)), h.AddedAt, said is { Split: false } ? said.Free : 0,
                 busy.Contains(h.TitleId) ? "movo is putting files of it in place right now" : said is null ? "The disk didn't answer in time, so movo doesn't know what deleting it frees" : said.Lost ? "movo can't find its files right now" : said.Split ? "Part of it is on another disk. Delete it on its own page"
                     : said.Free == 0 ? "Deleting it frees nothing, because a download app still shares the same file" : null, said?.Mark ?? ""));

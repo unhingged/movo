@@ -1,7 +1,8 @@
 /* Finding titles, and the page of one, after web/src/slices/catalogue/api.ts: the same addresses and the same keys, so the server's messages fit both. */
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { api, queries, runs, useMe } from './client';
-import type { DiscoverFilters, DiscoverView, EpisodeView, Everybody, KnownTitle, MakerTitles, QualitySettings, RequestLists, ScoresView, SearchView, TitleCard, TitlePage, TitleView } from './types';
+import { api, ask, queries, runs, useMe } from './client';
+import { useSettled } from './library';
+import type { DiscoverFilters, DiscoverView, EpisodeView, Everybody, KnownTitle, MakerTitles, QualitySettings, RequestLists, ScoresView, SearchView, TitleCard, TitleKind, TitlePage, TitleView } from './types';
 
 export * from './makers';
 
@@ -39,16 +40,22 @@ export const years = (y: string) => (y === 'older' ? { year: '', until: 1979 } :
 export const useFind = (by: Narrow, best: boolean, enabled = true) => useInfiniteQuery({
   enabled,
   queryKey: ['titles', 'find', by, best],
-  queryFn: ({ pageParam }) => api<TitlePage>('GET', `/discover/find${query({ ...by, ...years(by.year), sort: best ? 'rating' : '', page: pageParam })}`),
+  queryFn: ({ pageParam, signal }) => ask<TitlePage>(`/discover/find${query({ ...by, ...years(by.year), sort: best ? 'rating' : '', page: pageParam })}`, signal),
   initialPageParam: 1,
   getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
   // While somebody goes through the filters, what was there before stays until the new titles come
   placeholderData: keepPreviousData,
 });
+/** Titles for what somebody types. fresh: the answer is for these very words. Until then the one before stays, and the key Search mustn't take the first of it. */
+export function useTyped(text: string, kind?: TitleKind) {
+  const [words, setWords] = useSettled(text);
+  const found = useQuery({ queryKey: ['titles', 'search', words, kind], queryFn: ({ signal }) => ask<SearchView>(`/discover/search${query({ q: words, kind })}`, signal), enabled: !!words, placeholderData: keepPreviousData });
+  return { words, setWords, found, fresh: words === text.trim() && !found.isPlaceholderData };
+}
 /** More results by scrolling. where is a kind, 'people' or 'library'. */
 export const useLook = (q: string, where: string, exact: boolean, on = true) => useInfiniteQuery({
   queryKey: ['titles', 'search', q, 'pages', where, exact],
-  queryFn: ({ pageParam }) => api<SearchView>('GET', `/discover/search${query({ q, ...(where === 'movie' || where === 'series' ? { kind: where } : { only: where }), exact, page: pageParam })}`),
+  queryFn: ({ pageParam, signal }) => ask<SearchView>(`/discover/search${query({ q, ...(where === 'movie' || where === 'series' ? { kind: where } : { only: where }), exact, page: pageParam })}`, signal),
   initialPageParam: 1,
   getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
   enabled: !!q && on,

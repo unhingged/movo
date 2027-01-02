@@ -59,7 +59,9 @@ describe('The workflows at Expo', () => {
   });
   test('give nothing to a store that nobody has looked into', () => {
     const gives = jobs.filter((j) => j.type === 'submit' || j.type === 'testflight');
-    expect(gives.map((j) => j.params.profile).sort()).toEqual(['appletv', 'iphone']);
+    // A second try for each, which only comes when the first one failed
+    expect(gives.filter((j) => !j.if).map((j) => j.params.profile).sort()).toEqual(['appletv', 'iphone']);
+    expect(gives.filter((j) => j.if).map((j) => [j.params.profile, j.after, j.if]).sort()).toEqual(['appletv', 'iphone'].map((of) => [of, ['testflight'], "${{ after.testflight.status == 'failure' }}"]));
     for (const j of gives) {
       const of = j.params.profile as string;
       // The other type asks for a paid plan at Expo

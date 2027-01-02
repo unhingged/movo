@@ -74,3 +74,14 @@ jobs:
     params:
       build_id: ${{ needs.appletv.outputs.build_id }}
       profile: appletv
+
+  testflight_again:
+    name: TestFlight, second try
+    needs: [appletv, look_appletv]
+    after: [testflight]
+    # Apple's own program sometimes says that it doesn't know the app, and takes the very same file minutes later
+    if: ${{ after.testflight.status == 'failure' }}
+    type: submit
+    params:
+      build_id: ${{ needs.appletv.outputs.build_id }}
+      profile: appletv

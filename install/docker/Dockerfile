@@ -31,6 +31,8 @@ COPY --from=server --chown=1000:1000 /out/config /config
 COPY --from=server /out/app /app
 # The words movo knows as --data, --port and --listen. "movo new-password owner" finds them here too
 ENV DATA=/config PORT=6686 LISTEN=any ASPNETCORE_HTTP_PORTS= DOTNET_EnableDiagnostics=0
+# Otherwise .NET counts what runs most and compiles it once more. That takes a small server about 20 MB and more work after the start, and saves it less than a millisecond a page
+ENV DOTNET_TieredPGO=0
 USER 1000:1000
 WORKDIR /config
 VOLUME /config

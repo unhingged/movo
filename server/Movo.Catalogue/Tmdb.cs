@@ -134,9 +134,9 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     // ---------- Asking ----------
 
     /// <summary>Null when TMDB says there is no such thing. Throws a <see cref="Problem"/> when nobody can tell. The answer is kept under the path, also when the question has become a longer one since.</summary>
-    async Task<Told<T>?> Get<T>(string path, Func<T, TimeSpan> fresh, Func<T, IEnumerable<Known>>? about, Func<T, Task<T>>? trim, CancellationToken cancel, string? question = null, Func<T, Company>? company = null) where T : class
+    async Task<Told<T>?> Get<T>(string path, Func<T, TimeSpan> fresh, Func<T, IEnumerable<Known>>? about, Func<T, Task<T>>? trim, CancellationToken cancel, string? question = null, Func<T, Company>? company = null, IReadOnlyDictionary<string, Answer>? had = null) where T : class
     {
-        var row = await Kept(path, cancel);
+        var row = had is null ? await Kept(path, cancel) : had.GetValueOrDefault(path);
         var now = clock.GetUtcNow();
         var kept = row is not null && now - row.At < Oldest ? JsonSerializer.Deserialize<T>(row.Json, Snake) : null;
         if (kept is not null && now - row!.At < fresh(kept)) return new(kept, null);
@@ -171,6 +171,29 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         if (Waiting(f => f.Path == path) is { } fresh) return new() { Key = path, Json = fresh.Json, At = fresh.At };
         await using var db = await dbs.CreateDbContextAsync(cancel);
         return await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == path, cancel);
+    }
+
+    /// <summary>What is kept under many paths, in one question.</summary>
+    async Task<Dictionary<string, Answer>> Kept(IEnumerable<string> paths, CancellationToken cancel)
+    {
+        NoWait();
+        string[] all = [.. paths.Distinct()];
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var kept = all.Length == 0 ? [] : await db.Set<Answer>().AsNoTracking().Where(a => EF.Parameter(all).Contains(a.Key)).ToDictionaryAsync(a => a.Key, cancel);
+        lock (unsaved) if (unsaved.Count > 0) foreach (var path in all) if (unsaved.GetValueOrDefault(path) is { } fresh) kept[path] = new() { Key = path, Json = fresh.Json, At = fresh.At };
+        return kept;
+    }
+
+    /// <summary>A few at once, because TMDB may have to be asked for some. What can't be had, or not in time, isn't in it.</summary>
+    static async Task<IReadOnlyDictionary<TKey, T>> Each<TKey, T>(IEnumerable<TKey> which, Func<TKey, Task<T>> ask) where TKey : notnull
+    {
+        var all = new ConcurrentDictionary<TKey, T>();
+        await Parallel.ForEachAsync(which, new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (one, _) =>
+        {
+            try { all[one] = await ask(one); }
+            catch (Exception e) when (e is Problem or OperationCanceledException) { }
+        });
+        return all;
     }
 
     /// <summary>The status is null when TMDB can't be reached or talks nonsense.</summary>
@@ -517,13 +540,26 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     }))).Value;
 
     /// <summary>The pages of these titles that movo has already, however old. Nobody is asked.</summary>
-    public async Task<IReadOnlyDictionary<string, Full>> Had(IReadOnlyCollection<string> titleIds, CancellationToken cancel)
+    public Task<IReadOnlyDictionary<string, Full>> Had(IReadOnlyCollection<string> titleIds, CancellationToken cancel) => Had(titleIds, """
+        SELECT "Key", "Json" FROM "CatalogueAnswers" WHERE "Key" IN (SELECT value FROM json_each({0}))
+        """, cancel);
+
+    /// <summary>The same with nothing in it but how long a title is: its minutes and its seasons. SQLite takes that out, because a page is large and a search can find hundreds of titles.</summary>
+    public Task<IReadOnlyDictionary<string, Full>> Lengths(IReadOnlyCollection<string> titleIds, CancellationToken cancel) => Had(titleIds, """
+        SELECT "Key", json_object('runtime', json_extract("Json", '$.runtime'), 'episode_run_time', json_extract("Json", '$.episode_run_time'),
+            'last_episode_to_air', json_object('runtime', json_extract("Json", '$.last_episode_to_air.runtime')), 'seasons', json_extract("Json", '$.seasons')) AS "Json"
+        FROM "CatalogueAnswers" WHERE "Key" IN (SELECT value FROM json_each({0}))
+        """, cancel);
+
+    sealed class Piece { public string Key { get; init; } = ""; public string Json { get; init; } = ""; }
+
+    async Task<IReadOnlyDictionary<string, Full>> Had(IReadOnlyCollection<string> titleIds, string sql, CancellationToken cancel)
     {
         if (titleIds.Count == 0) return new Dictionary<string, Full>();
         NoWait();
         var paths = titleIds.Distinct().ToDictionary(AboutPath);
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        var said = await db.Set<Answer>().AsNoTracking().Where(a => paths.Keys.Contains(a.Key)).ToDictionaryAsync(a => a.Key, a => a.Json, cancel);
+        var said = (await db.Database.SqlQueryRaw<Piece>(sql, JsonSerializer.Serialize(paths.Keys)).ToListAsync(cancel)).ToDictionary(a => a.Key, a => a.Json);
         lock (unsaved) foreach (var fresh in unsaved.Values) if (paths.ContainsKey(fresh.Path)) said[fresh.Path] = fresh.Json;
         return said.ToDictionary(a => paths[a.Key], a => JsonSerializer.Deserialize<Full>(a.Value, Snake)!);
     }
@@ -553,7 +589,19 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
 
     /// <param name="words">For the page: also what happens in each episode, which an older movo didn't keep.</param>
     public Task<Told<SeasonAnswer>?> Season(string titleId, int season, CancellationToken cancel, bool words = false) =>
-        Get<SeasonAnswer>($"tv/{Read(titleId).Id}/season/{season}?{English}", s => words && !s.Said ? TimeSpan.Zero : Day * 2, null, s => Task.FromResult(s.Trim()), cancel);
+        Season(titleId, season, null, cancel, words);
+
+    /// <summary>Many of them, with one look at what is kept.</summary>
+    public async Task<IReadOnlyDictionary<SeasonRef, SeasonAnswer?>> Seasons(IReadOnlyCollection<SeasonRef> seasons, CancellationToken cancel)
+    {
+        var had = await Kept(seasons.Select(s => SeasonPath(s.TitleId, s.Season)), cancel);
+        return await Each(seasons.Distinct(), async s => (await Season(s.TitleId, s.Season, had, cancel))?.Value);
+    }
+
+    Task<Told<SeasonAnswer>?> Season(string titleId, int season, IReadOnlyDictionary<string, Answer>? had, CancellationToken cancel, bool words = false) =>
+        Get<SeasonAnswer>(SeasonPath(titleId, season), s => words && !s.Said ? TimeSpan.Zero : Day * 2, null, s => Task.FromResult(s.Trim()), cancel, had: had);
+
+    static string SeasonPath(string titleId, int season) => $"tv/{Read(titleId).Id}/season/{season}?{English}";
 
     public async Task<Told<List<Item>>> Search(TitleKind? kind, string words, int? year, int page, CancellationToken cancel) => List(await Look(kind is { } k ? Kind(k) : "multi", words, year, page, cancel));
 

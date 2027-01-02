@@ -82,6 +82,17 @@ jobs:
       build_id: ${{ needs.iphone.outputs.build_id }}
       profile: iphone
 
+  testflight_again:
+    name: TestFlight, second try
+    needs: [iphone, look_iphone]
+    after: [testflight]
+    # Apple's own program sometimes says that it doesn't know the app, and takes the very same file minutes later
+    if: ${{ after.testflight.status == 'failure' }}
+    type: submit
+    params:
+      build_id: ${{ needs.iphone.outputs.build_id }}
+      profile: iphone
+
   android:
     name: Android phones and tablets
     needs: [check]

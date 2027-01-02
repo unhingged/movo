@@ -1,4 +1,4 @@
-import { useId, type HTMLInputAutoCompleteAttribute, type HTMLInputTypeAttribute, type MouseEventHandler, type ReactNode } from 'react';
+import { useId, type HTMLInputAutoCompleteAttribute, type HTMLInputTypeAttribute, type KeyboardEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { Go } from './Go';
 import type { IconName } from './icons';
 import { Icon } from './pieces';
@@ -110,9 +110,14 @@ interface FieldProps {
   end?: ReactNode;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** For a search: Enter doesn't wait for a pause. */
+  onEnter?: (words: string) => void;
 }
 
-export function Field({ label, value, onChange, hint, help, error, options, type = 'text', mode, auto = 'off', end, disabled, autoFocus }: FieldProps) {
+/** Enter, pressed once. Not the one that only ends an accent or a word that is still being put together. */
+export const enters = (e: KeyboardEvent) => e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing;
+
+export function Field({ label, value, onChange, hint, help, error, options, type = 'text', mode, auto = 'off', end, disabled, autoFocus, onEnter }: FieldProps) {
   const id = useId(), told = { 'aria-invalid': !!error || undefined, 'aria-describedby': error || help ? `${id}-t` : undefined };
   return (
     <div className={`field ${error ? 'wrong' : ''}`}>
@@ -124,7 +129,7 @@ export function Field({ label, value, onChange, hint, help, error, options, type
             <Icon name="updown" />
           </>
         ) : (
-          <input id={id} type={type} value={value} placeholder={hint} inputMode={mode} autoComplete={auto} autoCapitalize="off" spellCheck={false} disabled={disabled} data-first={autoFocus || undefined} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} {...told} />
+          <input id={id} type={type} value={value} placeholder={hint} inputMode={mode} autoComplete={auto} autoCapitalize="off" spellCheck={false} disabled={disabled} data-first={autoFocus || undefined} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} onKeyDown={onEnter && ((e) => { if (enters(e)) { e.preventDefault(); onEnter(value.trim()); } })} {...told} />
         )}
         {end}
       </span>

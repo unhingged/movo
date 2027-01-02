@@ -113,7 +113,8 @@ async function works(base: string) {
 export async function call(method: Method, path: `/${string}`, { body, headers, base = session().base ?? '', as = token(), quick, short, signal }: How = {}): Promise<{ data: unknown; headers: Headers }> {
   if (as) await sure(base, !quick);
   const stop = new AbortController(), late = setTimeout(() => stop.abort(), quick ? TIMES.EACH : 30_000), end = () => stop.abort();
-  signal?.addEventListener('abort', end);
+  // It may have been taken back while the address was proven
+  if (signal?.aborted) end(); else signal?.addEventListener('abort', end);
   let answer: Said;
   try {
     // The cookie is for browsers. Here the sign-in lies in the device's safe
@@ -163,6 +164,8 @@ async function told<T>(asks: () => Promise<T>, patient: boolean): Promise<T> {
 }
 /** api<PersonView[]>('GET', '/people') */
 export const api = <T = void>(method: Method, path: `/${string}`, body?: unknown, how: Omit<How, 'body'> = {}): Promise<T> => told(async () => (await call(method, path, { ...how, body })).data as T, !how.quick);
+/** A question that changes with what somebody types or chooses. Once nobody waits for it any more it stops, here and on the server: queryFn: ({ signal }) => ask(path, signal). */
+export const ask = <T,>(path: `/${string}`, signal: AbortSignal) => api<T>('GET', path, undefined, { signal });
 
 /** The message for one field, or for no field in particular when `field` is left out. */
 export function problem(error: unknown, field: string | null = null): string | undefined {

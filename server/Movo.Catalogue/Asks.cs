@@ -159,28 +159,51 @@ public sealed partial class Asks(IDbContextFactory<Db> dbs, IServiceScopeFactory
         await using var scope = scopes.CreateAsyncScope();
         var facts = scope.ServiceProvider.GetRequiredService<IReleases>().Read;
         using var few = new SemaphoreSlim(8);
-        return await Task.WhenAll(heaps.Select(async h =>
+        var clues = await Each(heaps, h => Look(h, state, facts, brief, cancel));
+        var had = (await tmdb.Lengths([.. clues.SelectMany(c => c.Compare).Select(g => g.Id).Distinct()], cancel)).ToDictionary(f => f.Key, f => Titles.Minutes(f.Value));
+        var inside = brief ? [] : await Inside([.. heaps.Select(h => h.Files[0].Path)], cancel);
+        return await Each(clues, c => View(c, state, cards, facts, had, inside, brief, cancel));
+
+        Task<B[]> Each<A, B>(IEnumerable<A> all, Func<A, Task<B>> one) => Task.WhenAll(all.Select(async a =>
         {
             await few.WaitAsync(cancel);
-            try { return await View(h, state, cards, facts, brief, cancel); }
+            try { return await one(a); }
             finally { few.Release(); }
         }));
     }
 
-    async Task<AskView> View(Heap h, State state, Dictionary<string, TitleCard> cards, Func<string, ReleaseFacts> facts, bool brief, CancellationToken cancel)
+    /// <summary>What the names and the file itself say. Compare are the titles whose length helps to decide.</summary>
+    sealed record Clue(Heap Heap, IReadOnlyList<Known> Guesses, string Read, int? Year, int? Season, Known? Lead, int? Minutes, IReadOnlyList<Known> Compare);
+
+    async Task<Clue> Look(Heap h, State state, Func<string, ReleaseFacts> facts, bool brief, CancellationToken cancel)
     {
-        await using var db = await dbs.CreateDbContextAsync(cancel);
-        var (first, folder, count) = (h.Files[0], h.Folder, h.Files.Count);
+        var (first, folder) = (h.Files[0], h.Folder);
         var guesses = Guesses(h.About, state.Known);
         var names = scan.Candidates(folder, [new() { FolderId = folder.Id, Path = first.Path, SetId = first.SetId, Facts = Sets.Nothing }], facts);
         var year = names.Select(n => n.Year).FirstOrDefault(y => y is not null);
-        var read = guesses.Count == 0 && count > 1 && Pile(folder, first.Path, state.Taken, state.Straight) is { } heap ? Path.GetFileName(heap) : h.About?.Read is { Length: > 0 } said ? said : names.FirstOrDefault()?.Name ?? Disc.Stem(first.Path);
+        var read = guesses.Count == 0 && h.Files.Count > 1 && Pile(folder, first.Path, state.Taken, state.Straight) is { } heap ? Path.GetFileName(heap) : h.About?.Read is { Length: > 0 } said ? said : names.FirstOrDefault()?.Name ?? Disc.Stem(first.Path);
         var season = folder.Kind is TitleKind.Series ? Names.Episodes(Disc.Stem(first.Path), Sets.Folders(folder, first.Path), facts)?.Season : null;
         var lead = Lead(read, year, guesses);
-        var film = folder.Kind is TitleKind.Movie;
         // A series has as many lengths as episodes, and two files of one film are its halves or two copies
-        var minutes = film && count == 1 ? await Length(first, cancel) : null;
-        var runs = film && count == 1 && (minutes is not null || lead is not null && !brief) ? await Task.WhenAll((lead is null ? guesses : [lead]).Select(async g => (g.Id, Minutes: await Runs(g.Id, cancel)))) : [];
+        var alone = folder.Kind is TitleKind.Movie && h.Files.Count == 1;
+        var minutes = alone ? await Length(first, cancel) : null;
+        return new(h, guesses, read, year, season, lead, minutes, !alone || minutes is null && (lead is null || brief) ? [] : lead is null ? guesses : [lead]);
+    }
+
+    /// <summary>The picture of these files, as far as movo looked into them.</summary>
+    async Task<Dictionary<string, int?>> Inside(string[] paths, CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        return (await db.Set<HeldRow>().AsNoTracking().Where(r => EF.Parameter(paths).Contains(r.Path)).Select(r => new { r.Path, r.Facts }).ToListAsync(cancel)).ToDictionary(r => r.Path, r => r.Facts.Resolution);
+    }
+
+    /// <param name="had">How long the titles run, as far as movo has them.</param>
+    async Task<AskView> View(Clue clue, State state, Dictionary<string, TitleCard> cards, Func<string, ReleaseFacts> facts, Dictionary<string, int?> had, Dictionary<string, int?> inside, bool brief, CancellationToken cancel)
+    {
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        var (h, guesses, read, year, season, lead, minutes, compare) = clue;
+        var (first, folder, count, film) = (h.Files[0], h.Folder, h.Files.Count, h.Folder.Kind is TitleKind.Movie);
+        var runs = await Task.WhenAll(compare.Select(async g => (g.Id, Minutes: had.GetValueOrDefault(g.Id) ?? await Runs(g.Id, cancel))));
         var fit = minutes is { } own ? runs.Where(r => r.Minutes is { } m && SameLength(own, m)).ToList() : [];
         var lasts = lead is null ? null : runs.FirstOrDefault(r => r.Id == lead.Id).Minutes;
 
@@ -190,7 +213,7 @@ public sealed partial class Asks(IDbContextFactory<Db> dbs, IServiceScopeFactory
         var whole = brief ? null : Whole(folder, first.Path, state.Taken) is { } w && !w.Equals(folder.Path, StringComparison.Ordinal)
             ? new AskFolder(w, Path.GetFileName(w), await LeftOut.Below(db, folder.Id, w).CountAsync(r => r.State == FileState.New || r.State == FileState.Unsure, cancel)) : null;
         return new(first.SetId, h.Sets, folder.Kind, read, year, season, string.Join('/', Path.GetRelativePath(folder.Path, Disc.Shown(first.Path)).Split(Path.DirectorySeparatorChar).Prepend(root)), count, h.Files.Sum(f => f.Size),
-            Scan.Facts(first.Path, facts).Resolution ?? (brief ? null : (await db.Set<HeldRow>().AsNoTracking().Where(r => r.FolderId == first.FolderId && r.Path == first.Path).Select(r => r.Facts).FirstOrDefaultAsync(cancel))?.Resolution), [.. guesses.Where(g => cards.ContainsKey(g.Id)).OrderByDescending(g => g.Id == lead?.Id).Select(g => cards[g.Id])], lead?.Id, lead is null && fit.Count == 1 ? fit[0].Id : null, Why())
+            Scan.Facts(first.Path, facts).Resolution ?? inside.GetValueOrDefault(first.Path), [.. guesses.Where(g => cards.ContainsKey(g.Id)).OrderByDescending(g => g.Id == lead?.Id).Select(g => cards[g.Id])], lead?.Id, lead is null && fit.Count == 1 ? fit[0].Id : null, Why())
         {
             Together = h.Together, Minutes = minutes, Runs = lasts, Folder = dir, Near = near, NearMore = more, Leave = whole,
             Inside = [.. h.Files.Take(100).Select(f => new AskFile(Path.GetFileName(Disc.Shown(f.Path)), f.Size))],

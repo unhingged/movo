@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { api, problem } from '../../api/client';
 import type { IndexerView, OfferView, TitleKind, TryResult } from '../../api/types';
 import { Button, Empty, Field, Group, Icon, list, many, Note, Poster, Row, Sheet, Tag } from '../../kit';
-import { facts, secs, useIndexers, useQuality, useTitles } from './api';
+import { useTyped } from '../catalogue/api';
+import { facts, secs, useIndexers, useQuality } from './api';
 import { Asking } from './Steps';
 
 /** id: as the catalogue has it, or one of the films Internet Archive is known for. */
@@ -26,16 +27,12 @@ export function TrySheet({ only, onClose, onAdd }: { only?: IndexerView; onClose
   const judge = useMutation({ mutationFn: (qualityId: string) => send({ qualityId, offers: run.data!.offers }) });
   const chosen = judge.variables ?? run.data?.qualityId ?? '', find = (t: Pick, s = '1') => { judge.reset(); setTitle(t); setText(t.name); setSeason(s); run.mutate({ title: t, season: s, quality: chosen || null }); };
 
-  const q = fold(text).trim(), open = !!q && text !== title?.name, { settled, found } = useTitles(open ? text : '');
+  const q = fold(text).trim(), open = !!q && text !== title?.name, { words: settled, setWords, found, fresh } = useTyped(open ? text : '');
   const known = films ? FREE.filter((t) => fold(t.name).includes(q)) : [], same = (a: Pick, b: Pick) => a.name === b.name && a.year === b.year;
   const matches: Pick[] = [...known, ...(settled ? found.data?.titles ?? [] : []).filter((t) => !known.some((k) => same(k, t)))].slice(0, 5);
 
   const now = judge.data ?? run.data, offers = now?.offers ?? [], good = offers.filter((o) => o.fits), no = offers.filter((o) => !o.fits), [best, ...more] = good;
-  const search = (
-    <div onKeyDown={(e) => { if (e.key === 'Enter' && open && matches[0]) { e.preventDefault(); find(matches[0]); } }}>
-      <Field label="Movie or series" value={text} onChange={setText} hint="Type a title" />
-    </div>
-  );
+  const search = <Field label="Movie or series" value={text} onChange={setText} onEnter={(words) => { if (!open) return; if (known.length || fresh) { if (matches[0]) find(matches[0]); } else setWords(words); }} hint="Type a title" />;
 
   return (
     <Sheet title={only ? `Try ${only.name}` : 'Try a search'} size="l" onClose={onClose} cancel="Done">

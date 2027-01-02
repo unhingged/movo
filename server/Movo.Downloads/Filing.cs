@@ -41,54 +41,60 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
     public static ReleaseFacts? Main(IReadOnlyList<Inside> files) =>
         files.Where(f => f.Kind is InsideKind.Video).OrderByDescending(f => f.Size).FirstOrDefault()?.Facts;
 
-    public async Task<LibraryFolder?> FolderFor(Job job, CancellationToken cancel)
-    {
-        var folders = await where.Folders(cancel);
-        return folders.FirstOrDefault(f => f.Id == job.FolderId && f.Kind == job.Real.Kind) ?? Where.For(folders, job.Real.Kind, job.Tags);
-    }
+    public static LibraryFolder? FolderFor(Job job, IReadOnlyList<LibraryFolder> folders) => folders.FirstOrDefault(f => f.Id == job.FolderId && f.Kind == job.Real.Kind) ?? Where.For(folders, job.Real.Kind, job.Tags);
+
+    /// <summary>What a plan goes by, read once for all the downloads a page shows. Everywhere are the files of the whole library: only read when somebody really needs them, because that takes long.</summary>
+    public sealed record Ground(IReadOnlyList<LibraryFolder> Folders, AfterDownload After, bool Rewound, IReadOnlyDictionary<string, Holding> Held, ILookup<string, Filed> Filed, IReadOnlyDictionary<string, RequestView> Open, Lazy<Task<(string TitleId, string Path)[]>> Everywhere);
+
+    public Task<Ground> Look(IReadOnlyCollection<Job> jobs, CancellationToken cancel) => Look([.. jobs.Select(j => j.Real.Id).Distinct()], jobs, cancel);
+
+    async Task<Ground> Look(string[] ids, IReadOnlyCollection<Job> jobs, CancellationToken cancel) =>
+        new(await where.Folders(cancel), (await settings.Get<Places>(cancel)).After, (await settings.Get<Rewound>(cancel)).At is not null, await library.Of(ids, cancel),
+            (await db.Set<Filed>().AsNoTracking().Where(f => ids.Contains(f.TitleId)).ToListAsync(cancel)).ToLookup(f => f.TitleId), await asked.Open(jobs, cancel), new(async () =>
+                [.. (await library.All(cancel)).SelectMany(h => h.Files.Select(f => (h.TitleId, f.Path))), .. (await db.Set<Filed>().AsNoTracking().Select(f => new { f.TitleId, f.Path }).ToListAsync(cancel)).Select(f => (f.TitleId, f.Path))]));
 
     /// <summary>The folder a title has, or gets, inside a library folder. One that is there already is used again, so a series never falls apart into two.</summary>
-    async Task<string> TitleFolder(TitleInfo title, string folder, CancellationToken cancel)
+    static async Task<string> TitleFolder(TitleInfo title, string folder, Ground on)
     {
         string? Under(string path) => Disk.Inside(path, folder) && Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar) is [var first, _, ..] ? first : null;
-        var own = (await library.Of(title.Id, cancel))?.Files.Select(f => f.Path) ?? [];
-        var filed = await db.Set<Filed>().AsNoTracking().ToListAsync(cancel);
-        if (own.Concat(filed.Where(f => f.TitleId == title.Id).Select(f => f.Path)).Select(Under).FirstOrDefault(f => f is not null) is { } there) return Path.Combine(folder, there);
+        var own = on.Held.GetValueOrDefault(title.Id)?.Files.Select(f => f.Path) ?? [];
+        if (own.Concat(on.Filed[title.Id].Select(f => f.Path)).Select(Under).FirstOrDefault(f => f is not null) is { } there) return Path.Combine(folder, there);
 
         var name = Path.Combine(folder, Names.Folder(title));
-        var others = (await library.All(cancel)).Where(h => h.TitleId != title.Id).SelectMany(h => h.Files).Select(f => f.Path).Concat(filed.Where(f => f.TitleId != title.Id).Select(f => f.Path));
-        return Directory.Exists(name) && others.Any(p => Disk.Inside(p, name)) ? Path.Combine(folder, Names.FolderWithNumber(title)) : name;
+        return Directory.Exists(name) && (await on.Everywhere.Value).Any(f => f.TitleId != title.Id && Disk.Inside(f.Path, name)) ? Path.Combine(folder, Names.FolderWithNumber(title)) : name;
     }
 
     /// <summary>Where the title would go, for a screen.</summary>
-    public async Task<string?> Goes(Job job, CancellationToken cancel) => await FolderFor(job, cancel) is { } folder ? await TitleFolder(job.Real, folder.Path, cancel) : null;
+    public static async Task<string?> Goes(Job job, Ground on) => FolderFor(job, on.Folders) is { } folder ? await TitleFolder(job.Real, folder.Path, on) : null;
 
     /// <summary>The library folder it belongs in, when movo can put files there now.</summary>
-    public async Task<LibraryFolder> Ready(Job job, CancellationToken cancel)
+    public async Task<LibraryFolder> Ready(Job job, CancellationToken cancel) => Ready(job, await where.Folders(cancel));
+
+    static LibraryFolder Ready(Job job, IReadOnlyList<LibraryFolder> folders)
     {
-        var folder = await FolderFor(job, cancel) ?? throw new Problem("client", $"There is no folder for {(job.Real.Kind is TitleKind.Movie ? "movies" : "series")} yet. Add one under Settings, Folders.");
+        var folder = FolderFor(job, folders) ?? throw new Problem("client", $"There is no folder for {(job.Real.Kind is TitleKind.Movie ? "movies" : "series")} yet. Add one under Settings, Folders.");
         if (Disk.WhyNot(folder.Path) is { } why) throw new Problem("client", why == "gone" ? $"{folder.Path} isn't there. Connect its disk again, or choose another folder." : $"movo may not write to {folder.Path}. Give the account it runs as access to it.");
         return folder;
     }
 
+    public async Task<IReadOnlyList<Placement>> Plan(Job job, CancellationToken cancel) => await Plan(job, await Look([job], cancel), cancel);
+
     /// <summary>What would happen to each file. Nothing is touched yet. Throws a <see cref="Problem"/> when there is no folder to go to.</summary>
-    public async Task<IReadOnlyList<Placement>> Plan(Job job, CancellationToken cancel)
+    public async Task<IReadOnlyList<Placement>> Plan(Job job, Ground on, CancellationToken cancel)
     {
         var title = job.Real;
-        var folder = await Ready(job, cancel);
+        var folder = Ready(job, on.Folders);
 
-        var home = await TitleFolder(title, folder.Path, cancel);
-        var filed = await db.Set<Filed>().AsNoTracking().Where(f => f.TitleId == title.Id && f.JobId != job.Id).ToListAsync(cancel);
+        var home = await TitleFolder(title, folder.Path, on);
+        var filed = on.Filed[title.Id].Where(f => f.JobId != job.Id).ToList();
         // A film somebody changed since stays, and what is called like it stays with it
         string[] keeps = [.. filed.Where(f => f.Kind is InsideKind.Video && File.Exists(f.Path) && !f.StillOurs).Select(f => Path.ChangeExtension(f.Path, null))];
         filed.RemoveAll(f => File.Exists(f.Path) && !f.StillOurs || keeps.Any(k => f.Path.StartsWith(k + ".", StringComparison.OrdinalIgnoreCase)));
-        var after = (await settings.Get<Places>(cancel)).After;
-        var how = job.Before is not null ? How.Move : job.Files.Count == 0 ? How.Copy : Where.How(after, job, job.Files[0].Root, folder.Path);
+        var how = job.Before is not null ? How.Move : job.Files.Count == 0 ? How.Copy : Where.How(on.After, job, job.Files[0].Root, folder.Path);
         var plan = new List<Placement>();
 
         // A restored backup doesn't know what was filed after it was made, so the same file may be in its place already
-        var rewound = (await settings.Get<Rewound>(cancel)).At is not null;
-        async Task<bool> There(Inside file, string to) => rewound && file.Full != to && (Disk.SameFile(file.Full, to) || await Disk.SameContent(file.Full, to, cancel));
+        async Task<bool> There(Inside file, string to) => on.Rewound && file.Full != to && (Disk.SameFile(file.Full, to) || await Disk.SameContent(file.Full, to, cancel));
 
         // A name is free when nothing is there, or only a file of movo's own that this one replaces
         async Task<(string To, bool There)> Free(Inside file, string stem, string ending, IReadOnlyList<string> takes)
@@ -130,8 +136,8 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             return plan;
         }
 
-        var have = (await library.Of(title.Id, cancel))?.Files.SelectMany(f => f.Episodes).ToHashSet() ?? [];
-        var agreed = await asked.Of(job, cancel);
+        var have = on.Held.GetValueOrDefault(title.Id)?.Files.SelectMany(f => f.Episodes).ToHashSet() ?? [];
+        var agreed = asked.Among(job, on.Open);
         // Nothing of what was asked for is inside. movo only gets here when somebody looked at that and said yes
         if (!job.Files.SelectMany(f => f.Episodes).Any(agreed)) agreed = _ => true;
         bool Wanted(EpisodeRef e) => job.Before is not null || job.RequestId.Length > 0 && (job.Seasons.Count + job.Episodes.Count == 0 || job.Seasons.Contains(e.Season) || job.Episodes.Contains(e)) || !have.Contains(e) && agreed(e);
@@ -155,10 +161,11 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
     /// <summary>Films and episodes of this title that came into the library after the download was asked for, and that this database doesn't count to another one. Empty when something that was asked for is missing.</summary>
     public async Task<IReadOnlyList<Placement>> Arrived(Job job, Func<string, ReleaseFacts> read, CancellationToken cancel)
     {
-        var noted = (await db.Set<Filed>().AsNoTracking().Where(f => f.TitleId == job.Real.Id && f.JobId != job.Id).ToListAsync(cancel)).Where(f => f.StillOurs).Select(f => f.Path).ToHashSet();
+        var on = await Look([job], cancel);
+        var noted = on.Filed[job.Real.Id].Where(f => f.JobId != job.Id && f.StillOurs).Select(f => f.Path).ToHashSet();
         var came = new List<Inside>();
-        foreach (var folder in (await where.Folders(cancel)).Where(f => f.Kind == job.Real.Kind))
-            if (await TitleFolder(job.Real, folder.Path, cancel) is var home && Directory.Exists(home))
+        foreach (var folder in on.Folders.Where(f => f.Kind == job.Real.Kind))
+            if (await TitleFolder(job.Real, folder.Path, on) is var home && Directory.Exists(home))
                 came.AddRange((await Contents.Look(home, Contents.All(home), job.Real, job.Name, read, catalogue, cancel)).Where(f => f.Kind is InsideKind.Video && !noted.Contains(f.Full) && Disk.Came(f.Full) >= job.At));
         var episodes = came.SelectMany(f => f.Episodes).ToHashSet();
         return job.Episodes.All(episodes.Contains) && job.Seasons.All(s => episodes.Any(e => e.Season == s)) ? [.. came.Select(f => new Placement(f.Full, f.Full, How.Link, f.Size, f.Kind, f.Episodes, f.Facts) { Done = true, Stamp = Disk.Stamp(f.Full) })] : [];
@@ -419,7 +426,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             if (part.Key is not { } root || Disk.SameFolder(root, to.Path) && holding.TitleId == title.Id) continue;
             if (part.FirstOrDefault(f => Disk.Linked(f.Path, root)) is { } linked) throw new Problem("linked", $"{linked.Path} is reached through a link, so movo leaves it where it is. Move it where it really is.");
             var own = Own([.. part.Select(f => f.Path)], root);
-            home ??= await TitleFolder(title, to.Path, cancel);
+            home ??= await TitleFolder(title, to.Path, await Look([title.Id], [], cancel));
             // A folder with a name of its own keeps it, unless somebody has that name there already
             var target = holding.TitleId == title.Id && own is not null && Path.Combine(to.Path, Path.GetFileName(own)) is var same && (Disk.SameFolder(same, home) || !Path.Exists(same)) && !Directory.Exists(home) ? same : home;
             if (part.FirstOrDefault(f => IsDisc(f.Path)) is { } disc)

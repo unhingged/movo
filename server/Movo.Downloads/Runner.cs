@@ -114,9 +114,11 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
 
     async Task<Job?> Load(string id, CancellationToken cancel)
     {
-        if (await Jobs.FindAsync([id], cancel) is not { } job) return null;
-        await db.Entry(job).ReloadAsync(cancel);
-        return job;
+        // One that this round has seen already may have changed since. Any other is read now, and once is enough: this happens every few seconds for everything in the download apps
+        var seen = Jobs.Local.FindEntry(id);
+        if (seen is null) return await Jobs.FindAsync([id], cancel);
+        await seen.ReloadAsync(cancel);
+        return seen.State is EntityState.Detached ? null : seen.Entity;
     }
 
     async Task<bool> Step(Job job, SavedApp app, IReadOnlyList<Download> list, CancellationToken cancel)

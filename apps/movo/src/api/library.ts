@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, runs, useMe } from './client';
+import { api, ask, runs, useMe } from './client';
 import type { CatalogueView, LibraryFolderView, LibraryView, ScanView } from './types';
 
 /* What is at home. The keys are those of the web app, so the server's messages fit both. */
@@ -13,7 +13,7 @@ const query = (all: Record<string, string | number | boolean>) => { const p = ne
 
 export const libraryQuery = (by: Shown) => infiniteQueryOptions({
   queryKey: ['library', 'list', by],
-  queryFn: ({ pageParam }) => api<LibraryView>('GET', `/library?${query({ kind: by.kind === 'all' ? '' : by.kind, gaps: by.gaps, subtitles: by.subtitles, genre: by.genre, sort: by.sort, q: by.q, skip: pageParam, take: PAGE })}`),
+  queryFn: ({ pageParam, signal }) => ask<LibraryView>(`/library?${query({ kind: by.kind === 'all' ? '' : by.kind, gaps: by.gaps, subtitles: by.subtitles, genre: by.genre, sort: by.sort, q: by.q, skip: pageParam, take: PAGE })}`, signal),
   initialPageParam: 0,
   getNextPageParam: (last, all) => (all.length * PAGE < last.total ? all.length * PAGE : undefined),
 });
@@ -28,9 +28,9 @@ export const useFolders = () => useQuery({ queryKey: ['library', 'folders'], que
 export const useScan = () => useQuery({ queryKey: ['library', 'scan'], queryFn: () => api<ScanView>('GET', '/library/scan'), enabled: useRuns() });
 export const useCatalogue = () => useQuery({ queryKey: ['settings', 'tmdb'], queryFn: () => api<CatalogueView>('GET', '/catalogue'), enabled: useRuns() });
 
-/** What somebody types, once they pause. */
-export function useSettled(text: string, ms = 260) {
-  const [settled, set] = useState(text);
-  useEffect(() => { const t = setTimeout(() => set(text), text.trim() ? ms : 0); return () => clearTimeout(t); }, [text, ms]);
-  return settled.trim();
+/** What somebody types, once they pause. The second one is for the key Search, which doesn't wait for that. */
+export function useSettled(text: string) {
+  const words = text.trim(), [settled, set] = useState(words);
+  useEffect(() => { const t = setTimeout(() => set(words), words ? 260 : 0); return () => clearTimeout(t); }, [words]);
+  return [settled, set] as const;
 }

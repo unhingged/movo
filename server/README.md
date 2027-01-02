@@ -28,11 +28,13 @@ One class implements `IModule`: `Services`, `Tables` (its own tables only), `End
 - **Problem**: every error a person can act on, `throw new Problem("code", "What is wrong and what to do.", "field")`. It becomes 422 with `{ code, message, field }`.
 - **Who may**: signed in by default. `.RunsMovo()` for the owner and admins, `.OwnerOnly()`, `.AllowAnonymous()`. A `Caller` parameter says who asks. Check what belongs to whom in the endpoint: a member never sees another member's things.
 - **Live**: `live.Changed("downloads")` after a change, or `live.Tell(personId, "play")` when nobody else may know; the web asks again for every query whose key starts with it.
+- **Kept in memory**: only what doesn't depend on who asks. `line.Watch("CatalogueTitles").Count` goes up with every change to that table, so nobody has to remember to throw the kept one away (`Movo.Catalogue/Shelf.cs`).
 - **Loop**: work that repeats. Put the work in `Once`, so a test can call it.
 - **Settings**: `await settings.Get<Naming>()`. **Secrets**: `secrets.Lock(key)` before anything secret is stored. A secret never goes back to a screen (`Secrets.Mask`), into a log, an error or a URL that is logged.
 - **Proof** (`Proof.cs`): movo's lasting key, by which the apps know it before they send a sign-in. It is in the database and in every backup. It signs nothing but the answer to `POST /api/server/who`.
 - **Outside services**: through `IHttpClientFactory`. Their address comes from the settings as `Outside:Name` with the real one as default, so a fake can take its place. As soon as one of them lies on this computer or in the home network, movo takes it for a trial and reaches nothing on the internet (`Alone.cs`). Every outside answer is untrusted: limit its size, expect nonsense, never follow it to another host with a secret.
 - **Clock**: `TimeProvider`, never `DateTimeOffset.Now`.
+- **Many at once**: a page asks the database about all of its rows in one question. `CountTests` fails when an address asks more often because there is more to show.
 - **Tables** of an older movo grow into this one's by themselves (`Movo.Base/Core/Growth.cs`): a new table, column or index needs nothing, only a value to begin with where it may not be empty. A new name, another meaning or a new unique index needs a `HandStep` there. `StoredTests` fails when what a released version saved can't follow, and says what to do. What each version saves is in `tests/Movo.Whole.Tests/Stored`.
 
 ## Trying things

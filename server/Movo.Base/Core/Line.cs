@@ -29,7 +29,28 @@ public sealed class Line : IDbTransactionInterceptor, IDbCommandInterceptor, IDb
     int waiting;
 
     /// <summary>Who changes something right now, and since when. Of several changes that belong together it is known when SQLite let them in.</summary>
-    sealed record Turn(DbConnection Connection, string By, long Since) { public bool Whole { get; init; } public volatile bool In; }
+    sealed record Turn(DbConnection Connection, string By, long Since) { public bool Whole { get; init; } public volatile bool In; public HashSet<Changes> Made { get; } = []; }
+
+    // ---------- What changed, for whoever keeps something of it in memory ----------
+
+    /// <summary>How often these tables changed. It goes up when the change can be read and before whoever made it goes on, so whoever reads the number first and the tables after it never keeps something old.</summary>
+    public sealed class Changes(params string[] tables)
+    {
+        int count;
+        public int Count => Volatile.Read(ref count);
+        internal void More() => Interlocked.Increment(ref count);
+        /// <summary>A table that is only read for the change counts too. That happens rarely, and then something is read once more than it has to be.</summary>
+        internal bool In(string command) => tables.Any(t => command.Contains(t, StringComparison.Ordinal));
+    }
+
+    volatile Changes[] watched = [];
+
+    public Changes Watch(params string[] tables)
+    {
+        var mine = new Changes(tables);
+        lock (lately) watched = [.. watched, mine];
+        return mine;
+    }
 
     // ---------- Who only reads, and what isn't saved yet ----------
 
@@ -151,9 +172,24 @@ public sealed class Line : IDbTransactionInterceptor, IDbCommandInterceptor, IDb
     {
         if (now is not { } turn || turn.Connection != connection || turn.Whole && !end) return;
         now = null;
+        foreach (var made in turn.Made) made.More();
         Note(turn);
         one.Release();
     }
+
+    async ValueTask Enter(DbCommand command, CancellationToken cancel)
+    {
+        await Enter(command.Connection!, false, cancel);
+        Made(command);
+    }
+
+    void Enter(DbCommand command)
+    {
+        Enter(command.Connection!, false);
+        Made(command);
+    }
+
+    void Made(DbCommand command) => now!.Made.UnionWith(watched.Where(w => w.In(command.CommandText)));
 
     static bool Writes(DbCommand command)
     {
@@ -189,26 +225,26 @@ public sealed class Line : IDbTransactionInterceptor, IDbCommandInterceptor, IDb
 
     public async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData about, InterceptionResult<int> result, CancellationToken cancel = default)
     {
-        if (Writes(command)) await Enter(command.Connection!, false, cancel);
+        if (Writes(command)) await Enter(command, cancel);
         return result;
     }
 
     public InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData about, InterceptionResult<int> result)
     {
-        if (Writes(command)) Enter(command.Connection!, false);
+        if (Writes(command)) Enter(command);
         return result;
     }
 
     public async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData about, InterceptionResult<DbDataReader> result, CancellationToken cancel = default)
     {
-        if (Writes(command)) await Enter(command.Connection!, false, cancel);
+        if (Writes(command)) await Enter(command, cancel);
         else if (command.Transaction is null) await Read(command, cancel);
         return result;
     }
 
     public InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData about, InterceptionResult<DbDataReader> result)
     {
-        if (Writes(command)) Enter(command.Connection!, false);
+        if (Writes(command)) Enter(command);
         return result;
     }
 

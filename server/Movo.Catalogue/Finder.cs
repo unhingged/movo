@@ -31,6 +31,7 @@ public sealed class Finder : IDisposable
     static readonly JsonSerializerOptions Snake = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     readonly Tmdb tmdb;
     readonly IDbContextFactory<Db> dbs;
+    readonly IHostApplicationLifetime life;
     readonly SemaphoreSlim one = new(1);
     /// <summary>Its words belong to it, so those that nobody needs any more go once a day too.</summary>
     sealed class Memory : ConcurrentDictionary<string, Entry> { public Near.Words Words { get; } = new(); }
@@ -38,10 +39,11 @@ public sealed class Finder : IDisposable
     /// <summary>What movo hears while it reads, and what wasn't saved when it began. Null while it doesn't.</summary>
     List<Known>? meanwhile;
     readonly Lock hearing = new();
+    Task<Memory>? reading;
 
-    public Finder(Tmdb tmdb, IDbContextFactory<Db> dbs)
+    public Finder(Tmdb tmdb, IDbContextFactory<Db> dbs, IHostApplicationLifetime life)
     {
-        (this.tmdb, this.dbs) = (tmdb, dbs);
+        (this.tmdb, this.dbs, this.life) = (tmdb, dbs, life);
         tmdb.Learned += Learn;
     }
 
@@ -75,8 +77,17 @@ public sealed class Finder : IDisposable
 
     static Entry New(Memory all, string id, TitleKind kind, int? year, int votes, IEnumerable<string> names) => new(id, kind, year, votes, names.Distinct().Select(n => new Near.Name(n, all.Words)).ToArray());
 
-    /// <summary>Read once, then kept up to date by every answer. Whoever searches before <see cref="ReadLoop"/> has read it waits for it.</summary>
-    async Task<Memory> All(CancellationToken cancel) => known ?? await Read(false, cancel);
+    /// <summary>
+    /// Read once, then kept up to date by every answer. Whoever searches before <see cref="ReadLoop"/> has read it waits for it, all of them for the same reading. A search box takes
+    /// its question back with every letter, so the reading goes on without them. When it fails, the next one who asks begins it again.
+    /// </summary>
+    async Task<Memory> All(CancellationToken cancel)
+    {
+        if (known is { } all) return all;
+        Task<Memory> going;
+        lock (hearing) going = reading is { IsCompleted: false } ? reading : reading = Task.Run(() => Read(false, life.ApplicationStopping));
+        return await going.WaitAsync(cancel);
+    }
 
     /// <param name="anew">Also when it was read before. Until that is done everybody searches in what was there.</param>
     public Task Prepare(bool anew, CancellationToken cancel) => Read(anew, cancel);

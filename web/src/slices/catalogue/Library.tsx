@@ -11,7 +11,7 @@ import './catalogue.css';
 import './search.css';
 
 export default function Library() {
-  const [params, setParams] = useSearchParams(), admin = runs(usePerson()), [text, setText] = useState(params.get('q') ?? ''), q = useSettled(text), subs = useSubs().data, going = useNavigation().state !== 'idle';
+  const [params, setParams] = useSearchParams(), admin = runs(usePerson()), [text, setText] = useState(params.get('q') ?? ''), [q, setQ] = useSettled(text), subs = useSubs().data, going = useNavigation().state !== 'idle';
   const by: Shown = { kind: (params.get('show') ?? 'all') as Shown['kind'], genre: params.get('genre') ?? '', sort: params.get('sort') ?? '', q, mute: params.get('subtitles') === 'missing' && subs?.service !== 'off' };
   const all = useLibrary(by), pages = all.data?.pages, first = pages?.[0], plain = by.kind === 'all' && !by.genre && !by.mute && !q && !text, empty = plain && first?.total === 0;
   const set = (k: string, v: string) => setParams((p) => { if (v && v !== 'all') p.set(k, v); else p.delete(k); return p; }, { replace: true });
@@ -19,7 +19,7 @@ export default function Library() {
   useEffect(() => { if (q !== (params.get('q') ?? '') && !going) set('q', q); }, [q]);
 
   return (
-    <Page title="Library" wide light={first?.newest ? [first.newest, 0.42] : undefined} tools={!empty && first ? <><Find label="Find in the library" value={text} onChange={setText} /><Pick label="Genre" value={by.genre} items={[['', 'All genres'], ...first.genres.map((g): [string, string] => [g, g])]} onChange={(v) => set('genre', v)} /><Pick label="Sort by" value={by.sort} items={[['', q ? 'Best match first' : 'Newest first'], ['name', 'A to Z'], ['year', 'By year'], ...(admin ? [['size', 'Largest first'] as [string, string]] : [])]} onChange={(v) => set('sort', v)} /></> : undefined}>
+    <Page title="Library" wide light={first?.newest ? [first.newest, 0.42] : undefined} tools={!empty && first ? <><Find label="Find in the library" value={text} onChange={setText} onEnter={setQ} /><Pick label="Genre" value={by.genre} items={[['', 'All genres'], ...first.genres.map((g): [string, string] => [g, g])]} onChange={(v) => set('genre', v)} /><Pick label="Sort by" value={by.sort} items={[['', q ? 'Best match first' : 'Newest first'], ['name', 'A to Z'], ['year', 'By year'], ...(admin ? [['size', 'Largest first'] as [string, string]] : [])]} onChange={(v) => set('sort', v)} /></> : undefined}>
       {admin && <Reading />}
       <Load of={{ data: pages, error: all.error, refetch: all.refetch }}>
         {(shown) => {

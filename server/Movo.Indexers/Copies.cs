@@ -25,10 +25,10 @@ public sealed class Copies(NCore ncore, Book book, DataFolder data, Settings set
     }
 
     /// <summary>As plain text: a page of another site never runs on movo's address.</summary>
-    public async Task<IResult> Open(string id)
+    public async Task<IResult> Open(string id, CancellationToken cancel)
     {
-        await Check(id, default);
-        return File.Exists(Path) ? Results.File(await File.ReadAllBytesAsync(Path), "text/plain; charset=utf-8") : throw Problem.Missing("There is no copy yet.");
+        await Check(id, cancel);
+        return File.Exists(Path) ? Results.File(await File.ReadAllBytesAsync(Path, cancel), "text/plain; charset=utf-8") : throw Problem.Missing("There is no copy yet.");
     }
 
     async Task Check(string id, CancellationToken cancel)

@@ -18,7 +18,7 @@ import { coverSays, headSays, show, SORTS, useShown } from '@/phone/parts/shown'
 import { Top } from '@/phone/parts/Top';
 
 export default function Library() {
-  const by = useShown(), router = useRouter(), c = useColours(), large = useLarge(), pad = usePad(), marks = useSeenTitles().data, seen = useMemo(() => new Map(marks?.map((m) => [m.titleId, m])), [marks]), folders = useFolders().data, { width } = usePane(), edge = useEdge(), admin = runs(usePerson()), [text, setText] = useState(''), q = useSettled(text), [pulled, setPulled] = useState(false);
+  const by = useShown(), router = useRouter(), c = useColours(), large = useLarge(), pad = usePad(), marks = useSeenTitles().data, seen = useMemo(() => new Map(marks?.map((m) => [m.titleId, m])), [marks]), folders = useFolders().data, { width } = usePane(), edge = useEdge(), admin = runs(usePerson()), [text, setText] = useState(''), [q, setQ] = useSettled(text), enter = () => setQ(text.trim()), [pulled, setPulled] = useState(false);
   const asked = { ...by, q }, all = useLibrary(asked), pages = all.data?.pages, first = pages?.[0], any = by.kind !== 'all' || by.gaps || by.subtitles || !!by.genre, bare = !any && !q && first?.total === 0;
   // Another filter shows its covers when they are there, one wall after the other
   const of = JSON.stringify(asked), had = useRef(of);
@@ -49,7 +49,7 @@ export default function Library() {
           <Light within of={first?.newest} />
           {droid && <BigTitle>Library</BigTitle>}
           {!bare && first && <Stale at={all.dataUpdatedAt} onAgain={all.refetch} />}
-          {droid && field && <View style={{ marginHorizontal: 4, marginBottom: 12 }}><Find text={text} onText={setText} /></View>}
+          {droid && field && <View style={{ marginHorizontal: 4, marginBottom: 12 }}><Find text={text} onText={setText} onEnter={enter} /></View>}
           {admin && <Reading />}
           {pad && !bare && <Choose by={by} of={first} />}
           {pad && first?.instead && <T kind="small" tone="label2" style={{ marginLeft: 4, marginTop: 10 }}>Showing results for {first.instead}</T>}
@@ -70,13 +70,13 @@ export default function Library() {
         renderItem={({ item }) => <Animated.View style={turning}><Cover of={item} by={by} wide={wide} named={pad} seen={seen.get(item.title.id)} /></Animated.View>}
       />
   );
-  if (pad) return <PadFrame title="Library" tools={bare ? undefined : <PadTools by={by} text={text} onText={setText} of={first} admin={admin} />}>{lists}</PadFrame>;
+  if (pad) return <PadFrame title="Library" tools={bare ? undefined : <PadTools by={by} text={text} onText={setText} onEnter={enter} of={first} admin={admin} />}>{lists}</PadFrame>;
   if (DROID) return <DroidFrame title="Library" tools={<Top />}>{({ top, onScroll }) => lists({ top, left: edge, right: edge, up: true, onScroll })}</DroidFrame>;
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{
         title: 'Library', headerBackTitle: step > 1 ? 'Library' : undefined, headerLargeTitleEnabled: true, headerRight: () => <View style={{ flexDirection: 'row' }}><Top /></View>,
-        headerSearchBarOptions: !field ? undefined : { placeholder: 'Find in the library', placement: 'stacked', hideWhenScrolling: step > 0, autoCapitalize: 'none', obscureBackground: false, tintColor: c.label, textColor: c.label, hintTextColor: c.label2, headerIconColor: c.label2, onChangeText: (e) => setText(e.nativeEvent.text), onCancelButtonPress: () => setText(''), onClose: () => setText('') },
+        headerSearchBarOptions: !field ? undefined : { placeholder: 'Find in the library', placement: 'stacked', hideWhenScrolling: step > 0, autoCapitalize: 'none', obscureBackground: false, tintColor: c.label, textColor: c.label, hintTextColor: c.label2, headerIconColor: c.label2, onChangeText: (e) => setText(e.nativeEvent.text), onSearchButtonPress: enter, onCancelButtonPress: () => setText(''), onClose: () => setText('') },
       }} />
       {lists()}
     </View>
@@ -84,10 +84,10 @@ export default function Library() {
 }
 
 /** On a tablet everything one can choose is in the bar and over the covers, as in the browser. A phone has the sheet "Sort and filter" for it. */
-function PadTools({ by, text, onText, of: first, admin }: { by: Shown; text: string; onText: (text: string) => void; of: { genres: string[] } | undefined; admin: boolean }) {
+function PadTools({ by, text, onText, onEnter, of: first, admin }: { by: Shown; text: string; onText: (text: string) => void; onEnter: () => void; of: { genres: string[] } | undefined; admin: boolean }) {
   return (
     <>
-      <Find text={text} onText={onText} />
+      <Find text={text} onText={onText} onEnter={onEnter} />
       {/* Whoever chooses has typed enough, and the keyboard covers half of a tablet */}
       <View onTouchStart={Keyboard.dismiss} style={{ flexDirection: 'row', gap: 8 }}><Pick label="Genre" items={[['', 'All genres'], ...(first?.genres ?? (by.genre ? [by.genre] : [])).map((g) => [g, g] as [string, string])]} value={by.genre} onChange={(genre) => show({ genre })} />
       <Pick label="Sort" items={SORTS.filter(([k]) => admin || k !== 'size').map(([k, name]) => [k, !k && text.trim() ? 'Best match first' : name])} value={by.sort} onChange={(sort) => show({ sort })} /></View>
@@ -105,12 +105,12 @@ function Choose({ by, of: first }: { by: Shown; of: { total: number; size: numbe
   );
 }
 
-function Find({ text, onText }: { text: string; onText: (text: string) => void }) {
+function Find({ text, onText, onEnter }: { text: string; onText: (text: string) => void; onEnter: () => void }) {
   const c = useColours(), dark = useDark();
   return (
     <View style={{ width: DROID ? '100%' : 270, flexShrink: 1, minHeight: 44, borderRadius: 99, paddingLeft: 13, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.fill }}>
       <Icon name="search" size={17} tone="label2" />
-      <TextInput value={text} onChangeText={onText} testID="Find in the library" accessibilityLabel="Find in the library" placeholder="Find in the library" placeholderTextColor={c.label2} autoCapitalize="none" autoCorrect={false} spellCheck={false} returnKeyType="search" keyboardAppearance={dark ? 'dark' : 'light'} selectionColor={c.focus} style={[TEXT.body, { lineHeight: undefined, flex: 1, minHeight: 44, paddingVertical: 8, paddingHorizontal: 0, color: c.label }]} />
+      <TextInput value={text} onChangeText={onText} onSubmitEditing={onEnter} testID="Find in the library" accessibilityLabel="Find in the library" placeholder="Find in the library" placeholderTextColor={c.label2} autoCapitalize="none" autoCorrect={false} spellCheck={false} returnKeyType="search" keyboardAppearance={dark ? 'dark' : 'light'} selectionColor={c.focus} style={[TEXT.body, { lineHeight: undefined, flex: 1, minHeight: 44, paddingVertical: 8, paddingHorizontal: 0, color: c.label }]} />
       {text !== '' && <Press label="Clear" round={22} onPress={() => onText('')}><View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={16} tone="label2" /></View></Press>}
     </View>
   );

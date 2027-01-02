@@ -1,8 +1,7 @@
-import { keepPreviousData, useMutation, useMutationState, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useMutation, useMutationState, useQuery } from '@tanstack/react-query';
 import { api, ApiProblem, keep, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
-import type { IndexerChange, IndexerDraft, IndexerPage, IndexerView, ListRefreshed, OfferView, QualityChange, QualityExample, QualitySettings, SearchView, ShareRule, SiteListView, SitesView, SiteView, TestResult, TitleKind, TroubleKind } from '../../api/types';
+import type { IndexerChange, IndexerDraft, IndexerPage, IndexerView, ListRefreshed, OfferView, QualityChange, QualityExample, QualitySettings, ShareRule, SiteListView, SitesView, SiteView, TestResult, TitleKind, TroubleKind } from '../../api/types';
 import { ago, atButton, gb, here, type IconName, list, pressed, toast } from '../../kit';
 import type { Tone } from '../../kit/say';
 
@@ -97,13 +96,6 @@ export async function remove(id: string) {
   await queries.cancelQueries({ queryKey: ['indexers'], exact: true });
   queries.setQueryData<IndexerView[]>(['indexers'], (all) => all?.filter((x) => x.id !== id));
   return api('DELETE', `/indexers/${at(id)}`).finally(() => queries.invalidateQueries({ queryKey: ['indexers'] }));
-}
-
-/** The titles that fit what somebody types, once they pause. */
-export function useTitles(text: string) {
-  const [settled, set] = useState('');
-  useEffect(() => { const t = setTimeout(() => set(text.trim()), text.trim() ? 260 : 0); return () => clearTimeout(t); }, [text]);
-  return { settled, found: useQuery({ queryKey: ['titles', 'search', settled, undefined], queryFn: () => api<SearchView>('GET', `/discover/search?q=${at(settled)}`), enabled: !!settled, placeholderData: keepPreviousData }) };
 }
 
 // ---------- Quality ----------

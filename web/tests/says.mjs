@@ -98,8 +98,18 @@ for (const [name, o] of [['wide', {}], ['wide and dark', { dark: true }], ['narr
   ok((await s.page.locator('p.unseen[role="status"]').innerText()).trim() === 'movo is up to date', 'a screen reader hears it');
   await s.page.getByRole('button', { name: 'Save changes' }).click(); ok(await words.count() === 1 && await words.getAttribute('role') === 'alert' && await words.innerText() === 'This name is taken', 'an error takes its place', await words.allInnerTexts());
   await s.page.getByRole('button', { name: 'More' }).click(); ok(!await words.count(), 'and goes with the next press');
-  const copy = s.page.getByRole('button', { name: 'Copy', exact: true }).first(), wide = (await copy.boundingBox()).width; await copy.click(); const done = s.page.locator('.b.did'); await done.waitFor(); ok(await done.innerText() === 'Copied' && Math.abs((await done.boundingBox()).width - wide) < 1, 'a button that copies says so itself, and stays as wide as it was', [await done.innerText(), wide, (await done.boundingBox()).width]); ok(!await s.pill.count(), 'without a message');
-  await s.page.waitForTimeout(2100); ok(!await done.count(), 'for two seconds');
+  /* The page itself watches the button: two seconds are over before the last question from here arrives on a busy computer */
+  const copy = s.page.getByRole('button', { name: 'Copy', exact: true }).first(); await copy.evaluate((b) => {
+    const wide = b.getBoundingClientRect().width, saw = window.saw = { says: '', off: 0, message: false }; let from;
+    const look = () => {
+      const did = document.querySelector('.b.did'), now = performance.now(); saw.message ||= !!document.querySelector('#movo > .toasts > .toast');
+      if (did) { from ??= now; saw.says = did.innerText; saw.off = Math.max(saw.off, Math.abs(did.getBoundingClientRect().width - wide)); }
+      if (from && !did) saw.lasts = Math.round(now - from); else requestAnimationFrame(look);
+    };
+    look();
+  });
+  await copy.click(); const saw = await soon(() => s.page.evaluate(() => window.saw), (x) => x.lasts);
+  ok(saw.says === 'Copied' && saw.off < 1, 'a button that copies says so itself, and stays as wide as it was', saw); ok(!saw.message, 'without a message'); ok(saw.lasts > 1000 && saw.lasts < 4000, 'for two seconds', saw);
   await s.page.evaluate(() => { const b = document.querySelector('#said').previousElementSibling.querySelector('button'); says.here('The disk is full', 'fail', b); b.parentElement.remove(); }).catch((e) => ok(false, e.message)); ok(await soon(s.text, (x) => x === 'The disk is full') === 'The disk is full', 'when its place is gone an error comes as a message', await s.text()); await s.close();
 }
 await stop(); console.log(bad ? `${bad} wrong` : 'everything as it should be'); process.exit(bad ? 1 : 0);

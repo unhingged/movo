@@ -52,8 +52,11 @@ public sealed class CopyingTests
         Assert.Equal((null, "Waiting for another copy"), (second.Copy, second.Detail));
         Assert.Equal(first.Copy.Percent, (await home.With<IDownloads, CopyingView?>(d => Task.FromResult(d.Copying(large))))!.Percent);
 
+        // The large one stands still until the small one is at it, or didn't get there
+        var past = home.Do<Runner>(r => r.FilePast(default));
+        await Until(async () => past.IsCompleted || await home.With<IDownloads, CopyingView?>(d => Task.FromResult(d.Copying(small))) is not null, "the small one began");
         (home.Watched.Now, home.Watched.Waits) = (false, false);
-        await home.Do<Runner>(r => r.FilePast(default));
+        await past;
         Assert.Equal(Stage.Landed, (await home.Job(small)).Stage);
         await copies;
         Assert.Equal(Stage.Landed, (await home.Job(large)).Stage);

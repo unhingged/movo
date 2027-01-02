@@ -86,7 +86,7 @@ public sealed class IndexersModule : IModule
         // Tests it with what is saved. The button on the health page needs nothing typed
         all.MapPost("/{id}/again", (Book book, string id, CancellationToken cancel) => book.Again(id, new(null, null, null, null, null, null, null, null, null, false), new(), cancel));
         all.MapPost("/{id}/copy", (Copies copies, string id, CancellationToken cancel) => copies.Make(id, cancel));
-        all.MapGet("/{id}/copy", (Copies copies, string id) => copies.Open(id));
+        all.MapGet("/{id}/copy", (Copies copies, string id, CancellationToken cancel) => copies.Open(id, cancel));
 
         api.MapGet("/quality", (Quality quality) => quality.View());
         api.MapPut("/quality", async (Quality quality, Live live, Bus bus, QualityChange change, CancellationToken cancel) => { await quality.Change(change, cancel); await live.Changed("quality"); await bus.Say(new TasteChanged(), cancel); return quality.View(); }).RunsMovo();
