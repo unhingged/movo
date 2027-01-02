@@ -92,7 +92,7 @@ public sealed class ReleaseTests : IDisposable
 
     static async Task<UpdateState> Until(TestApp app, Func<UpdateState, bool> there)
     {
-        for (var n = 0; n < 200; n++)
+        for (var n = 0; n < 1200; n++)
         {
             var state = await Of(app).State();
             if (there(state)) return state;
@@ -169,7 +169,7 @@ public sealed class ReleaseTests : IDisposable
         Assert.Equal((MovoHost.Version, "99.0.0", Trying.Ready), (shelf.Home.Read().From, shelf.Home.Read().To, shelf.Home.Read().State));
         Assert.Equal("the program 99.0.0", File.ReadAllText(Path.Combine(shelf.Home.Place("99.0.0"), Home.Program)));
         var stopping = app.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping;
-        for (var n = 0; n < 200 && !stopping.IsCancellationRequested; n++) await Task.Delay(25);
+        for (var n = 0; n < 1200 && !stopping.IsCancellationRequested; n++) await Task.Delay(25);
         Assert.True(stopping.IsCancellationRequested);
         Assert.Equal(Ending.HandOver, app.Services.GetRequiredService<Ending>().Code);
     }

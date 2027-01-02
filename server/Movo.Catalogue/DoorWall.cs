@@ -44,6 +44,7 @@ public sealed class DoorWall(Tmdb tmdb, Art art, IDbContextFactory<Db> dbs, Time
 
     async Task<IReadOnlyList<Hung>> Wall(string key, CancellationToken cancel)
     {
+        Tmdb.NoWait();
         if (await tmdb.Key(cancel) is null) return [];
         await using var db = await dbs.CreateDbContextAsync(cancel);
         return await db.Set<Answer>().Where(a => a.Key == key).Select(a => a.Json).FirstOrDefaultAsync(cancel) is { } json ? Read(json) : [];

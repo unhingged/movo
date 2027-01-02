@@ -168,7 +168,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var held = await db.Set<HeldTitle>().Where(t => t.GoneAt == null).ToDictionaryAsync(t => t.TitleId, t => t.Name, cancel);
         var (own, guess) = await finder.Own(typed, held, exact, cancel);
-        async Task<List<Known>> Kept(IReadOnlyList<string> ids) => [.. (await db.Set<Known>().AsNoTracking().Where(k => ids.Contains(k.Id)).ToListAsync(cancel)).OrderBy(k => ids.ToList().IndexOf(k.Id))];
+        async Task<List<Known>> Kept(IReadOnlyList<string> ids) => await tmdb.Known(ids, cancel) is var all ? [.. ids.Where(all.ContainsKey).Select(id => all[id])] : [];
         if (here)
         {
             string[] ids = [.. own.OrderByDescending(o => o.Value).Select(o => o.Key)];
@@ -211,8 +211,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var famous = await finder.Famous(1200, (await db.Set<HeldTitle>().Where(t => t.GoneAt == null).Select(t => t.TitleId).ToListAsync(cancel)).ToHashSet(), cancel);
-        var ids = famous.Keys.ToList();
-        return [.. (await Cards(await db.Set<Known>().AsNoTracking().Where(k => ids.Contains(k.Id)).ToListAsync(cancel), who, cancel)).Select(c => new KnownTitle(c with { Overview = "" }, famous[c.Id].Votes, famous[c.Id].Names)).OrderByDescending(k => k.Votes)];
+        return [.. (await Cards((await tmdb.Known([.. famous.Keys], cancel)).Values, who, cancel)).Select(c => new KnownTitle(c with { Overview = "" }, famous[c.Id].Votes, famous[c.Id].Names)).OrderByDescending(k => k.Votes)];
     }
 
     public async Task<MakerTitles> Maker(int id, Caller who, CancellationToken cancel)
@@ -470,7 +469,7 @@ public sealed partial class Pages(Tmdb tmdb, Scores scores, Finder finder, Libra
     {
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var all = await db.Set<HeldTitle>().AsNoTracking().ToListAsync(cancel);
-        var known = (await db.Set<Known>().AsNoTracking().Where(k => db.Set<HeldTitle>().Any(t => t.TitleId == k.Id)).ToListAsync(cancel)).ToDictionary(k => k.Id);
+        var known = await tmdb.Known([.. all.Select(t => t.TitleId)], cancel);
         var rows = all.Select(t => (Held: t, Known: known.GetValueOrDefault(t.TitleId) ?? new() { Id = t.TitleId, Kind = t.Kind, Name = t.Name })).ToList();
         await using var scope = scopes.CreateAsyncScope();
         var lacks = scope.ServiceProvider.GetService<ISubtitles>() is { } finds ? await finds.Lacking(who, cancel) : new Dictionary<string, SubtitleLack>();

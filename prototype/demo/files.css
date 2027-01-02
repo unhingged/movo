@@ -41,3 +41,6 @@
 .mv .fi-file { font-weight: 500; font-size: 14px; } .mv .fi-when { font-size: 13px; } .mv .fi-filed code { font-size: 12px; }
 @keyframes fi-in { from { opacity: 0; transform: scale(.96); } } @keyframes fi-new { from { background: color-mix(in srgb, var(--run) 24%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--run) 24%, transparent); } }
 @container (max-width: 560px) { .mv .fi-what { gap: 16px; } .mv .fi-what > .poster { width: 104px; } .mv .fi-what h2 { font-size: 21px; line-height: 26px; } .mv .fi-mini:not(.small) { flex-direction: column; gap: 14px; } .mv .fi-mini:not(.small) li { grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 0; } .mv .fi-mini:not(.small) li:not(:last-child)::before { left: 15.5px; right: auto; top: 34px; bottom: -12px; border: 0; border-left: 1.5px solid var(--fill2); } .mv .fi-filed .trail { display: none; } }
+
+/* One line for all folders: what to write, and where */
+.mv .fi-how { margin: 0 0 18px; padding-left: 1.5em; display: grid; gap: 16px; } .mv .fi-how b { font-weight: 620; } .mv .fi-how p { color: var(--label2); margin: 4px 0; text-wrap: pretty; } .mv .fi-how pre { background: var(--card); border-radius: 10px; padding: 12px 14px; margin: 6px 0; white-space: pre-wrap; } .mv .fi-how .se-link { font-weight: inherit; color: inherit; padding: 4px 0; margin: -4px 0; }

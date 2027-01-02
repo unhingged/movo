@@ -1,0 +1,21 @@
+# Somebody looks for a film that isn't here, asks for it, and takes it back. Needs a movo where DUNE can be asked for and nothing is asked yet: SEAT is a member's session there
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/search" } }
+- extendedWaitUntil: { visible: "Browse", timeout: 60000 }
+- runFlow: look.yaml
+- inputText: "dune"
+- extendedWaitUntil: { visible: "Not here yet", timeout: 20000 }
+- pressKey: Enter
+- tapOn: "Ask for Dune"
+- extendedWaitUntil: { visible: "Ask for it", timeout: 10000 }
+- assertVisible: "2021"
+- tapOn: { id: "ok" }
+- extendedWaitUntil: { visible: ".*hears about Dune.*", timeout: 10000 }
+- extendedWaitUntil: { visible: "Dune, .*Waiting for approval", timeout: 10000 }
+- tapOn: "Dune, .*Waiting for approval"
+- extendedWaitUntil: { visible: "Withdraw", timeout: 20000 }
+- assertVisible: "See how it's going"
+- tapOn: "Withdraw"
+- extendedWaitUntil: { visible: "Ask for it", timeout: 15000 }

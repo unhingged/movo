@@ -5,7 +5,7 @@ using Movo.Contracts;
 namespace Movo.Downloads;
 
 /// <summary>Makes a plan for every file of a download, and carries it out so that the power can go at any moment.</summary>
-public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary library, ICatalogue catalogue, Asked asked, Settings settings, Between between, TimeProvider clock)
+public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary library, ICatalogue catalogue, Asked asked, Settings settings, Between between, TimeProvider clock, Copies copies)
 {
     /// <summary>A release that names no language is in the one the film was made in. The file's own sound says it when it's known.</summary>
     public async Task<IReadOnlyList<string>> TagsOf(TitleInfo title, ReleaseFacts facts, CancellationToken cancel) =>
@@ -169,17 +169,24 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
     /// <summary>Puts every file of the plan in its place. What was done before a power cut is recognised and not done again.</summary>
     public async Task Place(Job job, CancellationToken cancel)
     {
+        using var copy = ToCopy(job) is > 0 and var whole ? copies.Begin(job, whole) : null;
         for (var n = 0; n < job.Plan.Count; n++)
         {
             if (job.Plan[n].Done) continue;
             between.Here($"place {n}");
             string stamp;
-            try { stamp = await One(job, n, cancel); }
+            try { stamp = await One(job, n, copy, cancel); }
             catch (Exception e) when (e is Problem || job.Before is not null && e is IOException or UnauthorizedAccessException)
             {
                 // Nobody will finish half a copy of a file that can't go there
                 Disk.Forget(Part(job, n, job.Plan[n].To));
-                if (job.Before is null) throw;
+                if (job.Before is null)
+                {
+                    // It never got its name, so there is nothing to compare
+                    await db.Set<Copied>().Where(c => c.Path == job.Plan[n].To && c.JobId == job.Id).ExecuteDeleteAsync(cancel);
+                    throw;
+                }
+
                 // It is in the library already and only changes its place. One that can't go stays where it is, and the page says why
                 Set(job, n, job.Plan[n] with { To = job.Plan[n].From, Done = true, Takes = [], Stamp = Disk.Stamp(job.Plan[n].From), Trouble = Why(e, job.Plan[n]) });
                 await db.SaveChangesAsync(cancel);
@@ -196,11 +203,36 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             if (row is null && mine) db.Add(row = new() { Path = p.To, TitleId = job.Real.Id, JobId = job.Id, Stamp = stamp });
             if (row is not null && mine) (row.TitleId, row.JobId, row.Stamp, row.Size, row.Kind, row.Episodes, row.At) = (job.Real.Id, job.Id, stamp, p.Size, p.Kind, p.Episodes, clock.GetUtcNow());
             if (was is not null) db.Remove(was);
+            await Along(job, p, stamp, cancel);
             Set(job, n, p with { Done = true, Stamp = stamp });
             await db.SaveChangesAsync(cancel);
             between.Here($"saved {n}");
         }
     }
+
+    /// <summary>A copy that isn't compared yet keeps waiting for that when it gets another place. One that gave way to something better doesn't wait any more.</summary>
+    async Task Along(Job job, Placement p, string stamp, CancellationToken cancel)
+    {
+        var here = await db.Set<Copied>().FindAsync([p.To], cancel);
+        if (job.Before is not null && p.From != p.To)
+        {
+            if (here is not null) db.Remove(here);
+            if (await db.Set<Copied>().FindAsync([p.From], cancel) is not { } there) return;
+            db.Remove(there);
+            db.Add(new Copied { Path = p.To, TitleId = job.Real.Id, JobId = there.JobId, From = there.From, Was = there.Was, Stamp = stamp, Sum = there.Sum, Moves = there.Moves, At = there.At, Kept = there.Kept });
+        }
+        else if (here is not null && (job.Before is not null || here.JobId == job.Id)) (here.TitleId, here.Stamp) = (job.Real.Id, stamp);
+        else if (here is not null) db.Remove(here);
+    }
+
+    /// <summary>
+    /// Whether a copy gets its name before it is compared. Only when nothing gives way to it: as long as an older film is here people can watch that one, and it must not go because of a copy that
+    /// may be wrong.
+    /// </summary>
+    static bool AtOnce(Job job, Placement p) => job is { Before: null, Old: null } && p.Takes.Count == 0;
+
+    /// <summary>How many bytes of this plan movo still has to write, and compare before anybody sees them. 0 when every file only gets another name.</summary>
+    public static long ToCopy(Job job) => job.Plan.Where(p => !p.Done && p.Kind is not InsideKind.Disc && p.From != p.To && (p.How is How.Copy || p.How is How.Move && Disk.Nearest(Path.GetDirectoryName(p.To)) is { } near && !Disk.OneDisk(p.From, near))).Sum(p => AtOnce(job, p) ? p.Size : p.Size * 2);
 
     static void Set(Job job, int n, Placement now) => job.Plan = [.. job.Plan.Select((p, i) => i == n ? now : p)];
 
@@ -212,21 +244,23 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
         _ => $"movo couldn't move it to {Path.GetDirectoryName(p.To)}. Another program may be using it.",
     };
 
-    async Task<string> One(Job job, int n, CancellationToken cancel)
+    async Task<string> One(Job job, int n, Copies.Copy? copies, CancellationToken cancel)
     {
         var p = job.Plan[n];
         if (p.Kind is InsideKind.Disc) return Disc(p);
         var aside = Aside(job, n, p.From, p.To);
         var part = Part(job, n, p.To);
-        // A whole copy, compared already, that the power took its new name from. Anything less starts again
+        // A whole copy that the power took its new name from. Anything less starts again
         var copied = Disk.Fits(part, p.Stamp, sure: true);
         if (!copied && File.Exists(part)) File.Delete(part);
         var (taken, one) = (File.Exists(p.To), Disk.SameFile(p.From, p.To));
+        // It is compared later, and until then the first one stays
+        var later = job.Before is null && await db.Set<Copied>().FindAsync([p.To], cancel) is { } row && row.JobId == job.Id && row.Stamp == p.Stamp;
         // Already in place. After a move across disks the first one may still be there, and before it goes movo compares both to the last byte
-        if (one || !copied && Disk.Fits(p.To, p.Stamp, sure: File.Exists(p.From)) && (p.How is not How.Move || !Disk.Fits(p.From, p.Was) || await Disk.SameContent(p.From, p.To, cancel)))
+        if (one || !copied && Disk.Fits(p.To, p.Stamp, sure: File.Exists(p.From)) && (later || p.How is not How.Move || !Disk.Fits(p.From, p.Was) || await Disk.SameContent(p.From, p.To, cancel)))
         {
             var there = Disk.Stamp(p.To)!;
-            if (p.How is How.Move && p.From != p.To && File.Exists(p.From))
+            if (!later && p.How is How.Move && p.From != p.To && File.Exists(p.From))
                 if (one) Disk.LetGo(p.From, p.To, aside);
                 else LetGo(job, p, p.Was, there);
             return there;
@@ -264,11 +298,24 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             return from!;
         }
 
-        if (Disk.Free(folder) is { } free && free < p.Size) throw new Problem("space", $"It needs {Text.Size(p.Size)} and {folder} has {Text.Size(free)} left.");
-        await Disk.Copy(p.From, part, cancel: cancel);
+        later = AtOnce(job, p);
+        string? sum = null;
+        if (!Disk.Clone(p.From, part))
+        {
+            if (Disk.Free(folder) is { } free && free < p.Size) throw new Problem("space", $"It needs {Text.Size(p.Size)} and {folder} has {Text.Size(free)} left.");
+            sum = await Disk.Copy(p.From, part, copies is null ? null : copies.Step, compare: !later, cancel);
+        }
+        else if (!later && !await Disk.SameContent(p.From, part, cancel)) throw new IOException($"The copy at {part} isn't the same as the file it came from.");
+
         between.Here($"copied {n}");
         var copy = Disk.Stamp(part)!;
         Set(job, n, p with { Stamp = copy });
+        if (later)
+        {
+            if (await db.Set<Copied>().FindAsync([p.To], cancel) is not { } wait) db.Add(wait = new() { Path = p.To, TitleId = job.Real.Id, JobId = job.Id, From = p.From, Stamp = copy });
+            (wait.TitleId, wait.JobId, wait.From, wait.Was, wait.Stamp, wait.Sum, wait.Moves, wait.At, wait.Kept) = (job.Real.Id, job.Id, p.From, from, copy, sum, p.How is How.Move, clock.GetUtcNow(), null);
+        }
+
         await db.SaveChangesAsync(cancel);
         return Named(copy);
 
@@ -277,13 +324,15 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             between.Here($"renaming {n}");
             File.Move(part, p.To, overwrite: taken);
             between.Here($"renamed {n}");
-            if (p.How is How.Move) LetGo(job, p, from, stamp);
+            if (p.How is How.Move && !later) LetGo(job, p, from, stamp);
+            else Disk.Settle(p.To);
             return stamp;
         }
     }
 
     /// <summary>Where a copy grows, in the folder it is for. A name that nobody else gives, so movo knows its own.</summary>
-    static string Part(Job job, int n, string to) => Path.Combine(Path.GetDirectoryName(to)!, $".movo-{job.Id}-{n}.part");
+    public static string Part(string job, int n, string to) => Path.Combine(Path.GetDirectoryName(to)!, $".movo-{job}-{n}.part");
+    static string Part(Job job, int n, string to) => Part(job.Id, n, to);
 
     [GeneratedRegex(@"^\.movo-(?:test-[a-z2-9]{12}(?:\.nzb)?|(?<job>[a-z2-9]{12})-\d+\.part)$")] private static partial Regex Left();
 
@@ -306,7 +355,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
                     if (one is DirectoryInfo) ahead.Push(one.FullName);
                     else if (Left().Match(one.Name) is { Success: true } name)
                         if (one.LastWriteTimeUtc > DateTime.UtcNow.AddHours(-1)) young = true;
-                        else if (name.Groups["job"].Value is var id && !await db.Set<Job>().AnyAsync(j => j.Id == id && (j.Stage == Stage.Placing || j.Stage == Stage.Placed), cancel)) one.Delete();
+                        else if (name.Groups["job"].Value is var id && !await db.Set<Job>().AnyAsync(j => j.Id == id && (j.Stage == Stage.Placing || j.Stage == Stage.Placed), cancel) && !await db.Set<Copied>().AnyAsync(c => c.JobId == id, cancel)) one.Delete();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -329,6 +378,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
     {
         try
         {
+            Disk.Settle(p.To);
             if (!Disk.Delete(p.From, first) && job.Before is not null && File.Exists(p.From)) throw new Problem("changed", $"{p.From} is another file now.");
         }
         catch (Exception e) when (job.Before is not null && e is Problem or IOException or UnauthorizedAccessException)
@@ -455,6 +505,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             }
 
             if (row is not null) db.Remove(row);
+            if (await db.Set<Copied>().FindAsync([path], cancel) is { } waits) db.Remove(waits);
             gone.Add(path);
         }
 
@@ -548,6 +599,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
         var news = job.Plan.Where(p => p.Kind is InsideKind.Video).ToArray();
         if (news.Any(p => Disk.SameFile(p.To, film.Path))) return "It is the same file as the new one.";
         if (news.Length == 0 || news.Any(p => !p.Done || p.Trouble is not null || !Disk.Fits(p.To, p.Stamp, sure: true)) || job.Files.Any(f => f.Cut && news.Any(p => p.From == f.Full))) return "The new one isn't complete.";
+        if (await Waits([.. news.Select(p => p.To)], cancel)) return "movo is still comparing the new one with its download.";
         foreach (var p in news) Disk.Settle(p.To);
         between.Here("old film goes");
         if (!Disk.Delete(film.Path, film.Stamp)) return "It isn't the same file any more.";
@@ -567,6 +619,13 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             Tidy(Path.GetDirectoryName(row.Path), await Roots(cancel));
         }
 
+        // Also one that had its name already and was stopped right then
+        foreach (var copy in await db.Set<Copied>().Where(c => c.JobId == job.Id && !c.Moves).ToListAsync(cancel))
+        {
+            if (Disk.Delete(copy.Path, copy.Stamp)) Tidy(Path.GetDirectoryName(copy.Path), await Roots(cancel));
+            db.Remove(copy);
+        }
+
         for (var n = 0; n < job.Plan.Count; n++) Disk.Forget(Part(job, n, job.Plan[n].To));
         await db.SaveChangesAsync(cancel);
     }
@@ -582,11 +641,12 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
             var p = job.Plan[n];
             if (p.From == p.To) continue;
             between.Here($"back {n}");
+            var wait = await db.Set<Copied>().FindAsync([p.To], cancel);
             try
             {
                 Disk.Forget(Part(job, n, p.To));
                 if (p.Kind is InsideKind.Disc) { if (!Path.Exists(p.From) && Disk.FolderStamp(p.To) is { } folder && folder == p.Was) { Directory.CreateDirectory(Path.GetDirectoryName(p.From)!); Directory.Move(p.To, p.From); } }
-                else if (p.How is How.Move) await MoveBack(job, n, p, cancel);
+                else if (p.How is How.Move) await MoveBack(job, n, p, wait, cancel);
                 else if (Disk.SameFile(p.To, p.From)) Disk.LetGo(p.To, p.From, Aside(job, n, p.To, p.From));
                 else Disk.Delete(p.To, p.Stamp);
             }
@@ -600,6 +660,13 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
                     db.Add(new Filed { Path = p.From, TitleId = job.Before, JobId = job.Id, Stamp = now, Size = p.Size, Kind = p.Kind, Episodes = p.Episodes, At = row.At });
             }
 
+            if (wait is not null)
+            {
+                db.Remove(wait);
+                if (job.Before is not null && Disk.Stamp(p.From) is { } home && await db.Set<Copied>().FindAsync([p.From], cancel) is null)
+                    db.Add(new Copied { Path = p.From, TitleId = job.Before, JobId = wait.JobId, From = wait.From, Was = wait.Was, Stamp = home, Sum = wait.Sum, Moves = wait.Moves, At = wait.At, Kept = wait.Kept });
+            }
+
             await db.SaveChangesAsync(cancel);
             Tidy(Path.GetDirectoryName(p.To), await Roots(cancel));
         }
@@ -607,7 +674,7 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
         return stayed;
     }
 
-    async Task MoveBack(Job job, int n, Placement p, CancellationToken cancel)
+    async Task MoveBack(Job job, int n, Placement p, Copied? wait, CancellationToken cancel)
     {
         var folder = Path.GetDirectoryName(p.From)!;
         if (Directory.Exists(folder)) Aside(job, n, p.From, p.To);
@@ -617,6 +684,8 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
         {
             // The power went before the second one was let go. Whatever else lies there came later and isn't movo's
             if (Disk.SameFile(p.From, p.To)) Disk.LetGo(p.To, p.From, aside);
+            // The one from before is still there as it was, so nobody has to compare the copy
+            else if (wait is not null && wait.From == p.From && Disk.Fits(p.From, wait.Was, sure: true)) Disk.Delete(p.To, there);
             else if (await Disk.SameContent(p.From, p.To, cancel)) Disk.Delete(p.To, there);
             else throw new Problem("there", $"There is another file at {p.From} now.");
             return;
@@ -632,6 +701,9 @@ public sealed partial class Filing(Db db, Where where, Apps apps, ILibrary libra
         between.Here($"renamed back {n}");
         Disk.Delete(p.To, there);
     }
+
+    /// <summary>Whether one of these isn't compared yet with what it came from.</summary>
+    public Task<bool> Waits(IReadOnlyCollection<string> paths, CancellationToken cancel) => db.Set<Copied>().AnyAsync(c => paths.Contains(c.Path) && c.Kept == null, cancel);
 
     async Task<IReadOnlyList<string>> Roots(CancellationToken cancel) => [.. (await library.Folders(cancel)).Select(f => f.Path)];
 

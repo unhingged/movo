@@ -1,0 +1,25 @@
+# From a film to its subtitles and through every step of the sheet, without changing anything. SEAT is the owner's or an admin's, ID a film with Hungarian subtitles next to it, on a movo that is signed in to a subtitle service (the use case sb-pick, m-244786)
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/title/${ID}" } }
+- extendedWaitUntil: { visible: ".*Hungarian.* subtitles", timeout: 60000 }
+- tapOn: ".*Hungarian.* subtitles"
+- extendedWaitUntil: { visible: "Hungarian, .*", timeout: 10000 }
+- tapOn: "Hungarian, .*"
+- extendedWaitUntil: { visible: "Hungarian subtitles", timeout: 10000 }
+- extendedWaitUntil: { visible: "Do they fit.*", timeout: 10000 }
+- scrollUntilVisible: { element: "Something is wrong with them.*", timeout: 15000, centerElement: true }
+- tapOn: "Something is wrong with them.*"
+- extendedWaitUntil: { visible: "What is wrong.*", timeout: 10000 }
+- tapOn: "They're out of step.*"
+- tapOn: "Fix it"
+- extendedWaitUntil: { visible: "Out of step", timeout: 10000 }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "What is wrong.*", timeout: 10000 }
+- tapOn: "Cancel"
+- scrollUntilVisible: { element: "Choose others by hand.*", timeout: 15000, centerElement: true }
+- tapOn: "Choose others by hand.*"
+- extendedWaitUntil: { visible: "Use the one: .*", timeout: 20000 }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "Hungarian subtitles", timeout: 10000 }

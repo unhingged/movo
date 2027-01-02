@@ -57,7 +57,13 @@ public sealed class PlayModule : IModule
         play.MapGet("/carry-on", (Places places, Caller me, CancellationToken cancel) => places.CarryOn(me.Id, cancel));
         play.MapDelete("/carry-on/{titleId}", async (string titleId, Places places, Caller me, CancellationToken cancel) => { await places.TakeOut(titleId, me.Id, cancel); return Results.NoContent(); });
         play.MapPost("/carry-on/{titleId}/undo", async (string titleId, Places places, Caller me, CancellationToken cancel) => { await places.PutBack(titleId, me.Id, cancel); return Results.NoContent(); });
-        play.MapGet("/unseen", (int? take, string? order, Places places, Caller me, CancellationToken cancel) => places.Unseen(take ?? 20, order == "best", me, cancel));
+        play.MapGet("/unseen", async (int? take, string? order, Places places, Glimpses glimpses, Caller me, CancellationToken cancel) =>
+        {
+            var all = await places.Unseen(take ?? 20, order == "best", me, cancel);
+            // A TV shows six of the best thirty as large cards, others every day, and each of them plays its piece. Up to six more stand at the top of Home already, and then others move up
+            if (order == "best") glimpses.Follow(all.Where(t => t.Rating > 0).Take(36).Select(t => t.Id));
+            return all;
+        });
         play.MapGet("/seen", (Places places, Caller me, CancellationToken cancel) => places.Marks(me.Id, cancel));
         play.MapGet("/titles/{titleId}", (string titleId, Places places, Caller me, CancellationToken cancel) => places.Title(titleId, me.Id, cancel));
         play.MapPut("/titles/{titleId}/place", async (string titleId, PlayLate late, Places places, Caller me, CancellationToken cancel) => { await places.Late(titleId, late, me, cancel); return Results.NoContent(); });

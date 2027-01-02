@@ -8,6 +8,23 @@ To update, type this in the folder with your compose file. Your data stays, and 
 docker compose pull && docker compose up -d
 ```
 
+## 0.8.0
+
+2 January 2027
+
+### New
+- On the TV, the large cards on Home can play a short scene now. Your server cuts it from your own films when nobody watches, so the cards come alive one after the other, a few minutes each.
+- New films are ready in about half the time when movo has to copy them, and you can see how far it is. A small film no longer waits for a large one.
+- If one line in your Compose file would make that copying unnecessary, movo tells you what to write and where, and how to choose the folders anew.
+- The source code of movo's apps for iPhone, iPad, Apple TV and Android is in the repository now, in `apps/movo`, under the MIT licence.
+
+### Fixed
+- A title movo had only just heard of could be missing from search until the next day, for example when you looked for its Hungarian name. Now search finds it right away.
+- A film that was just added could be missing from Home for a moment while movo was busy. Now it's there at once, or comes by itself a moment later.
+- Some HDR films don't say in their file that they are HDR, and then Apple devices could refuse to play them. movo now looks at the picture itself.
+- A film stays in its place under Downloads until it's in your library, and nothing jumps when it goes from downloading to copying.
+- movo needs less memory for searching and for making the white names, and the names are ready sooner. They look exactly the same.
+
 ## 0.7.0
 
 1 January 2027

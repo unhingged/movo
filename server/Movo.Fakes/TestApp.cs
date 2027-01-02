@@ -37,6 +37,7 @@ public sealed class TestApp : IAsyncDisposable
         {
             b.WebHost.UseTestServer();
             foreach (var loop in b.Services.Where(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType?.Namespace?.StartsWith("Movo", StringComparison.Ordinal) == true).ToList()) b.Services.Remove(loop);
+            b.Services.AddSingleton<SavesLate>().ConfigureDbContext<Db>((s, o) => o.AddInterceptors(s.GetRequiredService<SavesLate>()));
             change?.Invoke(b.Services);
         });
         await app.StartAsync();

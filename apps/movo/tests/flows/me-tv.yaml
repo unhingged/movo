@@ -1,0 +1,29 @@
+# Lets a TV in, first with a code that nobody shows, then with the right one, then through the link in the TV's picture
+appId: com.unhingged.movo.dev
+---
+- stopApp # An open app holds on to the household, and then it does not load
+- runScript: { file: stage.js, env: { WANT: tv } }
+- runFlow: { file: me-in.yaml, env: { NAME: Lili, PASSWORD: a-made-up-one } }
+- tapOn: "Your account.*"
+- extendedWaitUntil: { visible: "Let a TV in, .*", timeout: 10000 }
+- tapOn: "Let a TV in, .*"
+- extendedWaitUntil: { visible: "Scan the picture", timeout: 8000 }
+- tapOn: { id: "Code on the TV" }
+- inputText: "222222"
+- extendedWaitUntil: { visible: ".*This code isn't right, or it's over. Type the one that is on the screen now.*", timeout: 10000 }
+- takeScreenshot: tv-wrong
+- eraseText: 6 # The field stays active, so the keyboard is still there
+- inputText: ${output.code}
+- extendedWaitUntil: { visible: "Let Guest room in.*", timeout: 10000 }
+- takeScreenshot: tv-asks
+- tapOn: "Let it in"
+- extendedWaitUntil: { visible: "Guest room is signed in.*", timeout: 10000 }
+- takeScreenshot: tv-in
+- tapOn: { text: "Done", index: 0 }
+- runScript: { file: stage.js, env: { WANT: tv, KEEP: 1 } }
+- openLink: "movo://tv/${output.code}"
+- extendedWaitUntil: { visible: "Open", timeout: 4000, optional: true }
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: "Let Guest room in.*", timeout: 10000 }
+- tapOn: "No"
+- extendedWaitUntil: { visible: "Scan the picture", timeout: 8000 }

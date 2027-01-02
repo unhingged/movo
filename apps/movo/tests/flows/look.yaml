@@ -1,0 +1,4 @@
+# Opens the field on the Search page. Part of the other tests
+appId: com.unhingged.movo.dev
+---
+- tapOn: "Movies, series, people"

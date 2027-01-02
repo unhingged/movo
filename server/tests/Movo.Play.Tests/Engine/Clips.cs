@@ -141,7 +141,7 @@ sealed class Projector : IAsyncDisposable
     public async Task<FilmRow> Kept(string path, Func<FilmRow, bool>? when = null)
     {
         await using var db = await Rows();
-        for (var n = 0; n < 400; n++)
+        for (var n = 0; n < 2400; n++)
         {
             if (await db.Set<FilmRow>().AsNoTracking().SingleOrDefaultAsync(f => f.Path == path) is { Cuts.Length: > 0 } row && when?.Invoke(row) is not false) return row;
             await Task.Delay(25);
@@ -202,10 +202,10 @@ sealed class Projector : IAsyncDisposable
         return said.Trim().ReplaceLineEndings(" ");
     }
 
-    /// <summary>True within ten seconds, or the test fails.</summary>
+    /// <summary>True within a minute, or the test fails.</summary>
     public static async Task Until(Func<bool> what, string says)
     {
-        for (var i = 0; i < 200; i++)
+        for (var i = 0; i < 1200; i++)
         {
             if (what()) return;
             await Task.Delay(50);

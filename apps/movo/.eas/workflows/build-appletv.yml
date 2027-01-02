@@ -1,0 +1,76 @@
+# A tag on main has the Apple TV app made on Expo's computers, and gives it to TestFlight: tvos/0.8.0, or apps/0.8.0 for all apps.
+# It has a project of its own at Expo (app.config.ts says why). Everything else is as in build.yml.
+# By hand, from this folder: MOVO_EXPO=appletv eas workflow:run .eas/workflows/build-appletv.yml -F tag=tvos/0.8.0
+name: Apple TV
+run_name: ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    if: ${{ app.slug == 'movo-appletv' }}
+    tags: ["tvos/*", "tvOS/*", "apps/*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+        description: The version, such as tvos/0.8.0
+
+jobs:
+  check:
+    name: Check
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      # Empty when somebody starts it by hand
+      COMMIT: ${{ github.ref_type == 'tag' && github.sha || '' }}
+    outputs:
+      apps: ${{ steps.tag.outputs.apps }}
+      tv: ${{ steps.tag.outputs.tv }}
+    steps:
+      - uses: eas/checkout
+      - name: The same bun as everywhere
+        run: '[ "$(bun --version)" = 1.3.14 ] || npm install --global bun@1.3.14'
+      - uses: eas/install_node_modules
+      - name: What the tag asks for
+        id: tag
+        run: |
+          APPS=$(bun store/tag.ts "$TAG" $COMMIT)
+          echo "$APPS"
+          set-output apps "$APPS"
+          set-output tv "$(bun store/number.ts tv)"
+      - name: Types
+        run: bun run typecheck && bun x tsc --noEmit -p tsconfig.tv.json
+      - name: Tests
+        # They take seconds. One that hangs would use up the minutes of a whole month
+        run: timeout 5m bun run test
+
+  appletv:
+    name: Apple TV
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.apps), 'appletv') }}
+    type: build
+    env:
+      MOVO_BUILD: ${{ needs.check.outputs.tv }}
+    params:
+      platform: ios
+      profile: appletv
+      message: ${{ inputs.tag || github.ref_name }}
+
+  look_appletv:
+    name: Nothing in it that doesn't belong
+    needs: [appletv]
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: app
+        with:
+          build_id: ${{ needs.appletv.outputs.build_id }}
+      - run: bun store/look.ts "${{ steps.app.outputs.artifact_path }}"
+
+  testflight:
+    name: TestFlight
+    needs: [appletv, look_appletv]
+    # It ends before Apple has worked through the app. When Apple throws it away later, thrown-away.yml says so. (The type "testflight" would wait, but only with a paid plan at Expo)
+    type: submit
+    params:
+      build_id: ${{ needs.appletv.outputs.build_id }}
+      profile: appletv

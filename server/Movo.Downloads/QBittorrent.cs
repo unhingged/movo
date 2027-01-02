@@ -315,7 +315,7 @@ public sealed class QBittorrent : IApp
         using var request = make();
         if (UsesKey && signed) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.ApiKey!.Trim());
         try { return await http.SendAsync(request, cancel); }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new Problem("no-answer", "Nothing answered in time. Check the address, and that this computer may reach it."); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new Problem("no-answer", Apps.Slow); }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError) { throw new Problem("certificate", "This address doesn't have a certificate that can be trusted. At home, try http:// in place of https://."); }
         catch (HttpRequestException) { throw new Problem("no-answer", "Nothing answers at this address. Check that qBittorrent runs and that its web interface is on: Tools, Options, Web UI."); }
     }

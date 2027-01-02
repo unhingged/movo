@@ -42,6 +42,9 @@ jobs:
           - parts: Play
           - parts: Downloads Updates
           - parts: Catalogue Base
+          # The same tests, and what TMDB says comes into the database 0.15 s later each time, as on a computer with much to do. Somebody who opens a list in between must not miss anything
+          - parts: Catalogue, saved late on purpose
+            late: 150
           - parts: Requests Notify
           - parts: Indexers People Subtitles
     steps:
@@ -68,7 +71,9 @@ jobs:
         env:
           PARTS: ${{ matrix.parts }}
           FILTER: ${{ matrix.filter }}
+          MOVO_SAVES_LATE: ${{ matrix.late }}
         run: |
+          [ -z "$MOVO_SAVES_LATE" ] || echo "::notice::Here movo saves what TMDB says $MOVO_SAVES_LATE ms late on purpose. If a test fails only here, something reads the database and misses what movo has just heard. server/Movo.Fakes/SavesLate.cs says more."
           names="$PWD/server/Movo.Indexers/bin/Debug/net10.0/Movo.Indexers.dll"; [ ! -f "$names" ] || export MOVO_NAMES="$names"
           failed=
           for part in ${PARTS%,*}; do

@@ -5,10 +5,13 @@
 
   /* ---------- Where a download goes. temp: while it's unfinished. done: where the download app keeps finished ones and keeps
      sharing them. Then the library: a folder that asks for a tag wins over the plain one ---------- */
-  M.diskOf = (W, path) => { const p = path || '', x = (W.disks || []).filter((d) => p.startsWith(d.at)).sort((a, b) => b.at.length - a.at.length)[0]; return x || null; };
+  /* W.lines: folders that have a line of their own in the Compose file, each with the disk it is on. Nothing can be stored once across two lines, although it's one disk */
+  const lineOf = (W, path) => Object.keys(W.lines || {}).filter((l) => path === l || path.startsWith(`${l}/`)).sort((a, b) => b.length - a.length)[0] || '';
+  M.diskOf = (W, path) => { const l = lineOf(W, path || ''), p = l ? W.lines[l] : path || '', x = (W.disks || []).filter((d) => p.startsWith(d.at)).sort((a, b) => b.at.length - a.at.length)[0]; return x || null; };
   M.sameDisk = (W, a, b) => { const x = M.diskOf(W, a), y = M.diskOf(W, b); return !!x && x === y; };
-  /* link: a second name for the same file, only on one disk. copy: two files, sharing goes on. move: one file, sharing stops */
-  M.how = (W, proto, to) => { const P = W.paths; if (proto === 'usenet') return 'move'; if (P.after !== 'auto') return P.after === 'link' && !M.sameDisk(W, P.done, to) ? 'copy' : P.after; return M.sameDisk(W, P.done, to) ? 'link' : 'copy'; };
+  M.together = (W, a, b) => M.sameDisk(W, a, b) && lineOf(W, a) === lineOf(W, b);
+  /* link: a second name for the same file, only on one disk and under one line. copy: two files, sharing goes on. move: one file, sharing stops */
+  M.how = (W, proto, to) => { const P = W.paths; if (proto === 'usenet') return 'move'; if (P.after !== 'auto') return P.after === 'link' && !M.together(W, P.done, to) ? 'copy' : P.after; return M.together(W, P.done, to) ? 'link' : 'copy'; };
   const TAGS = M.TAGS = { movie: 'Movie', series: 'Series', kids: 'Kids', animation: 'Animation', documentary: 'Documentary', '4k': '4K', '1080p': '1080p', '720p': '720p', hdr: 'HDR', hungarian: 'Hungarian' };
   M.tagsFor = (W, t, rel) => { const g = (t.genres || t.g || []).join ? (t.genres || t.g || []).join(' ') : String(t.genres || t.g || ''), out = [t.kind === 'series' ? 'series' : 'movie']; if (/famil|kids|children/i.test(g)) out.push('kids'); if (/animat/i.test(g)) out.push('animation'); if (/document/i.test(g)) out.push('documentary'); if (rel) { out.push(rel.q === '2160p' ? '4k' : rel.q); if (/HDR/.test(rel.codec || '')) out.push('hdr'); } return out; };
   M.folderFor = (W, tags) => { const kind = tags.includes('series') ? 'series' : 'movies', l = W.folders.filter((f) => f.kind === kind); return l.find((f) => f.tag && tags.includes(f.tag)) || l.find((f) => !f.tag) || l[0] || { path: '/media', kind, free: 0 }; };
@@ -18,6 +21,8 @@
   M.addLine = (W, c, r) => { const t = M.title(r.title), P = W.paths, tags = r.tags || (r.tags = M.tagsFor(W, t, r.rel)); return c.id === 'sabnzbd' ? '/api?mode=addurl&cat=movo&name=…' : `POST /api/v2/torrents/add  category=movo&tags=${tags.join(',')}&savepath=${P.done}${P.temp.on ? `&useDownloadPath=true&downloadPath=${P.temp.path}` : ''}`; };
   /* Something movo won't decide alone: { why, … }. null lets the file go through by itself. files.js decides */
   M.checkNeeded = () => null;
+  /* True while it still has to be copied. files.js decides that too */
+  M.copying = () => false;
   M.place = (W, r) => { const t = M.title(r.title), tags = r.tags || M.tagsFor(W, t, r.rel), f = M.folderFor(W, tags), dir = `${f.path}/${M.nameFor(t)}`, proto = M.site(W, r.rel.site).proto, how = M.how(W, proto, f.path); r.how = how; r.to = dir;
     M.wire(W, 'Disk', `${how}  ${W.paths.done}/${r.rel.name}  →  ${dir}/`, 'ok', { link: 'Same disk, so it takes no extra space and keeps being shared', copy: 'Another disk, so it\'s copied and checked. The first one keeps being shared', move: proto === 'usenet' ? 'Nothing to share on Usenet, so it\'s moved' : 'Moved, so it stops being shared' }[how]); return dir; };
 

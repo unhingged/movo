@@ -23,6 +23,8 @@ await vite.listen();
 export const at = `http://localhost:${vite.config.server.port}`;
 const safari = existsSync(store) && readdirSync(store).filter((d) => /^webkit-\d+$/.test(d)).sort().at(-1);
 export const webkit = process.env.BROWSER === 'webkit', browser = await (webkit ? pw.webkit.launch({ executablePath: safari ? `${store}/${safari}/pw_run.sh` : undefined }) : pw.chromium.launch({ executablePath: shell }));
+// SLOW=300: everything a test asks or presses comes that much later, as on a busy computer, while the page itself goes on as always. What only passes because this side is quick fails then, every time
+if (process.env.SLOW) { const c = browser._connection, send = c.sendMessageToServer; c.sendMessageToServer = async function (who, ...more) { if (who._type !== 'Route' && who._type !== 'Request') await new Promise((r) => setTimeout(r, +process.env.SLOW)); return send.call(this, who, ...more); }; }
 export const stop = async () => { await browser.close(); await vite.close(); };
 
 export const PEOPLE = { owner: ['nora', 'Nóra'], admin: ['nora', 'Nóra'], member: ['aron', 'Áron'], viewer: ['mate', 'Máté'] };

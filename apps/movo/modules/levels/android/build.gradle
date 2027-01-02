@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.levels'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.levels"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+// The app has expo-video already, ready built or from its source. Here only its names are needed (Fade.kt)
+def video = new groovy.json.JsonSlurper().parse(new File(["node", "--print", "require.resolve('expo-video/package.json')"].execute(null, rootDir).text.trim())).version
+
+dependencies {
+  compileOnly(findProject(':expo-video') ?: "host.exp.exponent:expo.modules.video:$video")
+}

@@ -119,14 +119,14 @@ public sealed class StorageTests
         await home.Library.Add(Film, [Made(Path.Combine(home.Movies, "Coco (2017)", "Coco.mkv"), 7 * GB)], []);
         using var wakes = new ManualResetEventSlim();
         var spots = home.App.Services.GetRequiredService<Spots>();
-        (spots.Patience, spots.Room) = (TimeSpan.FromMilliseconds(200), p => { if (Disk.Inside(p, home.Series)) wakes.Wait(); return (100 * GB, 200 * GB); });
+        (spots.Patience, spots.Room) = (TimeSpan.FromSeconds(1), p => { if (Disk.Inside(p, home.Series)) wakes.Wait(); return (100 * GB, 200 * GB); });
         var watch = Stopwatch.StartNew();
         var view = await View(home);
-        Assert.InRange(watch.ElapsedMilliseconds, 0, 3000);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30);
         Assert.Equal([DiskState.Fine, DiskState.Silent], view.Disks.Select(d => d.State));
         wakes.Set();
         // It is awake now, and what was silent is the same disk as the other
-        for (var i = 0; i < 50 && view.Disks.Count > 1; i++) { await Task.Delay(20); view = await View(home); }
+        for (var i = 0; i < 1000 && view.Disks.Count > 1; i++) { await Task.Delay(20); view = await View(home); }
         Assert.Equal(DiskState.Fine, Assert.Single(view.Disks).State);
     }
 

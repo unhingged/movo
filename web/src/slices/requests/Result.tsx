@@ -117,7 +117,7 @@ export function Progress(v: View) {
     <Box head={r.state === 'asked' ? 'Where it is' : r.holdUntil ? st.text : 'On its way'} acts={admin ? <>{r.holdUntil && !p.comes && press('start', 'Start now', true)}<Cancel {...v} /></> : null}>
       {frames}
       {r.holdUntil ? p.comes && <p className="rb-src">{comesText(p)}</p> : <p className="rb-rel num">{run1 ? `${Math.round(r.percent)}%` : st.text}</p>}
-      {run1 && !r.paused && r.minutesLeft != null && <p className="rb-src num">{left(r.minutesLeft)}{admin && size > 0 && `, ${gb(done)} of ${gb(size)}`}</p>}
+      {(run1 || r.state === 'importing') && !r.paused && <p className="rb-src num">{run1 && r.minutesLeft != null ? `${left(r.minutesLeft)}${admin && size > 0 ? `, ${gb(done)} of ${gb(size)}` : ''}` : r.copy?.minutesLeft != null ? left(r.copy.minutesLeft) : '\u00a0'}</p>}
       {what}{parts}
     </Box>
   );

@@ -69,10 +69,11 @@ public sealed class EndsTests(Clips clips)
         await using var movo = await Projector.Open();
         var film = await movo.Start(Long(), Projector.Chrome);
         await movo.Bytes(film, "picture-0.m4s");
-        await Task.Delay(1500);
-        var ready = Directory.GetFiles(movo.Shelf.Folder, "picture-*.m4s", SearchOption.AllDirectories).Length;
+        int Ready() => Directory.GetFiles(movo.Shelf.Folder, "picture-*.m4s", SearchOption.AllDirectories).Length;
+        await Projector.Until(() => Ready() >= 10, "It waits too early");
+        for (var before = 0; before != Ready(); await Task.Delay(1500)) before = Ready();
         // About 36 seconds, in parts of two
-        Assert.InRange(ready, 10, 21);
+        Assert.InRange(Ready(), 10, 21);
     }
 
     [Fact]

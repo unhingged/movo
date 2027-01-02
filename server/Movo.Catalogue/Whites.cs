@@ -58,7 +58,7 @@ public sealed class Whites(Art art, IServiceProvider services, TimeProvider cloc
     }
 
     /// <summary>One after the other, until none is wanted any more or somebody watches a film. After each it rests as long as it took, and
-    /// clears up: one name needs up to 170 MB, and left to itself .NET would keep that and more for hours, on a small computer where others need it.</summary>
+    /// clears up: one name needs up to 140 MB, and left to itself .NET would keep that and more for hours, on a small computer where others need it.</summary>
     public async Task Work(CancellationToken cancel)
     {
         if (services.GetService<IPress>() is not { } press) return;

@@ -1,0 +1,17 @@
+# Somebody who has begun nothing sees what is popular, swipes through it and opens one. SEAT belongs to a movo where nothing is half watched, or to one that can't play yet; the first two there are Shōgun and Dune
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/" } }
+- extendedWaitUntil: { visible: "Popular this week", timeout: 60000 }
+- tapOn: "Show Shōgun"
+- tapOn: "Show Shōgun" # The first press stops the change, wherever it lands. If the next one came just then, the dots had moved
+- extendedWaitUntil: { visible: "About Shōgun", timeout: 10000 }
+- swipe: { start: "85%,40%", end: "20%,40%", duration: 250 }
+- extendedWaitUntil: { visible: "About Dune", timeout: 5000 }
+- swipe: { start: "15%,40%", end: "80%,40%", duration: 250 }
+- extendedWaitUntil: { visible: "About Shōgun", timeout: 5000 }
+- tapOn: "Show Dune"
+- extendedWaitUntil: { visible: "About Dune", timeout: 5000 }
+- tapOn: "About Dune"
+- extendedWaitUntil: { visible: "Play the trailer.*", timeout: 20000 }

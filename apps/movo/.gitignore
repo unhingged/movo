@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+.native/
+/ios/
+/android/
+expo-env.d.ts
+*.log
+# What Android makes of our own modules
+/modules/*/android/build/

@@ -1,0 +1,21 @@
+# A slip in the words is put right, and a name leads to everything they are in
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/search" } }
+- extendedWaitUntil: { visible: "Browse", timeout: 60000 }
+- runFlow: look.yaml
+- inputText: "interstelar"
+- extendedWaitUntil: { visible: ".*Interstellar.*", timeout: 20000 }
+- assertVisible: "Search for \"interstelar\" instead"
+- eraseText: 20
+- inputText: "ryan"
+- extendedWaitUntil: { visible: "Ryan Gosling.*", timeout: 20000 }
+- pressKey: Enter
+- tapOn: "Ryan Gosling, known for.*"
+- extendedWaitUntil: { notVisible: "Ryan Gosling, known for.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "Blade Runner 2049, .*", timeout: 20000 }
+- assertVisible: "La La Land.*"
+- tapOn: "La La Land.*"
+- extendedWaitUntil: { visible: "Play the trailer.*|Ask for it|Watch", timeout: 20000 }
+- scrollUntilVisible: { element: "Who made it", timeout: 30000 }

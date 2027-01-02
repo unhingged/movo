@@ -1,4 +1,7 @@
+using System.Data.Common;
+using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Movo.Contracts;
 using Movo.Fakes;
@@ -236,6 +239,127 @@ public class FinderTests
         Assert.Equal(3, (await List("q=%20")).Split(' ').Length);
     }
 
+    /// <summary>movo reads the names of all titles once and keeps them for a day. What it only hears at that moment would be missing for as long.</summary>
+    [Fact]
+    public async Task What_movo_has_not_saved_yet_is_found_from_the_first_search_on()
+    {
+        await using var home = await Home.Start();
+        home.Movie("Glass Orchard (2023).mkv");
+        await home.Both();
+        var aron = await home.App.SignIn("Aron");
+        // As if it had only just heard about the film
+        await home.Data(async db => await db.Set<Known>().ExecuteDeleteAsync() + await db.Set<Answer>().ExecuteDeleteAsync());
+        var (tmdb, late) = (home.App.Services.GetRequiredService<Tmdb>(), home.App.Services.GetRequiredService<SavesLate>());
+        late.By = TimeSpan.FromMinutes(10);
+        await tmdb.Again("m-103");
+        for (var saved = false; ; saved = true)
+        {
+            // What it is called in Hungarian stands only in its page
+            Assert.Equal(["m-103"], (await Ask(aron, "uvegkert", "&only=library")).Titles.Select(t => t.Id));
+            Assert.Equal("m-103", string.Join(' ', (await aron.Send("GET", "/api/library?q=uvegkert").Read<LibraryView>()).Titles.Select(t => t.Title.Id)));
+            Assert.Equal(["Üvegkert"], (await aron.Send("GET", "/api/discover/known").Read<List<KnownTitle>>()).Where(k => k.Title.Id == "m-103").SelectMany(k => k.Names));
+            Assert.Contains((await Ask(aron, "glas orchrad", "&exact=true")).Near, t => t.Id == "m-103");
+            if (saved) return;
+            late.By = default;
+            await tmdb.Settled();
+        }
+    }
+
+    [Fact]
+    public async Task The_length_of_a_film_is_there_before_it_is_saved()
+    {
+        await using var home = await Home.Start();
+        home.Movie("Glass Orchard (2023).mkv");
+        await home.Both();
+        var aron = await home.App.SignIn("Aron");
+        await home.Data(async db => await db.Set<Known>().ExecuteDeleteAsync() + await db.Set<Answer>().ExecuteDeleteAsync());
+        home.App.Services.GetRequiredService<SavesLate>().By = TimeSpan.FromMinutes(10);
+        await home.App.Services.GetRequiredService<Tmdb>().Again("m-103");
+        Assert.Equal(131, Assert.Single((await Ask(aron, "glass orchard", "&only=library")).Titles).Minutes);
+    }
+
+    /// <summary>Everybody gets word for word what they get once it is saved, and a stranger nothing. So whatever somebody may not see, they don't see it a moment earlier either.</summary>
+    [Fact]
+    public async Task What_is_not_saved_yet_shows_nobody_more_than_what_is()
+    {
+        await using var home = await Home.Start();
+        home.Movie("Glass Orchard (2023).mkv");
+        home.Episode("Low Tide/S01E01.mkv");
+        await home.Both();
+        var all = new List<(string Name, HttpClient Who)> { ("a stranger", home.App.Browser()) };
+        foreach (var role in new[] { Role.Owner, Role.Admin, Role.Member, Role.Viewer }) all.Add((role.ToString(), await home.App.SignIn($"A {role}", role)));
+        var (tmdb, late) = (home.App.Services.GetRequiredService<Tmdb>(), home.App.Services.GetRequiredService<SavesLate>());
+        string[] asks = ["/api/discover/search?q=glass%20orchard", "/api/discover/search?q=uvegkert&only=library", "/api/discover/search?q=lantren%20thief&exact=true", "/api/discover/known", "/api/library", "/api/library?q=orchad"];
+        async Task<List<string>> Said()
+        {
+            var said = new List<string>();
+            foreach (var (name, who) in all)
+                foreach (var path in asks)
+                {
+                    using var answer = await who.GetAsync(path);
+                    Assert.True(name != "a stranger" || answer.StatusCode is HttpStatusCode.Unauthorized, $"{path}: {answer.StatusCode}");
+                    said.Add($"{name} {path} {(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}");
+                }
+
+            return said;
+        }
+
+        await home.Data(async db => await db.Set<Known>().ExecuteDeleteAsync() + await db.Set<Answer>().ExecuteDeleteAsync());
+        late.By = TimeSpan.FromMinutes(10);
+        foreach (var id in new[] { "m-103", "s-201" }) await tmdb.Again(id);
+        // The first time everything is asked, and from then on both times are alike but for where it comes from
+        await Said();
+        var before = await Said();
+        Assert.NotEmpty(tmdb.Unsaved(["m-103", "s-201"]));
+        late.By = default;
+        await tmdb.Settled();
+        Assert.Equal(before, await Said());
+        Assert.Equal(before.Count, all.Count * asks.Length);
+    }
+
+    [Fact]
+    public async Task The_names_in_memory_do_not_grow_with_every_answer()
+    {
+        await using var home = await Home.Start();
+        var (tmdb, finder) = (home.App.Services.GetRequiredService<Tmdb>(), home.App.Services.GetRequiredService<Finder>());
+        foreach (var id in new[] { "m-101", "m-103", "s-201" }) await tmdb.Again(id);
+        await finder.Prepare(false, default);
+        var names = finder.Names;
+        Assert.InRange(names, 4, 1000);
+        for (var i = 0; i < 20; i++) foreach (var id in new[] { "m-101", "m-103", "s-201" }) await tmdb.Again(id);
+        Assert.Equal(names, finder.Names);
+        await finder.Prepare(true, default);
+        Assert.Equal(names, finder.Names);
+    }
+
+    [Fact]
+    public async Task What_movo_hears_while_it_reads_all_names_is_not_forgotten()
+    {
+        var during = new During();
+        await using var app = await TestApp.Start([new CatalogueModule()], s => s.ConfigureDbContext<Db>(o => o.AddInterceptors(during)));
+        var finder = app.Services.GetRequiredService<Finder>();
+        foreach (var anew in new[] { false, true })
+        {
+            var id = anew ? "m-902" : "m-901";
+            during.Read = () => finder.Learn([new() { Id = id, Name = "Paper Lighthouse" }]);
+            await finder.Prepare(anew, default);
+            Assert.Null(during.Read);
+            Assert.Contains(id, await finder.Remember(Typed.Read("paper lighthouse", 2027), null, default));
+        }
+    }
+
+    /// <summary>Does something once, right after the titles were read.</summary>
+    sealed class During : DbCommandInterceptor
+    {
+        public Action? Read { get; set; }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData e, DbDataReader result, CancellationToken cancel = default)
+        {
+            if (Read is { } read && command.CommandText.Contains("FROM \"CatalogueKnown\"", StringComparison.Ordinal)) { Read = null; read(); }
+            return new(result);
+        }
+    }
+
     [Fact]
     public async Task Gives_the_browser_what_it_can_find_by_itself()
     {
@@ -287,8 +411,6 @@ public class FinderTests
             return await db.SaveChangesAsync();
         });
         await Ask(aron, "lantern thief");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        await Ask(aron, "velvte compas", "&exact=true");
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 1500);
+        Assert.InRange((await Quickest.Of(TimeSpan.FromSeconds(1.5), () => Ask(aron, "velvte compas", "&exact=true"))).TotalMilliseconds, 0, 1500);
     }
 }

@@ -4,7 +4,7 @@ using Movo.Contracts;
 namespace Movo.Downloads;
 
 /// <summary>What the screens show.</summary>
-public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk desk, Asked wanted, IRequests requests, IReleases releases, Settings settings)
+public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk desk, Asked wanted, IRequests requests, IReleases releases, Settings settings, Copies copies, Spots spots, Reach reach)
 {
     DbSet<Job> Jobs => db.Set<Job>();
 
@@ -35,15 +35,35 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
             var state = job.Stage switch { Stage.Sending => DownloadState.Starting, Stage.Downloading => DownloadState.Downloading, Stage.Checking => DownloadState.Checking, _ => DownloadState.Filing };
             var at = state is DownloadState.Starting or DownloadState.Downloading ? 0 : Math.Max(0, way.Count - 2);
             views.Add(new(job.Id, job.RequestId.Length > 0 ? job.RequestId : null, Ref(job.Real), What(job), job.App is null ? Path.GetFileName(job.Name) : job.Name, releases.Read(job.Name), app?.Name, state, job.Percent, job.Size, job.Speed, job.SecondsLeft, job.Paused,
-                job.Stage is Stage.Finished or Stage.Placing or Stage.Placed ? "Going into the library" : job.Doubt is { } doubt ? job.Of(doubt) : job.Detail, job.Stuck is { } code ? new(code, job.Trouble ?? "") : null, way, at, [.. job.Tags.Select(Tags.Name)], job.Stage is Stage.Checking ? job.Id : null));
+                job.Stage is Stage.Finished or Stage.Placing or Stage.Placed ? Says(job) : job.Doubt is { } doubt ? job.Of(doubt) : job.Detail, job.Stuck is { } code ? new(code, job.Trouble ?? "") : null, way, at, [.. job.Tags.Select(Tags.Name)], job.Stage is Stage.Checking ? job.Id : null) { Copy = copies.Of(job.Id) });
         }
 
         return new(views, await Filed(8, cancel), [.. (await Apps(cancel)).Where(a => !a.Answers)]);
     }
 
+    /// <summary>"Copying, 40%, about 2 minutes". An app that doesn't know about copies shows these words too.</summary>
+    string Says(Job job) => copies.Of(job.Id) is { } c ? Says(c) : copies.Any && job.Stuck is null ? "Waiting for another copy" : "Going into the library";
+
+    public static string Says(CopyingView c) => $"Copying, {c.Percent}%{c.MinutesLeft switch { null => "", <= 1 => ", about a minute", < 90 and var m => $", about {m} minutes", var m => $", about {Math.Round(m.Value / 60.0)} hours" }}";
+
     /// <summary>The latest things movo put in the library, as long as they are still there.</summary>
     async Task<IReadOnlyList<FiledView>> Filed(int most, CancellationToken cancel) =>
         [.. (await Jobs.AsNoTracking().Where(j => (j.Stage == Stage.Landed || j.Stage == Stage.Placed) && !j.Replaced && j.EndedAt != null).OrderByDescending(j => j.EndedAt).Take(most * 2).ToListAsync(cancel)).Where(j => j.Stage is Stage.Landed || j.Back is { Shown: true, Taking: false }).Where(j => j.Plan.Any(p => p.IsThere())).Take(most).Select(j => new FiledView(j.Id, Ref(j.Real), Goes(j.Plan), [.. j.Tags.Select(Tags.Name)], j.Plan.Sum(p => p.Size), j.EndedAt ?? j.At))];
+
+    /// <summary>Copies that aren't what they came from, and those movo can't compare right now. Nobody hears of the others, because people can watch them already.</summary>
+    public async Task<IReadOnlyList<HealthLine>> Wrong(CancellationToken cancel)
+    {
+        var rows = (await db.Set<Copied>().AsNoTracking().Where(c => c.Kept != Kept.Changed).ToListAsync(cancel)).Where(c => c.Kept is not null || copies.Later.ContainsKey(c.Path)).ToArray();
+        var ids = rows.Select(r => r.JobId).ToHashSet();
+        var names = rows.Length == 0 ? [] : (await Jobs.AsNoTracking().Where(j => ids.Contains(j.Id)).ToListAsync(cancel)).ToDictionary(j => j.Id, j => j.Real.Name);
+        return [.. rows.Select(r =>
+        {
+            var (id, name, page) = ($"copy-{Ids.Hash(r.Path)[..12]}", names.GetValueOrDefault(r.JobId) ?? Path.GetFileNameWithoutExtension(r.Path), $"/title/{r.TitleId}");
+            return r.Kept is Kept.Wrong
+                ? new HealthLine(id, HealthLevel.Broken, $"{name} isn't whole", "The file in the library is different from its download, and the download is gone. Delete the title and ask for it again.", page, HealthGroup.Files, "folder", new("Open the title", page))
+                : new(id, HealthLevel.Attention, $"movo can't check its copy of {name}", $"{copies.Later.GetValueOrDefault(r.Path).Why} movo keeps the download and tries again every hour.", page, HealthGroup.Files, "folder");
+        })];
+    }
 
     // ---------- Checks ----------
 
@@ -75,7 +95,7 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
             var how = plan.Count > 0 ? plan[0].How : (How?)null;
             views.Add(new(job.Id, job.RequestId.Length > 0 ? job.RequestId : null, doubt.Code, job.Of(doubt), doubt.Sure, can && trouble is null && plan.Count > 0, Ref(job.Real), Ref(job.Title), What(job),
                 job.From is null ? asked.GetValueOrDefault(job.Title.Id)?.By ?? [] : [], job.App is null ? Path.GetFileName(job.Name) : job.Name, saved.Of(job.App)?.Name, doubt.Clues,
-                can ? await filing.Goes(job, cancel) : null, trouble is null ? HowTitle(how) : "It can't go there now", trouble ?? HowText(plan.FirstOrDefault(), rule, job), Switches(job.Tags), job.FolderId, Where.For(folders, job.Real.Kind, job.Tags)?.Path,
+                can ? await filing.Goes(job, cancel) : null, trouble is null ? HowTitle(how) : "It can't go there now", trouble ?? HowText(plan.FirstOrDefault(), job), Switches(job.Tags), job.FolderId, Where.For(folders, job.Real.Kind, job.Tags)?.Path,
                 [.. folders.Where(f => f.Kind == job.Real.Kind).Select(Choice)], two.Count > 1 ? [.. two.Select(Choice)] : [], two.Count > 1 ? rule?.Id : null,
                 [.. job.Files.Where(f => (f.Kind is not InsideKind.Junk || job.Files.Count < 6) && (f.Episodes.Count == 0 || f.Episodes.Any(agreed))).Select(f => new CheckFile(f.Path, f.FileName, f.Size, f.Kind.ToString().ToLowerInvariant(), f.Kind is InsideKind.Video && job.Real.Kind is TitleKind.Movie ? releases.Read(Path.GetFileNameWithoutExtension(f.Path)) is { Title: { } called } read ? read.Year is { } y ? $"{called} ({y})" : called : null : null, plan.FirstOrDefault(p => p.From == f.Full)?.To is { } to ? Path.GetFileName(to) : null, f.Path == job.Film))],
                 job.RequestId.Length == 0 && job.From is null, job.From is { } main && !await Jobs.AnyAsync(j => j.Id == main && j.InApp, cancel) ? Path.GetDirectoryName(job.Files[0].Full) : null));
@@ -86,12 +106,12 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
 
     static string? HowTitle(How? how) => how switch { How.Link => "Stored once", How.Copy => "A second copy", How.Move => "Moved", _ => null };
 
-    static string? HowText(Placement? first, LibraryFolder? to, Job job) => (first?.How, job.App) switch
+    static string? HowText(Placement? first, Job job) => (first?.How, job.App) switch
     {
         (How.Move, AppKind.Sabnzbd) => "Usenet has nothing to share, so the file is moved.",
         (How.Link, _) => "It takes no extra space and sharing goes on.",
         (How.Copy, null) => "A second file. The one you have stays where it is.",
-        (How.Copy, _) => $"{(to is not null && Disk.OneDisk(first!.From, to.Path) ? "A second file" : "Another disk")}, so it takes the space twice for as long as it's shared.",
+        (How.Copy, _) => "A second file, so it takes the space twice for as long as it's shared.",
         (How.Move, _) => "It takes no extra space, and sharing stops.",
         _ => null,
     };
@@ -146,7 +166,21 @@ public sealed class Screens(Db db, Where where, Apps apps, Filing filing, Desk d
         return new(await Small(await where.Look(temp, "unfinished", cancel), cancel), chosen ? await where.Look(done, "finished", cancel) : where.Glance(done), await where.Look(movies, null, cancel), await where.Look(series, null, cancel), places.Temp, places.SkipFull, places.After,
             done is null || first is null || (chosen && Directory.Exists(done) ? Disk.CanLink(done, first) : Disk.OneDisk(done, first)), temp is null || done is null || Directory.Exists(temp) && Directory.Exists(done) && Disk.CanLink(temp, done), folders.Count(f => f.Tag is not null),
             q?.Name, works, suggested, usenet.Theirs is null ? null : usenet.Ours is null ? new(usenet.Theirs, false, null, null, null, null, null) : unmade ? where.Glance(usenet.Ours) : await where.Look(usenet.Ours, null, cancel),
-            apart is not null && folders.Any(f => Disk.Inside(apart, f.Path)) ? null : apart, places.UsenetSoonOurs, Reach.InDocker);
+            apart is not null && folders.Any(f => Disk.Inside(apart, f.Path)) ? null : apart, places.UsenetSoonOurs, Reach.InDocker) { Apart = chosen ? await Apart(done!, folders, places.Apart) : null };
+    }
+
+    /// <summary>
+    /// Folders of the library that are on the same disk as this one, and still no file can be in both. In Docker that happens when each was given with a line of its own. Where the disk can't link
+    /// at all, one line for everything would change nothing.
+    /// </summary>
+    async Task<ApartView?> Apart(string done, IReadOnlyList<LibraryFolder> folders, bool kept)
+    {
+        if (!reach.Boxed || folders.Count == 0) return null;
+        var layout = await spots.Look(folders, [done], []);
+        if (layout.Of(done) is not { State: DiskState.Fine } disk || !Disk.CanLink(done, done)) return null;
+        var (same, above) = (folders.Select(f => f.Path).Where(f => layout.Of(f) == disk).ToArray(), Path.GetDirectoryName(done));
+        while (above is { Length: > 1 } && !same.All(f => f != above && Disk.Inside(f, above))) above = Path.GetDirectoryName(above);
+        return same.Where(f => !Disk.CanLink(done, f)).ToArray() is { Length: > 0 } apart ? new(apart, above is { Length: > 1 } ? above : null, kept) : null;
     }
 
     /// <summary>What is downloading right now can be larger than what is left.</summary>
@@ -226,9 +260,11 @@ public sealed class Health(Screens screens, Settings settings, Where where, Apps
             var way = await screens.Places(cancel);
             var faults = new[] { ("place-unfinished", way.Unfinished), ("place-finished", way.Finished) }.Where(p => p.Item2.Fault is not null).ToArray();
             foreach (var (id, place) in faults) lines.Add(new(id, HealthLevel.Broken, place.Fault!.Title, place.Fault.Text, places, HealthGroup.Files, "folder", new("Choose another folder", places)));
-            if (faults.Length == 0) lines.Add(new("places", HealthLevel.Fine, "Downloads", $"{string.Join(" and ", new[] { way.Unfinished.Path, way.Finished.Path }.OfType<string>())} can be used", places, HealthGroup.Files, "arrow"));
+            if (way.Apart is { Kept: false }) lines.Add(new("places-apart", HealthLevel.Attention, "movo copies every new film", "Your folders are on one disk, but each has its own line in the Compose file. With one line for all of them a new film is there at once.", places, HealthGroup.Files, "copy", new("See how", places)));
+            else if (faults.Length == 0) lines.Add(new("places", HealthLevel.Fine, "Downloads", $"{string.Join(" and ", new[] { way.Unfinished.Path, way.Finished.Path }.OfType<string>())} can be used", places, HealthGroup.Files, "arrow"));
         }
 
+        lines.AddRange(await screens.Wrong(cancel));
         foreach (var app in all)
         {
             var id = $"app-{app.Kind.ToString().ToLowerInvariant()}";

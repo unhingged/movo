@@ -36,6 +36,13 @@ public sealed class UnseenTests
         Assert.Equal(library, await Ids(h.Nora));
         Assert.All(await Unseen(lili), t => Assert.Equal("here", t.GetProperty("standing").Text("kind")));
 
+        // The large cards on a TV play a piece of each film, so whoever opens Home has them made
+        var glimpses = h.App.Services.GetRequiredService<Movo.Play.Glimpses>();
+        Assert.Empty(glimpses.Wanted());
+        var best = (await h.Nora.Send("GET", "/api/play/unseen?take=60&order=best").Json()).EnumerateArray().Where(t => t.GetProperty("rating").ValueKind is JsonValueKind.Number && t.GetProperty("rating").GetDouble() > 0).Select(t => t.Text("id")!).ToArray();
+        Assert.NotEmpty(best);
+        Assert.Equal(best, glimpses.Wanted());
+
         // Nora has seen the newer one. For Lili nothing changes
         await h.Nora.Send("PUT", $"/api/play/titles/{library[0]}/watched", new { on = true }).Json();
         Assert.Equal([library[1]], await Ids(h.Nora));

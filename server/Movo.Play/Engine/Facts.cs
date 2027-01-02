@@ -15,6 +15,8 @@ sealed record Picture(int Index, string Codec, string? Profile, int Level, int B
 {
     /// <summary>The four letters an mp4 has for it.</summary>
     public string? Tag { get; init; }
+    /// <summary>The first picture was asked for its light as well, and not only the file around it. Null: it has no more than 8 bits, it didn't work out, or movo read this file before it did that.</summary>
+    public bool? Asked { get; init; }
     public int Unit => Math.Max(Height, (int)Math.Round(Width * 9 / 16d / 8) * 8);
 }
 
@@ -101,7 +103,7 @@ static class Reading
         // One of several is meant to be heard first. Without a mark it is the first one
         if (sounds.FindIndex(s => s.First) is var first && first < 0 && sounds.Count > 0) sounds[0] = sounds[0] with { First = true };
         for (var i = first + 1; first >= 0 && i < sounds.Count; i++) sounds[i] = sounds[i] with { First = false };
-        if (picture.Light is Light.Hdr10 && await Moving(path, form, picture.Index, programs, cancel)) picture = picture with { Light = Light.Hdr10Plus };
+        if (picture is { Light: Light.Hdr10 } or { Bits: > 8, Light: Light.Normal }) picture = await First(path, form, picture, programs, cancel);
 
         var marks = all.RootElement.TryGetProperty("chapters", out var chapters) ? chapters.EnumerateArray().Select(c => new Mark(Math.Max(0, Real(c, "start_time") ?? 0), Tag(c, "title") ?? "")).Take(500).ToList() : [];
         var rate = (long)(Films.Itself(path).Length * 8 / length);
@@ -112,7 +114,7 @@ static class Reading
     {
         var (form, width, height) = (Text(s, "pix_fmt") ?? "", (int)(Real(s, "width") ?? 0), (int)(Real(s, "height") ?? 0));
         var bits = form.Contains("12", StringComparison.Ordinal) ? 12 : form.Contains("10", StringComparison.Ordinal) ? 10 : 8;
-        var light = Text(s, "color_transfer") switch { "smpte2084" => Light.Hdr10, "arib-std-b67" => Light.Hlg, _ => Light.Normal };
+        var light = Lit(s);
         var (under, vision, level) = (light, (int?)null, (int?)null);
         if (s.TryGetProperty("side_data_list", out var more))
             foreach (var side in more.EnumerateArray())
@@ -136,9 +138,19 @@ static class Reading
             comment, Says(profile, "Atmos")) { Describes = Is(s, "visual_impaired") || !comment && Marks.Blind(title) };
     }
 
-    /// <summary>HDR10+ says something about the light with each picture, so one has to be looked at.</summary>
-    static async Task<bool> Moving(string path, string form, int index, Programs programs, CancellationToken cancel) =>
-        await programs.Ffprobe(path, form, ["-select_streams", $"{index}", "-read_intervals", "%+#1", "-show_entries", "frame=side_data_list"], TimeSpan.FromSeconds(15), cancel) is { } said && said.Contains("2094-40", StringComparison.Ordinal);
+    /// <summary>
+    /// HDR10+ says something about the light with each picture, so one has to be looked at. And the file around a picture doesn't always know that it is HDR: some leave it out, and TV stations say it
+    /// in a note beside each picture. ffmpeg hands on what the picture says, and Apple's player refuses a film (-12927) whose list calls it normal then.
+    /// </summary>
+    static async Task<Picture> First(string path, string form, Picture p, Programs programs, CancellationToken cancel)
+    {
+        if (await programs.Ffprobe(path, form, ["-select_streams", $"{p.Index}", "-read_intervals", "%+#1", "-show_entries", "frame=color_transfer,side_data_list"], TimeSpan.FromSeconds(15), cancel) is not { } said) return p;
+        using var all = JsonDocument.Parse(said);
+        var light = p.Light is Light.Normal && all.RootElement.TryGetProperty("frames", out var frames) && frames.EnumerateArray().FirstOrDefault() is { ValueKind: JsonValueKind.Object } one ? Lit(one) : p.Light;
+        return p with { Asked = true, Light = light is Light.Hdr10 && said.Contains("2094-40", StringComparison.Ordinal) ? Light.Hdr10Plus : light, Under = light };
+    }
+
+    static Light Lit(JsonElement e) => Text(e, "color_transfer") switch { "smpte2084" => Light.Hdr10, "arib-std-b67" => Light.Hlg, _ => Light.Normal };
 
     static bool Drawn(string codec) => codec is "hdmv_pgs_subtitle" or "dvd_subtitle" or "dvb_subtitle" or "xsub";
     static bool Says(string? text, string what) => text?.Contains(what, StringComparison.OrdinalIgnoreCase) is true;

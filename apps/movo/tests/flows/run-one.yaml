@@ -1,0 +1,26 @@
+# The page of a request: whoever runs movo approves it there, and the person who asked for another one takes it back
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: world/home } }
+- runFlow: { file: start.yaml, env: { OPEN: "/requests", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Approve Slow Horses", timeout: 40000 }
+- tapOn: "Slow Horses, .*"
+- extendedWaitUntil: { visible: "Decline", timeout: 20000 }
+- takeScreenshot: run-one-asked
+- tapOn: "Approve.*"
+- extendedWaitUntil: { notVisible: "Decline", timeout: 20000 }
+- takeScreenshot: run-one-approved
+- runFlow: { file: start.yaml, env: { OPEN: "/requests", SEAT: "${output.aron}" } }
+- extendedWaitUntil: { visible: "Past Lives, .*", timeout: 20000 }
+- assertNotVisible: "Approve.*"
+- assertNotVisible: "Downloads"
+- tapOn: "Past Lives, .*"
+- extendedWaitUntil: { visible: "Take it back", timeout: 20000 }
+- takeScreenshot: run-one-mine
+- tapOn: "Take it back"
+- extendedWaitUntil: { visible: "Cancel request", timeout: 8000 }
+- tapOn: "Cancel request"
+- extendedWaitUntil: { visible: "Past Lives cancelled.*", timeout: 15000 }
+- tapOn: "Undo"
+- extendedWaitUntil: { visible: "Past Lives, .*", timeout: 15000 }

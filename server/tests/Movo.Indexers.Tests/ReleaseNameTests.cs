@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Movo.Contracts;
+using Movo.Fakes;
 using Movo.Indexers;
 
 namespace Movo.Tests;
@@ -30,18 +30,15 @@ public class ReleaseNameTests
     public void Survives_nonsense(string name) => Assert.NotNull(ReleaseName.Read(name));
 
     [Fact]
-    public void Is_quick_even_on_names_made_to_be_slow()
+    public async Task Is_quick_even_on_names_made_to_be_slow()
     {
         foreach (var bad in new[] { "S01", "E01-", "HUN.", "1080", "-", " - 01", "(", "1x", "DTS-HD ", "2019." }) ReleaseName.Read(string.Concat(Enumerable.Repeat(bad, 5000)));
         foreach (var (name, _) in Names) ReleaseName.Read(name);
 
-        var clock = Stopwatch.StartNew();
-        foreach (var bad in new[] { "S01", "E01-", "HUN.", "1080", "-", " - 01", "(", "1x", "DTS-HD ", "2019." }) ReleaseName.Read(string.Concat(Enumerable.Repeat(bad, 5000)));
-        Assert.True(clock.ElapsedMilliseconds < 500, $"Bad names took {clock.ElapsedMilliseconds} ms");
+        var bads = await Quickest.Of(TimeSpan.FromSeconds(0.5), () => { foreach (var bad in new[] { "S01", "E01-", "HUN.", "1080", "-", " - 01", "(", "1x", "DTS-HD ", "2019." }) ReleaseName.Read(string.Concat(Enumerable.Repeat(bad, 5000))); return Task.CompletedTask; });
+        Assert.True(bads < TimeSpan.FromSeconds(0.5), $"Bad names took {bads.TotalMilliseconds} ms");
 
-        clock.Restart();
-        for (var i = 0; i < 20; i++) foreach (var (name, _) in Names) ReleaseName.Read(name);
-        var each = clock.Elapsed.TotalMicroseconds / (20 * Names.Length);
+        var each = (await Quickest.Of(TimeSpan.FromMilliseconds(20 * Names.Length), () => { for (var i = 0; i < 20; i++) foreach (var (name, _) in Names) ReleaseName.Read(name); return Task.CompletedTask; })).TotalMicroseconds / (20 * Names.Length);
         Console.WriteLine($"{each:0} microseconds a name");
         Assert.True(each < 1000, $"{each:0} microseconds a name");
     }

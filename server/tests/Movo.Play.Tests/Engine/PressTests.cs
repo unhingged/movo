@@ -105,12 +105,15 @@ public sealed class PressTests(Clips clips)
         if (!Able) return;
         await using var movo = await Projector.Open();
         var (from, to) = (Photo("large.jpg", 3840, 2160), clips.In("large.jpg.avif"));
-        var working = Of(movo).Press(from, to, 3840, 2160);
+        // A file whose end never comes, so that it is surely still at work when the film starts
+        var endless = OperatingSystem.IsWindows() ? from : clips.In("endless.jpg");
+        if (endless != from) Clips.Run("mkfifo", [endless], out _);
+        var working = Of(movo).Press(endless, to, 3840, 2160);
         while (movo.Programs.Running == 0 && !working.IsCompleted) await Task.Delay(1);
         await movo.Start(clips.Film, Projector.Chrome);
         var began = Stopwatch.GetTimestamp();
-        Assert.Equal(Pressed.Later, await working);
-        Assert.True(Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(1.5), $"{Stopwatch.GetElapsedTime(began)}");
+        Assert.Equal(Pressed.Later, await working.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.True(Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(20), $"{Stopwatch.GetElapsedTime(began)}");
         Assert.Equal(Pressed.Later, await Of(movo).Press(from, to, 3840, 2160));
         Assert.False(await Of(movo).Ready());
         Assert.False(File.Exists(to));

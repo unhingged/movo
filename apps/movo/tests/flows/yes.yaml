@@ -1,0 +1,11 @@
+# Says yes to a question. WORD is what stands on the button. An iPhone asks with its own alert, an Android phone with movo's own. Part of the other tests
+appId: com.unhingged.movo.dev
+---
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { text: "${WORD}", index: 1 }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - tapOn: { id: "yes" }

@@ -89,6 +89,31 @@ public class WhiteTests
         Assert.Equal("none", Read(Draw(60000, 60000, 8, 6, [0])));
     }
 
+    /// <summary>In its full size the large one has 12 MB, and movo needs it several times over when it takes all of it at once.</summary>
+    [Fact]
+    public void A_large_drawing_takes_hardly_more_memory_than_a_small_one()
+    {
+        // A bar with nothing around it
+        static byte[] Bar(int wide, int high)
+        {
+            var raw = new byte[high * (1 + wide * 4)];
+            for (var y = high / 4; y < high * 3 / 4; y++) for (var x = wide / 8; x < wide * 7 / 8; x++) new byte[] { 230, 120, 20, 255 }.CopyTo(raw, y * (1 + wide * 4) + 1 + x * 4);
+            return Draw(wide, high, 8, 6, raw);
+        }
+
+        static double Takes(byte[] file)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.NotNull(White.Of(file)?.White);
+            return (GC.GetAllocatedBytesForCurrentThread() - before) / 1e6;
+        }
+
+        var (small, large) = (Bar(999, 333), Bar(3000, 1000));
+        Takes(small);
+        var (less, more) = (Takes(small), Takes(large));
+        Assert.True(more < less + 6, $"The small one takes {less:0.0} MB, the large one {more:0.0} MB");
+    }
+
     [Fact]
     public void A_damaged_file_gives_no_name_and_never_stops_movo()
     {

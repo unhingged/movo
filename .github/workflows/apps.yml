@@ -1,0 +1,56 @@
+# Checks the types and the tests of the apps for phones and TVs. It builds no app: that needs a Mac and somebody's keys.
+name: Apps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/movo/**"
+      # What the server says. The apps read the same file as the web app
+      - "web/src/api/types.ts"
+      - ".github/workflows/apps.yml"
+  pull_request:
+    paths:
+      - "apps/movo/**"
+      - "web/src/api/types.ts"
+      - ".github/workflows/apps.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/movo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+
+      - name: Packages
+        run: bun install --frozen-lockfile
+
+      - name: Types, phones and tablets
+        run: bun run typecheck
+
+      - name: Types, TVs
+        run: bun x tsc --noEmit -p tsconfig.tv.json
+
+      - name: Tests
+        run: bun run test
+
+      # Makes the code of all four apps as a store would get it, and looks into it for test pages and made-up data
+      - name: What a store would get
+        run: bun run test:store

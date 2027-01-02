@@ -4,7 +4,7 @@ import { api, problem } from '../../api/client';
 import type { FolderList, LibraryFolderView, PlacesView, TitleKind } from '../../api/types';
 import { Button, Field, gb, Group, many, Note, Row, Seg, Sheet, Tag, useAsk } from '../../kit';
 import { useFolders, useQualities, useScan } from './api';
-import { FolderPicker, Line } from './FolderPicker';
+import { FolderPicker, FolderSheet, Line } from './FolderPicker';
 
 /* The same tags and words as the Tags and folders page of the Downloads part */
 const RULES: Record<string, [movies: string, series: string]> = {
@@ -52,16 +52,19 @@ function AddFolder({ setup, onClose }: { setup?: boolean; onClose: () => void })
 }
 
 function EditFolder({ of: f, setup, onClose }: { of: LibraryFolderView; setup?: boolean; onClose: () => void }) {
-  const ask = useAsk(), away = f.state === 'gone' || f.state === 'noRead';
+  const ask = useAsk(), away = f.state === 'gone' || f.state === 'noRead', [moving, setMoving] = useState(false);
   const change = useMutation({ mutationFn: (kind: TitleKind) => api('PUT', `/library/folders/${f.id}${setup ? '?read=false' : ''}`, { path: f.path, kind, tag: f.tag, qualityId: null }) });
   const drop = useMutation({ mutationFn: () => api('DELETE', `/library/folders/${f.id}`), onSuccess: onClose });
   const gone = useMutation({ mutationFn: () => api('POST', `/library/folders/${f.id}/gone`), onSuccess: onClose });
+  const move = useMutation({ mutationFn: (path: string) => api('PUT', `/library/folders/${f.id}`, { path, kind: f.kind, tag: f.tag, qualityId: null }), onSettled: () => setMoving(false) });
+  const follow = async (to: string) => { if (await ask({ title: 'Are the same files in there?', text: `movo looks for them in ${to} from now on and keeps what it knows about them. It doesn't move any file.`, ok: 'Yes, use it' })) move.mutate(to); };
   const stop = async () => { if (await ask({ title: 'Stop using this folder?', text: 'movo forgets what is in it. No file is deleted.', ok: 'Stop using it', danger: true })) drop.mutate(); };
-  const error = change.error ?? drop.error ?? gone.error;
+  const error = change.error ?? drop.error ?? gone.error ?? move.error;
+  if (moving) return <FolderSheet title="Where is it now?" busy={move.isPending} onPick={(to) => void follow(to.path)} onClose={() => setMoving(false)} />;
   return (
     <Sheet title="Folder" onClose={onClose}>
       <Group>
-        <Row icon="folder" title={f.path} sub={f.free != null && f.total != null && `${gb(f.free)} free of ${gb(f.total)}`} />
+        <Row icon="folder" title={f.path} sub={f.free != null && f.total != null && `${gb(f.free)} free of ${gb(f.total)}`} trail={!setup && <Button label={`Change the path of ${f.path}`} onClick={() => setMoving(true)}>Change</Button>} />
         {f.tag && <Row icon="tag" title={holds(f.kind, f.tag)} sub="Only these go here. The rest goes to your other folders" to={setup ? undefined : '/settings/tags'} />}
       </Group>
       {f.state === 'emptied' ? <Note tone="need" title={`${many(f.vanished, 'file')} vanished`} actions={<Button busy={gone.isPending} onClick={() => gone.mutate()}>They are really gone</Button>}>This often means that the disk isn't connected. movo keeps the titles until you say that they are gone.</Note>

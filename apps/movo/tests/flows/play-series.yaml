@@ -1,0 +1,66 @@
+# An episode with an intro and credits: skips the intro, lies down, is locked and unlocked, shows the episodes beside the picture, goes on to the next one.
+# SEAT=$(scripts/seat.sh localhost:6763 Robin made-up-for-tests); scripts/flow.sh play-series -e SEAT=$SEAT -e TITLE=s-201 -e NAME="Low Tide"
+# A film never stands still, so no press waits for that
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/player?titleId=${TITLE}&season=1&episode=1&from=5", RESTS: "30000" } }
+- extendedWaitUntil: { visible: "Season 1, episode 1.*", timeout: 40000 }
+- extendedWaitUntil: { visible: "Skip the intro", timeout: 20000 }
+- takeScreenshot: play-series-intro
+- tapOn: { text: "Skip the intro", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "0:[45].*", timeout: 5000 }
+- assertNotVisible: "Skip the intro"
+# It stands still while the menus are tried: on a slow computer the short episode would be over before that
+- tapOn: { text: "Pause", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+# Maestro only knows about a turn that it made itself, so the button is pressed upright and the rest is done after setOrientation. A tablet has no such button
+- runFlow: { when: { visible: "Lay the phone across" }, commands: [ { tapOn: { text: "Lay the phone across", waitToSettleTimeoutMs: 400 } } ] }
+- takeScreenshot: play-series-turned
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: "Lock the screen", timeout: 8000 }
+# A new Android explains once how to leave a full screen
+- runFlow: { when: { platform: Android, visible: "Got it" }, commands: [{ tapOn: "Got it" }] }
+- takeScreenshot: play-series-lying
+- tapOn: { text: "Lock the screen", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+# Android still lists buttons that nobody sees or reaches, but not the ones inside a pill
+- assertNotVisible: "Speed and picture"
+- takeScreenshot: play-series-locked
+- tapOn: { text: "Unlock", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "Episodes", waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: ".*Episode 1, .*playing", timeout: 5000 }
+- takeScreenshot: play-series-below
+- tapOn: { text: "Episodes", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { notVisible: ".*Episode 1, .*playing", timeout: 5000 }
+- tapOn: { text: "Info", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "From the beginning", timeout: 5000 }
+- takeScreenshot: play-series-info
+# A press beside it closes it
+- tapOn: { point: "50%,30%", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { notVisible: "From the beginning", timeout: 5000 }
+- tapOn: { text: "Subtitles", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- takeScreenshot: play-series-menu
+# Not every test movo has subtitles for this episode, and then the menu says so
+- runFlow: { when: { visible: "English" }, commands: [ { tapOn: { text: "English", waitToSettleTimeoutMs: 400 } } ] }
+- tapOn: { point: "20%,45%", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "Speed and picture", timeout: 5000 }
+# Shortly before the credits
+- tapOn: { id: "bar", point: "78%,50%", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- assertVisible: "1:3[0-9]"
+- tapOn: { text: "Play", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "Next episode in.*", timeout: 25000 }
+- takeScreenshot: play-series-next
+- tapOn: { text: "Wait", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- assertVisible: "Next episode"
+- tapOn: { text: "Watch now", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: ".*Season 1, episode 2.*", timeout: 15000 }
+- takeScreenshot: play-series-second
+# The button holds the picture lying down until it is pressed again
+- runFlow: { when: { visible: "Turn the phone upright" }, commands: [ { tapOn: { text: "Turn the phone upright", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 } } ] }
+- setOrientation: PORTRAIT
+- extendedWaitUntil: { visible: "Subtitles, sound", timeout: 8000 }
+# Closed in its corner it is gone, and the page behind can be used
+- tapOn: { text: "Small window", retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- tapOn: { text: "Close ${NAME}", retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { notVisible: "(Make ${NAME} large again|Subtitles, sound)", timeout: 5000 }
+- tapOn: { text: "Library.*", waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: ".*titles(, newest first)?", timeout: 8000 }

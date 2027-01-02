@@ -8,16 +8,15 @@ namespace Movo;
 /// on a disk with 20 MB a second: 2 ms for a change, and 15 s while 300 MB were written beside it. All that time nobody else can save anything. So a large file leaves the memory in small pieces.
 /// It isn't safe from a power cut by that, whoever needs this still flushes at the end. In return it costs almost nothing, also where a real flush takes half a second. Other systems don't need it.
 /// </summary>
-public sealed class Writeout
+public sealed class Writeout(long piece = 4 << 20)
 {
-    const long Piece = 4 << 20;
     const uint Wait = 1, Begin = 2, Done = 4;
     long before, at;
 
     /// <summary>Says now and then how long the file is by now. The newest piece begins to leave, and this waits until the one before it is gone, so at most two of them lie in memory.</summary>
     public void Wrote(SafeFileHandle file, long length)
     {
-        if (!OperatingSystem.IsLinux() || length - at < Piece) return;
+        if (!OperatingSystem.IsLinux() || length - at < piece) return;
         Out(file, at, length - at, Begin);
         if (at > before) Out(file, before, at - before, Wait | Begin | Done);
         (before, at) = (at, length);

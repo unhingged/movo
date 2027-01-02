@@ -1,0 +1,13 @@
+# Starts the app as if it had never been used. An iPhone's keychain outlives clearState, so there it starts with an empty sign-in that is never saved (src/api/lent.ts), and whoever is signed in stays so. On Android scripts/flow.sh has emptied the app
+appId: com.unhingged.movo.dev
+---
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - launchApp:
+          arguments: { movo_seat: "%7B%22base%22%3Anull%2C%22seats%22%3A%5B%5D%2C%22now%22%3Anull%7D" }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - launchApp
+- extendedWaitUntil: { visible: "I have an account", timeout: 90000 }

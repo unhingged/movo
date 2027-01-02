@@ -28,6 +28,8 @@ public sealed class FakeDownloads : IDownloads
     /// <summary>It takes the release and then the connection is lost, so nobody hears the id.</summary>
     public bool LosesAnswer { get; set; }
     public Func<Row, Task>? OnStart { get; set; }
+    public ConcurrentDictionary<string, CopyingView> Copies { get; } = new();
+    public CopyingView? Copying(string downloadId) => Copies.GetValueOrDefault(downloadId);
     public bool Silent { get; set; }
     public long Free { get; set; } = 1_840_000_000_000;
     /// <summary>Files that were there before movo.</summary>

@@ -1,6 +1,6 @@
 /* The administrator's screens. Everything else comes from kit.css */
 .mv .ad-line .body, .mv .ad-dl .body, .mv .ad-rel .body { flex: 1 1 220px; }
-.mv .ad-line, .mv .ad-dl, .mv .ad-rel { flex-wrap: nowrap; } .mv .ad-acts { display: flex; gap: 8px; flex: none; align-items: center; }
+.mv .ad-line, .mv .ad-dl, .mv .ad-rel { flex-wrap: nowrap; } .mv .ad-acts { display: flex; gap: 8px; flex: none; align-items: center; } /* Pause goes when the copy begins: its room stays, and on a narrow page the two stand over each other, so nothing moves */ .mv .ad-dl .ad-acts > .b.round:only-child { margin-left: 44px; }
 .mv .rows:has(> .ad-line > .poster) > .ad-line > .glyph { margin: 0 4px; } .mv .rows:has(> .ad-line > .poster) > .ad-line + .ad-line::before { left: 66px; }
 .mv .ad-open { display: block; min-height: 28px; padding: 4px 0; margin: -4px 0; font-weight: 550; border-radius: 4px; max-width: 100%; overflow-wrap: anywhere; } .mv .ad-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .mv .ad-move .trail { gap: 12px; } .mv .ad-move .tag { min-width: 0; }
@@ -23,7 +23,7 @@
 .mv.phone .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .mv .ad-seg { margin-bottom: 14px; } .mv .ad-best { background: color-mix(in srgb, var(--ready) 7%, var(--card)); } .mv .ad-try .field { max-width: 320px; } .mv .ad-sum { margin-bottom: 12px; }
 @container (max-width: 860px) { .mv .ad-move .frames { display: none; } .mv .ad-invite { gap: 16px; } }
-@container (max-width: 720px) { .mv :is(.ad-line, .ad-rel, .ad-dl) { flex-wrap: wrap; } .mv :is(.ad-line, .ad-rel, .ad-dl) .body { flex: 1 1 60%; } .mv :is(.ad-line, .ad-rel) .ad-acts:not(:empty) { flex: 1 0 100%; padding-left: 52px; } .mv .ad-rel .ad-acts:not(:empty) { padding-left: 0; } .mv .ad-log li { grid-template-columns: minmax(0, 1fr); gap: 0; } .mv .ad-top .poster { width: 92px; } .mv .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; } .mv .ad-filter .seg { width: 100%; } .mv .ad-filter .seg button { padding: 0 8px; } .mv .frames.big em { font-size: 11px; } }
+@container (max-width: 720px) { .mv :is(.ad-line, .ad-rel, .ad-dl) { flex-wrap: wrap; } .mv :is(.ad-line, .ad-rel, .ad-dl) .body { flex: 1 1 60%; } .mv .ad-dl .ad-acts:not(:has(> :not(.round))) { flex-direction: column; } .mv .ad-dl .ad-acts > .b.round:only-child { margin-left: 0; } .mv :is(.ad-line, .ad-rel) .ad-acts:not(:empty) { flex: 1 0 100%; padding-left: 52px; } .mv .ad-rel .ad-acts:not(:empty) { padding-left: 0; } .mv .ad-log li { grid-template-columns: minmax(0, 1fr); gap: 0; } .mv .ad-top .poster { width: 92px; } .mv .ad-invite { grid-template-columns: minmax(0, 1fr); justify-items: center; } .mv .ad-filter .seg { width: 100%; } .mv .ad-filter .seg button { padding: 0 8px; } .mv .frames.big em { font-size: 11px; } }
 
 .mv.phone .ad-open, .mv.web .ad-line .ad-open { position: relative; }
 @container (max-width: 720px) { .mv .ad-open { min-height: 44px; padding: 11px 0; margin: -11px 0; } }

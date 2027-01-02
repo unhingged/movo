@@ -1,0 +1,11 @@
+# Back, as each device does it: from the left edge on an iPhone, with the device's own Back on Android
+appId: com.unhingged.movo.dev
+---
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - swipe: { start: "1%,50%", end: "90%,50%", duration: 300 }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - back

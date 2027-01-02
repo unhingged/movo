@@ -114,8 +114,10 @@ sealed class Plan : IAsyncDisposable
         var rate = (Order.Copy ? facts.Rate / 1000 : Order.Rate) + 640L;
         var list = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
         if (From > 0) list.Append("#EXT-X-START:TIME-OFFSET=").Append(N(From)).Append(",PRECISE=YES\n");
-        foreach (var v in Order.Voices)
-            list.Append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=").Append(Quoted($"{v.Sound.Index}. {Telling.Name(v.Sound)}{v.Even switch { PlayEven.Little => ", a little even", PlayEven.Lot => ", a lot even", _ => "" }}")).Append(Tongue.Code(v.Sound.Language) is { } l ? $",LANGUAGE=\"{l}\"" : "")
+        // Apple's player calls every Hungarian sound "Hungarian" and every one without a language nothing at all, so nobody could ask it for the second one. A language with a private ending is another one
+        var spoken = new HashSet<string>();
+        foreach (var (v, i) in Order.Voices.Select((v, i) => (v, i)))
+            list.Append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=").Append(Quoted($"{v.Sound.Index}. {Telling.Name(v.Sound)}{v.Even switch { PlayEven.Little => ", a little even", PlayEven.Lot => ", a lot even", _ => "" }}")).Append((Tongue.Code(v.Sound.Language) ?? "und") is var l && spoken.Add(l) ? $",LANGUAGE=\"{l}\"" : $",LANGUAGE=\"{l}-x-{i + 1}\"")
                 .Append(v.Id == Order.Heard ? ",DEFAULT=YES,AUTOSELECT=YES" : ",DEFAULT=NO,AUTOSELECT=NO").Append(CultureInfo.InvariantCulture, $",CHANNELS=\"{v.Channels}\",URI=\"{v.Id}.m3u8\"\n");
         var texts = Words.Where(w => !w.Drawn).ToList();
         // None is called FORCED: Apple's player fetches such a one by itself. movo's players choose and draw them, so it would only be read twice, and in some files that means the whole film

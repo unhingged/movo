@@ -1,14 +1,12 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using Movo.Contracts;
 
 namespace Movo.Catalogue;
 
 /// <summary>What exists in the world. Everything here comes from TMDB, or from what movo kept of it.</summary>
-public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvider services) : ICatalogue
+public sealed class Titles(Tmdb tmdb, IServiceProvider services) : ICatalogue
 {
     /// <summary>From here on movo takes a guess without asking.</summary>
     public const double Sure = .85;
@@ -144,23 +142,8 @@ public sealed class Titles(Tmdb tmdb, IDbContextFactory<Db> dbs, IServiceProvide
 
     public string Order(string name) => Pages.SortName(name);
 
-    public Task<Dictionary<string, Known>> Known(IReadOnlyCollection<string> ids, CancellationToken cancel) => Known(ids, k => k, k => k.Id, cancel);
+    public Task<Dictionary<string, Known>> Known(IReadOnlyCollection<string> ids, CancellationToken cancel) => tmdb.Known(ids, cancel);
 
     async Task<IReadOnlyDictionary<string, TitleBrief>> ICatalogue.Known(IReadOnlyCollection<string> titleIds, CancellationToken cancel) =>
-        (await Known(titleIds, k => new { k.Id, k.Kind, k.Name, k.Year, k.Genres }, k => k.Id, cancel)).ToDictionary(k => k.Key, k => new TitleBrief(k.Key, k.Value.Kind, k.Value.Name, k.Value.Year, Genres.Official(k.Value.Genres, k.Value.Kind)));
-
-    async Task<Dictionary<string, T>> Known<T>(IReadOnlyCollection<string> ids, Expression<Func<Known, T>> what, Func<T, string> id, CancellationToken cancel)
-    {
-        await using var db = await dbs.CreateDbContextAsync(cancel);
-        // All ids go as one value. One by one the database can only take so many, and ten thousand of them take six times as long
-        string[] all = [.. ids.Distinct()];
-        var known = (await db.Set<Known>().AsNoTracking().Where(k => EF.Parameter(all).Contains(k.Id)).Select(what).ToListAsync(cancel)).ToDictionary(id);
-        if (tmdb.Unsaved(all) is { Count: > 0 } fresh)
-        {
-            var take = what.Compile();
-            foreach (var k in fresh) known[k.Id] = take(k);
-        }
-
-        return known;
-    }
+        (await tmdb.Known(titleIds, k => new { k.Id, k.Kind, k.Name, k.Year, k.Genres }, k => k.Id, cancel)).ToDictionary(k => k.Key, k => new TitleBrief(k.Key, k.Value.Kind, k.Value.Name, k.Value.Year, Genres.Official(k.Value.Genres, k.Value.Kind)));
 }

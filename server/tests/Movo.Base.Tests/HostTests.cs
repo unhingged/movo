@@ -89,7 +89,7 @@ public class HostTests
             return hub;
         }
 
-        async Task Heard(int lines) { for (var i = 0; i < 250 && heard.Count < lines; i++) await Task.Delay(20); }
+        async Task Heard(int lines) { for (var i = 0; i < 1500 && heard.Count < lines; i++) await Task.Delay(20); }
 
         await using var nora = await Screen("Nora");
         await using var lili = await Screen("Lili");
@@ -229,14 +229,14 @@ public class HostTests
         hub.On<string[]>("changed", heard.SetResult);
         await hub.StartAsync();
         await (await app.SignIn("Nora")).Send("POST", "/api/part/live");
-        Assert.Equal(["requests", "requests/1"], await heard.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(["requests", "requests/1"], await heard.Task.WaitAsync(TimeSpan.FromSeconds(30)));
 
         // A page that has asked already and is only connecting now hears it too
         await using var late = new HubConnectionBuilder().WithUrl("http://localhost/live", o => { o.HttpMessageHandlerFactory = _ => app.Handler(); o.Transports = HttpTransportType.LongPolling; o.Headers["Cookie"] = $"movo={token}"; }).Build();
         var missed = new TaskCompletionSource<Dictionary<string, long>>();
         late.On<Dictionary<string, long>>("lately", missed.SetResult);
         await late.StartAsync();
-        var lately = await missed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var lately = await missed.Task.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(["requests", "requests/1"], lately.Keys.Order());
         Assert.All(lately.Values, ago => Assert.InRange(ago, 0, 60_000));
     }

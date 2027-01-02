@@ -15,16 +15,16 @@ export default function Downloads() {
 }
 
 function All({ of: d }: { of: DownloadsView }) {
-  const lists = useRequests(), check = d.now.filter((x) => x.state === 'checking'), run = d.now.filter((x) => x.state === 'downloading'), shown = new Set([...check, ...run].map((x) => x.requestId));
+  const lists = useRequests(), check = d.now.filter((x) => x.state === 'checking'), /* Its line stays where it is until the film is here */ run = d.now.filter((x) => x.state === 'downloading' || x.state === 'filing'), shown = new Set([...check, ...run].map((x) => x.requestId));
   const next = useMoving(lists?.moving.lines ?? []).filter((r) => !shown.has(r.id)), asked = new Set(next.map((r) => r.id));
   // Something nobody asked for has no request that could stand for it
-  const own = d.now.filter((x) => (x.state === 'starting' || x.state === 'filing') && lists && !asked.has(x.requestId ?? '')), now = [...run, ...own];
+  const own = d.now.filter((x) => x.state === 'starting' && lists && !asked.has(x.requestId ?? '')), now = [...run, ...own];
   return (
     <>
       {d.silent.map((a) => <Silent key={a.kind} of={a} waiting={waitsForApp(lists)} />)}
       {check.length > 0 && <Group head="movo asks" foot="Complete, but movo isn't sure. They wait until somebody looked.">{check.map((x) => <Row key={x.id} img={<Small of={x.title} />} title={x.title.name} sub={x.stuck?.text ?? x.detail} trail={<Tag tone="need" icon="eye">Answer</Tag>} to={`/checks?id=${x.checkId ?? x.id}`} />)}</Group>}
       {now.length > 0 && <Group head="Downloading now">{now.map((x) => <One key={x.id} of={x} />)}</Group>}
-      {next.length > 0 && <Group head={now.length ? 'Before and after' : 'On its way'} foot="Titles movo is still looking for, about to download, or adding to the library.">{next.map((r) => <Moving key={r.id} of={r} />)}</Group>}
+      {next.length > 0 && <Group head={now.length ? 'Before and after' : 'On its way'} foot="Titles movo is still looking for or about to download.">{next.map((r) => <Moving key={r.id} of={r} />)}</Group>}
       {!now.length && !next.length && !check.length && (d.filed.length ? <Calm title="Nothing is downloading">Approved requests show up here while they are on their way.</Calm>
         : <Empty look="film" icon="download" title="Nothing is downloading" action={<Button to="/requests">Open requests</Button>}>Approved requests show up here while they are on their way.</Empty>)}
       <Filed of={d.filed} />
@@ -48,7 +48,7 @@ export function Filed({ of }: { of: DownloadsView['filed'] }) {
 }
 
 function One({ of: d }: { of: DownloadView }) {
-  const act = useAct(d.id), [remove, setRemove] = useState(false), name = d.title.name, percent = Math.round(d.percent), stuck = d.stuck, page = d.requestId && `/requests/${d.requestId}` as const;
+  const act = useAct(d.id), [remove, setRemove] = useState(false), name = d.title.name, far = d.copy?.percent ?? d.percent, percent = Math.round(far), stuck = d.stuck, page = d.requestId && `/requests/${d.requestId}` as const;
   const at = d.state === 'filing' ? stuck?.text ?? d.detail : stuck ? `${percent}%. ${stuck.text}` : d.paused ? `Paused at ${percent}%` : d.speed > 0 ? [`${percent}%, ${size(d.speed)} a second`, left(d.secondsLeft)].filter(Boolean).join('. ') : d.state === 'starting' ? d.detail : `${percent}%, waiting for somebody who shares it`;
   return (
     <div className="row ad-dl" data-k={d.id}>
@@ -56,7 +56,7 @@ function One({ of: d }: { of: DownloadView }) {
       <span className="body">
         {page ? <Go className="ad-open" to={page}>{name}</Go> : <b className="ad-open">{name}</b>}
         <small>{[release(d.facts) || d.what, d.size > 0 && size(d.size), d.app && `in ${d.app}`].filter(Boolean).join(', ')}</small>
-        <span className={`ad-meter ${stuck ? 'need' : d.paused ? 'off' : 'run'}`} role="progressbar" aria-label={`${name}, ${percent}%`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${d.percent}%` }} /></span>
+        <span className={`ad-meter ${stuck ? 'need' : d.paused ? 'off' : 'run'}`} role="progressbar" aria-label={`${name}, ${percent}%`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${far}%` }} /></span>
         <small className="num">{at}</small>
         <Way way={d.way} at={d.at} />
         <Chips of={d.tags} />

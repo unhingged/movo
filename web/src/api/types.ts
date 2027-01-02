@@ -27,6 +27,12 @@ export interface AnswerRequest {
   yes: boolean;
 }
 
+export interface ApartView {
+  folders: string[];
+  above: string | null;
+  kept: boolean;
+}
+
 export interface AppDevice {
   kind: ScreenKind;
   name: string;
@@ -353,6 +359,11 @@ export interface CopyView {
   hasSubtitles?: boolean | null;
 }
 
+export interface CopyingView {
+  percent: number;
+  minutesLeft: number | null;
+}
+
 export interface Credit {
   id: number;
   name: string;
@@ -415,6 +426,7 @@ export interface DownloadView {
   at: number;
   tags: string[];
   checkId: string | null;
+  copy?: CopyingView | null;
 }
 
 export interface DownloadsView {
@@ -1267,6 +1279,7 @@ export interface PlacesChange {
   temp: boolean | null;
   skipFull: boolean | null;
   after: AfterDownload | null;
+  apart?: boolean | null;
 }
 
 export interface PlacesView {
@@ -1287,6 +1300,7 @@ export interface PlacesView {
   usenetSuggested: string | null;
   usenetSoon: string | null;
   docker: boolean;
+  apart?: ApartView | null;
 }
 
 export interface PlayAsk {
@@ -1725,6 +1739,7 @@ export interface RequestLine {
   declinedBecause: string | null;
   followed: boolean;
   more: RequestMore | null;
+  copy?: CopyingView | null;
 }
 
 export interface RequestLists {
@@ -1815,6 +1830,7 @@ export interface RequestProgress {
   percent: number;
   minutesLeft: number | null;
   parts: Record<string, number>;
+  copy?: CopyingView | null;
 }
 
 export type RequestState = 'asked' | 'approved' | 'searching' | 'nothing' | 'found' | 'downloading' | 'importing' | 'ready' | 'declined';
@@ -1855,6 +1871,7 @@ export interface RequestView {
   release: OfferView | null;
   declinedBecause: string | null;
   steps: RequestStep[];
+  copy?: CopyingView | null;
 }
 
 export interface RequestWish {

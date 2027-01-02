@@ -1,7 +1,11 @@
 {
  "without": {
   "admin-room": "the stage has no library of 2,000 titles, so web/tests/room.mjs checks it with a made-up one",
-  "admin-room-fail": "the stage has no list that fails halfway, so web/tests/room.mjs checks it with made-up answers"
+  "admin-room-fail": "the stage has no list that fails halfway, so web/tests/room.mjs checks it with made-up answers",
+  "fi-line": "the stage has one line for all folders, so web/tests/apart.mjs checks it with made-up answers",
+  "fi-paths": "the stage has one line for all folders, so web/tests/apart.mjs checks it with made-up answers",
+  "fi-copy": "the stage has one line for all folders, so web/tests/apart.mjs checks it with made-up answers",
+  "fi-adding": "the stage has one line for all folders, so web/tests/apart.mjs checks it with made-up answers"
  },
  "install-windows/where": [
   "control: Close: Windows and macOS draw the window's title bar and its buttons themselves"

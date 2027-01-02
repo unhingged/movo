@@ -7,10 +7,10 @@ using Movo.Fakes;
 namespace Movo.Tests;
 
 /// <summary>Everything this part keeps, as it was at one moment.</summary>
-sealed record Backup(string After, List<Job> Jobs, List<Filed> Files, Dictionary<string, Holding> Library)
+sealed record Backup(string After, List<Job> Jobs, List<Filed> Files, List<Copied> Copies, Dictionary<string, Holding> Library)
 {
     public static async Task<Backup> Of(Home home, string after) => await home.With<Db, Backup>(async db =>
-        new(after, await db.Set<Job>().AsNoTracking().ToListAsync(), await db.Set<Filed>().AsNoTracking().ToListAsync(), home.Library.Holdings.ToDictionary()));
+        new(after, await db.Set<Job>().AsNoTracking().ToListAsync(), await db.Set<Filed>().AsNoTracking().ToListAsync(), await db.Set<Copied>().AsNoTracking().ToListAsync(), home.Library.Holdings.ToDictionary()));
 
     public async Task Restore(Home home)
     {
@@ -18,8 +18,10 @@ sealed record Backup(string After, List<Job> Jobs, List<Filed> Files, Dictionary
         {
             await db.Set<Job>().ExecuteDeleteAsync();
             await db.Set<Filed>().ExecuteDeleteAsync();
+            await db.Set<Copied>().ExecuteDeleteAsync();
             db.AddRange(Jobs);
             db.AddRange(Files);
+            db.AddRange(Copies);
             await db.SaveChangesAsync();
         });
         home.Library.Holdings.Clear();
@@ -28,7 +30,7 @@ sealed record Backup(string After, List<Job> Jobs, List<Filed> Files, Dictionary
         home.Clock.Now += TimeSpan.FromMinutes(1);
         await home.Do<Bus>(b => b.Say(new DataRestored()));
         // Long enough for a download that is gone to count as gone
-        for (var i = 0; i < 6; i++) { home.Clock.Now += TimeSpan.FromMinutes(1); await home.Round(); }
+        for (var i = 0; i < 6; i++) { home.Clock.Now += TimeSpan.FromMinutes(1); await home.Round(); await home.Compares(); }
     }
 }
 

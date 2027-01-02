@@ -1,0 +1,15 @@
+# Starts the app anew as SEAT, at the screen OPEN. RESTS: how long the player's buttons stay, in thousandths of a second. Part of the other tests.
+# An iPhone gets this as launch arguments, Android as a link: src/api/lent.ts
+appId: com.unhingged.movo.dev
+---
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - launchApp: { stopApp: true, arguments: { movo_open: "${OPEN}", movo_seat: "${SEAT}", movo_rests: "${typeof RESTS === 'undefined' ? '' : RESTS}" } }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - stopApp
+      - openLink: "movo://test?open=${encodeURIComponent(OPEN)}&seat=${encodeURIComponent(SEAT)}&rests=${typeof RESTS === 'undefined' ? '' : RESTS}"
+      # While the home screen shows, Android keeps how the phone lay before, and turns it back when an app opens. So it is put upright only now
+      - setOrientation: PORTRAIT

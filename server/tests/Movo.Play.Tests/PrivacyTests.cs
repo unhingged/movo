@@ -171,7 +171,7 @@ public sealed partial class PrivacyTests
         await home.App.Services.GetRequiredService<Bus>().Say(new SubtitlesLooked(Other));
         // Something everybody hears comes last, so whatever was said before it has arrived
         await home.App.Services.GetRequiredService<Live>().Changed("end");
-        for (var i = 0; i < 250 && heard.Count(h => h.EndsWith("end", StringComparison.Ordinal)) < 2; i++) await Task.Delay(20);
+        for (var i = 0; i < 1500 && heard.Count(h => h.EndsWith("end", StringComparison.Ordinal)) < 2; i++) await Task.Delay(20);
         Assert.Contains("Nora play", heard);
         Assert.Equal(2, heard.Count(h => h == "Nora play/now"));
         Assert.Equal(["Olga end"], heard.Where(h => h.StartsWith("Olga", StringComparison.Ordinal)));

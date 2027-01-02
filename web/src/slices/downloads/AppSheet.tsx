@@ -61,7 +61,7 @@ function One({ kind, of, onClose }: { kind: AppKind; of?: AppView; onClose: () =
           <Row title="Address" trail={<Code>{of.address}</Code>} />
           {of.version && <Row title="Version" trail={of.version} />}
         </Group>
-        {of.folder && of.folder.ours !== of.folder.theirs && <Picture name={A.name} theirs={of.folder.theirs} ours={of.folder.ours} linked={of.linked} lib={lib} usenet={!q} />}
+        {of.folder && of.folder.ours !== of.folder.theirs && <Picture name={A.name} theirs={of.folder.theirs} ours={of.folder.ours} linked={of.linked} lib={lib} apart={!!places?.apart} usenet={!q} />}
         <Paths usenet={!q} />
         <div className="acts co-gap">
           {of.answers && <Button icon="refresh" disabled={test.busy} onClick={() => go()}>Test again</Button>}
@@ -78,12 +78,12 @@ function One({ kind, of, onClose }: { kind: AppKind; of?: AppView; onClose: () =
       <Sheet title={A.name} onClose={onClose} cancel="Cancel" main={good ? { label: 'Connect', busy: save.isPending, onClick: () => save.mutate() } : { label: folder.busy ? 'Checking' : 'Check this folder', busy: folder.busy, disabled: !ours, onClick: () => check(theirs, ours!) }}>
         {good ? <Note tone="ready" title="Downloads will arrive">movo and {A.name} mean the same folder.</Note>
           : odd && <Note tone="need" title={`movo has no folder called ${theirs}`}>That is normal with Docker: each container can give the same folder its own name. Pick what movo calls the folder {A.name} saves to.</Note>}
-        <Picture name={A.name} theirs={theirs} ours={ours} linked={good?.linked} lib={lib} usenet={!q} />
+        <Picture name={A.name} theirs={theirs} ours={ours} linked={good?.linked} lib={lib} apart={!!places?.apart} usenet={!q} />
         {(odd || pick || folder.fail?.field === 'ours') && <Field label="movo calls it" value={ours ?? ''} onChange={(x) => { setPick(true); setOurs(x || null); setGood(undefined); folder.clear(); }} options={[['', 'Pick a folder'], ...new Set([...(app.ours ? [app.ours] : []), ...app.guesses])].map((g) => (typeof g === 'string' ? [g, g] : g) as [string, string])} error={folder.bad('ours', ours)} />}
         <Steps of={folder} />
         <Failed of={folder} fix={(x) => check(theirs, x)} />
         {wrong(save.error)}
-        {good && !good.linked && places?.docker && <details className="co-more"><summary>How to put both on one disk</summary><p>Give both containers the same parent folder, then choose a folder inside it in {A.name}:</p><pre className="mono" tabIndex={0}>{'volumes:\n  - /srv/media:/media'}</pre></details>}
+        {good && !good.linked && places?.docker && <details className="co-more"><summary>How to avoid the second copy</summary><p>Give both containers the same parent folder, then choose a folder inside it in {A.name}:</p><pre className="mono" tabIndex={0}>{'volumes:\n  - /srv/media:/media'}</pre></details>}
       </Sheet>
     );
   }
@@ -121,9 +121,9 @@ function Paths({ usenet }: { usenet: boolean }) {
 }
 
 /** The same folder, seen from both sides. What comes from Usenet isn't shared, so movo always moves it: within a disk, or by a checked copy to another one. */
-const Picture = ({ name, theirs, ours, linked, lib, usenet }: { name: string; theirs: string; ours: string | null; linked?: boolean; lib: string; usenet: boolean }) => {
-  const disk = `${linked ? 'Same disk as' : 'Another disk than'} the library, so`, [how, text] = usenet ? (linked ? ['movo just moves it', `It goes to ${lib}. It takes no extra space, and Usenet has nothing to share.`] : ['movo copies it over', 'movo checks each copy and then deletes the first one. Usenet has nothing to share.'])
-    : linked ? ['a film is stored once', `It's in ${lib} too, takes no extra space and keeps being shared.`] : ['a film is stored twice', "The second copy is for the library. The first one stays for as long as it's shared. To avoid it, keep both on one disk."];
+const Picture = ({ name, theirs, ours, linked, apart, lib, usenet }: { name: string; theirs: string; ours: string | null; linked?: boolean; apart: boolean; lib: string; usenet: boolean }) => {
+  const disk = `${linked ? 'Same disk as' : apart ? 'Kept apart from' : 'Another disk than'} the library, so`, [how, text] = usenet ? (linked ? ['movo just moves it', `It goes to ${lib}. It takes no extra space, and Usenet has nothing to share.`] : ['movo copies it over', 'movo checks each copy and then deletes the first one. Usenet has nothing to share.'])
+    : linked ? ['a film is stored once', `It's in ${lib} too, takes no extra space and keeps being shared.`] : ['a film is stored twice', `The second copy is for the library. The first one stays for as long as it's shared. To avoid it, ${apart ? 'give all your folders one line in the Compose file' : 'keep both on one disk'}.`];
   return (
     <figure className="co-map" aria-label={`${name} calls the folder ${theirs}, movo calls it ${ours ?? 'something else'}.${linked === undefined ? '' : ` ${disk} ${how}.`}`}>
       <div><small>{name} calls it</small><Code>{theirs}</Code></div><i aria-hidden="true" />

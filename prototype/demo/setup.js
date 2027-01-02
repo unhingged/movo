@@ -15,7 +15,7 @@
     ['    container_name: movo', 'The name Docker shows, and the one that commands use.'],
     [`    ports:\n      - "${port(W)}:6686"`, `Where people reach it: port ${port(W)} on this computer.`],
     ['    volumes:\n      - ./movo:/config', 'movo\'s own data: accounts, requests and settings. This is the folder to back up.'],
-    ['      - /mnt/storage:/media', 'Your movies, series and downloads, in one line. Two separate lines look like two disks to movo, and then every new movie has to be copied.'],
+    ['      - /mnt/storage:/media', 'Your movies, series and downloads, in one line. With two separate lines Docker keeps them apart, and then every new movie has to be copied.'],
     ['    user: "1000:1000"', 'Who owns the files movo writes. Use your own user\'s numbers, so you can still open them.'],
     ['    restart: unless-stopped', 'Starts again after a restart or a power cut.'],
     ['    extra_hosts:\n      - "host.docker.internal:host-gateway"', 'Lets movo find programs that run on this computer outside Docker. Only Linux needs this line.']];

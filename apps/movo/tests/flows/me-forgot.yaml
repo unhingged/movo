@@ -1,0 +1,33 @@
+# A forgotten password: a wrong code, then the one that whoever runs movo made, a new password, and in
+appId: com.unhingged.movo.dev
+---
+- stopApp # An open app holds on to the household, and then it does not load
+- runScript: { file: stage.js, env: { WANT: forgot } }
+- runFlow: fresh.yaml
+- tapOn: "I have an account"
+- extendedWaitUntil: { visible: "(Continue|Type it)", timeout: 8000 }
+- tapOn: { text: "Continue", optional: true } # The page before the phone asks about the Wi-Fi. It only shows until somebody said yes
+- tapOn: "Type it"
+- tapOn: { id: "Address" }
+- inputText: ${MOVO}
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Forgot the password", timeout: 20000 }
+- tapOn: "Forgot the password"
+- extendedWaitUntil: { visible: "(I have a code already|I joined with Jellyfin|I have a code)", timeout: 10000 }
+- takeScreenshot: forgot
+# Where movo sends emails, whoever got the code from a person goes on over "No email from movo"
+- tapOn: { text: "I joined with Jellyfin", optional: true }
+- tapOn: "I have a code.*"
+- inputText: "000000"
+- extendedWaitUntil: { visible: ".*code.*(isn't|doesn't|not).*", timeout: 10000 }
+- takeScreenshot: forgot-wrong
+- tapOn: { id: "Six digit code" }
+- inputText: ${output.code}
+- extendedWaitUntil: { visible: "Choose a new password", timeout: 10000 }
+- tapOn: { id: "New password" }
+- inputText: "another-made-up-one"
+- takeScreenshot: forgot-new
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Not Now", timeout: 6000, optional: true }
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "Library", timeout: 20000 }

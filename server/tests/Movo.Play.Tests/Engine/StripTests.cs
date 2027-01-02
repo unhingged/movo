@@ -237,7 +237,7 @@ public sealed class StripTests(Clips clips)
         string[] Sheets() => Directory.Exists(movo.Strips.Folder) ? [.. Directory.GetFiles(movo.Strips.Folder, "*.jpg", SearchOption.AllDirectories)] : [];
         await Projector.Until(() => Sheets().Length > 0, "No sheet came");
         Assert.Equal(PlayHow.Convert, (await movo.Start(clips.Film, Projector.Chrome, most: 1500)).How);
-        await work.WaitAsync(TimeSpan.FromSeconds(5));
+        await work.WaitAsync(TimeSpan.FromSeconds(30));
         var before = Sheets();
         Assert.True(movo.Strips.Lacks(path));
         Assert.InRange(before.Length, 1, 5);

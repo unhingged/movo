@@ -20,13 +20,19 @@ for (const [what, late, says, most] of [['late', [1200], '58 GB freed, and 1 dow
       answered = Date.now() + 700; await wait(700); return r.fulfill({ json: { freed: 58.4e9, gone: ['Dune'], kept: [] } });
     },
   };
-  const { page, errors, close } = await app({ asks }); await page.goto(`${at}/`);
+  const { page, errors, close } = await app({ asks });
+  // The page itself notes when the answer came, when it said so and what. From here it would also be measured how busy this computer is, and the message could be gone again
+  await page.addInitScript(() => {
+    const ask = window.fetch; window.fetch = async (...a) => { const r = await ask(...a); if (a[1]?.method === 'POST' && a[0].endsWith('/files/room')) window.answered = performance.now(); return r; };
+    addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const it = [...document.querySelectorAll('body *')].filter((e) => /GB freed/.test(e.textContent)).at(-1); if (it) { window.said ??= performance.now(); window.saw = it.innerText.trim(); } }).observe(document.body, { subtree: true, childList: true, characterData: true }));
+  });
+  await page.goto(`${at}/`);
   await page.getByRole('button', { name: 'Make room' }).click(); await page.getByRole('checkbox', { name: /Dune/ }).click();
   await page.getByRole('button', { name: 'Delete 1 title' }).click(); await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
   // Something else loads the list anew while the page waits, as a live event does
   await wait(550); const before = asked; await page.evaluate(() => import('/src/api/client.ts').then((m) => { m.queries.invalidateQueries({ queryKey: ['requests'] }); })); if (what === 'quick') ok(await soon(() => asked, (n) => n > before) > before, 'the list was loaded again before the answer came', asked);
-  const said = page.getByText(/GB freed/); await said.waitFor({ timeout: 6000 }).catch(() => {});
-  const took = Date.now() - answered, saw = await said.count() ? (await said.first().innerText()).trim() : 'nothing';
+  await page.waitForFunction(() => window.said, null, { timeout: 20_000 }).catch(() => {});
+  const [took, saw] = await page.evaluate(() => [Math.round(window.said - window.answered), window.saw ?? 'nothing']);
   ok(saw === says, `looked ${what}: "${says}"`, saw); ok(took < most, 'and nobody waits longer than needed', took); ok(!await page.getByRole('dialog').count(), 'the sheet is closed'); ok(!errors.length, 'no errors', errors);
   await close();
 }
@@ -49,8 +55,8 @@ async function large({ total = 1455, older = false, freed = 9e9, breaks = [], de
     },
   };
   const a = await app({ asks, ...o }), sheet = a.page.getByRole('dialog', { name: 'Make room' }); await a.page.goto(`${at}/`); await a.page.getByRole('button', { name: 'Make room' }).click(); await sheet.locator('.ps-of').or(sheet.getByRole('button', { name: 'Try again' })).first().waitFor();
-  const says = async (text) => { await sheet.getByText(text, { exact: true }).waitFor({ timeout: 4000 }).catch(() => {}); return (await sheet.locator('.ps-of').innerText()).trim(); };
-  return { ...a, sheet, asked, posts, says, rows: () => sheet.getByRole('checkbox').count(), more: sheet.getByRole('button', { name: 'Show more' }), again: sheet.getByRole('button', { name: 'Try again' }), toast: async (t) => { await a.page.getByText(t).waitFor({ timeout: 6000 }).catch(() => {}); return (await a.page.locator('.toast').innerText().catch(() => 'nothing')).trim(); } };
+  const says = async (text) => { await sheet.getByText(text, { exact: true }).waitFor({ timeout: 20_000 }).catch(() => {}); return (await sheet.locator('.ps-of').innerText()).trim(); };
+  return { ...a, sheet, asked, posts, says, rows: () => sheet.getByRole('checkbox').count(), more: sheet.getByRole('button', { name: 'Show more' }), again: sheet.getByRole('button', { name: 'Try again' }), toast: async (t) => { await a.page.getByText(t).waitFor({ timeout: 20_000 }).catch(() => {}); return (await a.page.locator('.toast').innerText().catch(() => 'nothing')).trim(); } };
 }
 const pick = async (s, ...names) => { for (const n of names) await s.sheet.getByRole('checkbox', { name: new RegExp(`^${n},? `) }).or(s.sheet.getByRole('checkbox').filter({ has: s.page.locator('b', { hasText: new RegExp(`^${n}$`) }) })).first().click(); };
 const erase = async (s, n) => { await s.sheet.getByRole('button', { name: `Delete ${n} title${n > 1 ? 's' : ''}` }).click(); const q = s.page.getByRole('alertdialog').or(s.page.getByRole('dialog', { name: /^Delete/ })).last(), text = await q.innerText(); await q.getByRole('button', { name: 'Delete', exact: true }).click(); return text; };

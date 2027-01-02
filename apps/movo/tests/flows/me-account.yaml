@@ -1,0 +1,46 @@
+# Your own account: name, email with a mistake, password, what reaches you, signing a device out and back, and signing out here
+appId: com.unhingged.movo.dev
+---
+- stopApp # An open app holds on to the household, and then it does not load
+- runScript: { file: stage.js, env: { WANT: home } }
+- runFlow: { file: me-in.yaml, env: { NAME: Lili, PASSWORD: a-made-up-one } }
+- tapOn: "Your account.*"
+- extendedWaitUntil: { visible: ".*Can ask and watch.*", timeout: 10000 }
+- assertNotVisible: "People.*"
+- tapOn: "Name, .*"
+- tapOn: { id: "Name" }
+- eraseText: 12
+- inputText: "Lilla"
+# The keyboard pushes the sheet up while it comes
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: "Save"
+- extendedWaitUntil: { visible: "Name, Lilla", timeout: 8000 }
+- tapOn: "Email, .*"
+- tapOn: { id: "Email" }
+- eraseText: 24
+- inputText: "lilla@"
+- pressKey: Enter
+- assertVisible: "This isn't a whole address yet.*"
+- tapOn: { id: "Email" }
+- inputText: "example.com"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Email, lilla@example.com", timeout: 8000 }
+- tapOn: "Password"
+- tapOn: { id: "Password now" }
+- inputText: "a-made-up-one"
+- pressKey: Enter
+- inputText: "another-made-up-one"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "The password is changed", timeout: 8000 }
+- extendedWaitUntil: { visible: "Not Now", timeout: 4000, optional: true }
+- tapOn: { text: "Not Now", optional: true }
+- tapOn: "What reaches me.*"
+- extendedWaitUntil: { visible: "Tell me when", timeout: 8000 }
+- takeScreenshot: account-news
+- tapOn: "Done"
+- scrollUntilVisible: { element: "Sign out", direction: DOWN, centerElement: true }
+- takeScreenshot: account-devices
+- tapOn: { text: "Sign out", index: 0 }
+- extendedWaitUntil: { visible: "Sign out on this .*", timeout: 8000 }
+- tapOn: { text: "Sign out", index: 0 }
+- extendedWaitUntil: { visible: "Welcome back to movo", timeout: 15000 }

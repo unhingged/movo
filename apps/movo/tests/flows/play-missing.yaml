@@ -1,0 +1,18 @@
+# The last episode that is here: the next one can be asked for without leaving. Then a film whose file is gone.
+# scripts/flow.sh play-missing -e SEAT=$SEAT -e TITLE=s-201 -e SEASON=1 -e LAST=3
+# A film never stands still, so no press waits for that
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/player?titleId=${TITLE}&season=${SEASON}&episode=${LAST}&from=150", RESTS: "30000" } }
+- extendedWaitUntil: { visible: "The next one isn't here yet", timeout: 40000 }
+- takeScreenshot: play-missing
+- tapOn: { text: "Ask for it", waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "(You asked for it|It is on its way)", timeout: 10000 }
+- tapOn: { text: "All right", waitToSettleTimeoutMs: 400 }
+- assertNotVisible: "All right"
+- runFlow: { file: start.yaml, env: { OPEN: "/player?titleId=m-900&name=Heat" } }
+- extendedWaitUntil: { visible: "Try again", timeout: 40000 }
+- takeScreenshot: play-missing-file
+- tapOn: { text: "Back", rightOf: "Try again", waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { notVisible: "Try again", timeout: 5000 }

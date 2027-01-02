@@ -57,8 +57,8 @@ sealed class Hurry(TimeProvider clock)
         }
     }
 
-    /// <summary>Another film than this one is waited for. A film whose own player waits never lets another one go first.</summary>
-    bool Busy(string? film)
+    /// <summary>Another film than this one is waited for, or any film when it is null. A film whose own player waits never lets another one go first.</summary>
+    public bool Busy(string? film)
     {
         lock (turn) return (film is null || !waiting.ContainsKey(film)) && (waiting.Count > 0 || last is { } l && l.Film != film && (film is null || l.Film != Opening) && clock.GetElapsedTime(l.At) < After);
     }

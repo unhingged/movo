@@ -1,0 +1,37 @@
+# A site is added with a key that is refused and then with one that works, switched off, and removed again
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: case/co-add } }
+- runFlow: { file: start.yaml, env: { OPEN: "/indexers", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Add an indexer", timeout: 15000 }
+- tapOn: "Add an indexer"
+- extendedWaitUntil: { visible: ".* sites", timeout: 40000 }
+- takeScreenshot: run-indexers-sites
+- tapOn: { id: "Find a site" }
+- inputText: "harb"
+# The key at the bottom of the keyboard opens the first one that fits
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Find your key at NZB Harbor", timeout: 10000 }
+- scrollUntilVisible: { element: { id: "API key" }, direction: DOWN, speed: 30 }
+- tapOn: { id: "API key" }
+- inputText: "wrong-key-48213"
+- pressKey: Enter
+- extendedWaitUntil: { visible: ".*NZB Harbor refuses this key.*", timeout: 25000 }
+- takeScreenshot: run-indexers-refused
+- scrollUntilVisible: { element: { id: "API key" }, direction: DOWN, speed: 30 }
+- tapOn: { id: "API key" }
+- eraseText: 30
+- inputText: "harbor-key-1a2b"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "NZB Harbor works and is added", timeout: 25000 }
+- takeScreenshot: run-indexers-added
+- tapOn: "Open its page"
+- extendedWaitUntil: { visible: "movo asks it.*", timeout: 15000 }
+- tapOn: "movo asks it.*"
+- extendedWaitUntil: { visible: "movo doesn't ask it.*", timeout: 10000 }
+- scrollUntilVisible: { element: "Remove", centerElement: true }
+- tapOn: "Remove"
+- extendedWaitUntil: { visible: "Remove NZB Harbor.", timeout: 8000 }
+- runFlow: { file: yes.yaml, env: { WORD: "Remove" } }
+- extendedWaitUntil: { visible: "NZB Harbor removed.*", timeout: 15000 }

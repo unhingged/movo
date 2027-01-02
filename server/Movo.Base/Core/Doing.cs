@@ -16,6 +16,10 @@ public static class Doing
         /// <summary>How much of it went by while the database worked or was waited for.</summary>
         public TimeSpan InDatabase => TimeSpan.FromTicks(Volatile.Read(ref database));
         public void Database(TimeSpan took) => Interlocked.Add(ref database, took.Ticks);
+        long waited;
+        /// <summary>How much of it went by waiting for something that wasn't saved yet.</summary>
+        public TimeSpan Waited => TimeSpan.FromTicks(Volatile.Read(ref waited));
+        public void Wait(TimeSpan took) => Interlocked.Add(ref waited, took.Ticks);
     }
 
     static readonly ConcurrentDictionary<One, bool> all = new();

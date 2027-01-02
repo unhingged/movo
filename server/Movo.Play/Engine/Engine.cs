@@ -20,7 +20,7 @@ sealed class Show(string id, string path, PlayScreen screen, Facts facts, Plan p
 }
 
 /// <inheritdoc cref="IEngine"/>
-sealed partial class Engine(Films films, Abilities abilities, Programs programs, Shelf shelf, Strips strips, Limits limits, Hurry hurry, Disks disks, IConfiguration settings, TimeProvider clock, ILogger<Engine> log, Movo.Line? line = null) : IEngine, IAsyncDisposable
+sealed partial class Engine(Films films, Abilities abilities, Programs programs, Shelf shelf, Strips strips, Limits limits, Hurry hurry, Disks disks, IConfiguration settings, TimeProvider clock, ILogger<Engine> log, Movo.Line? line = null) : IEngine, IWatched, IAsyncDisposable
 {
     /// <summary>Whoever was heard within this time still needs their conversion, also while they pause.</summary>
     static readonly TimeSpan Holds = TimeSpan.FromMinutes(2), Idle = TimeSpan.FromSeconds(60), Forgotten = TimeSpan.FromHours(24);
@@ -43,6 +43,8 @@ sealed partial class Engine(Films films, Abilities abilities, Programs programs,
 
     /// <summary>Somebody watches, has just paused, or is about to begin.</summary>
     public bool IsWatched => Volatile.Read(ref beginning) > 0 || shows.Values.Any(s => clock.GetElapsedTime(s.HeardAt) < Holds);
+    bool IWatched.Now => IsWatched;
+    bool IWatched.Waits => hurry.Busy(null);
 
     /// <summary>A conversion begins.</summary>
     public event Action? Converts;
@@ -438,7 +440,7 @@ public static class EngineServices
     public static IServiceCollection AddEngine(this IServiceCollection services, IConfiguration settings) => services
         .AddSingleton<Programs>().AddSingleton<Glow>().AddSingleton<Abilities>().AddSingleton<Shelf>().AddSingleton<Hurry>().AddSingleton<Disks>().AddSingleton<Films>().AddSingleton<IFilms>(s => s.GetRequiredService<Films>()).AddSingleton<Strips>().AddSingleton<IPress, Press>()
         .AddSingleton<Glimpses>().AddSingleton<IGlimpses>(s => s.GetRequiredService<Glimpses>())
-        .AddSingleton<Engine>().AddSingleton<IEngine>(s => s.GetRequiredService<Engine>()).AddHostedService<SweepLoop>();
+        .AddSingleton<Engine>().AddSingleton<IEngine>(s => s.GetRequiredService<Engine>()).AddSingleton<IWatched>(s => s.GetRequiredService<Engine>()).AddHostedService<SweepLoop>();
 
     public static void EngineTables(this Microsoft.EntityFrameworkCore.ModelBuilder model) => Films.Tables(model);
 }

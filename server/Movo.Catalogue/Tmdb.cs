@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -47,7 +50,7 @@ public sealed record Told<T>(T Value, DateTimeOffset? OldSince);
 /// The Movie Database, with the owner's own key. Written from what is publicly known about version 3 of its API.
 /// Answers are kept for days, and used for longer when TMDB doesn't answer.
 /// </summary>
-public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, IConfiguration config, Secrets secrets, TimeProvider clock, ILogger<Tmdb> log) : IDisposable
+public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, IConfiguration config, Secrets secrets, TimeProvider clock, ILogger<Tmdb> log, Line line, Live live) : IDisposable, IUnsaved
 {
     public const string Client = "tmdb";
     public static readonly TimeSpan Oldest = TimeSpan.FromDays(180);
@@ -164,6 +167,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
 
     async Task<Answer?> Kept(string path, CancellationToken cancel)
     {
+        NoWait();
         if (Waiting(f => f.Path == path) is { } fresh) return new() { Key = path, Json = fresh.Json, At = fresh.At };
         await using var db = await dbs.CreateDbContextAsync(cancel);
         return await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == path, cancel);
@@ -230,9 +234,12 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         foreach (var k in fresh.About) k.At = fresh.At;
         lock (unsaved)
         {
-            unsaved.Remove(path);
-            if (unsaved.Count >= Most) unsaved.Remove(unsaved.MinBy(u => u.Value.At).Key);
+            // Whoever waits for one that is never saved itself goes on with the one that took its place, or at once
+            if (unsaved.Remove(path, out var old)) _ = fresh.Saved.Task.ContinueWith(_ => old.Saved.TrySetResult(), TaskScheduler.Default);
+            if (unsaved.Count >= Most && unsaved.Remove(unsaved.MinBy(u => u.Value.At).Key, out var oldest)) oldest.Saved.TrySetResult();
             unsaved.Add(path, fresh);
+            heard = Stopwatch.GetTimestamp();
+            line.Unsaved = this;
             if (!saving) { saving = true; Turns.Apart(Save); }
         }
 
@@ -242,11 +249,73 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
         catch (TimeoutException) { slow = true; }
     }
 
-    /// <summary>When everything that was said until now is in the database. For tests.</summary>
+    /// <summary>When everything that was said until now is in the database.</summary>
     public Task Settled() { lock (unsaved) return Task.WhenAll(unsaved.Values.Select(u => u.Saved.Task)); }
+
+    static readonly AsyncLocal<bool> ready = new();
+    /// <summary>
+    /// For a method that looks at what isn't saved yet by itself, or doesn't need it: nothing it reads waits. It holds until that method ends.
+    /// Everything that <see cref="ICatalogue"/> says about a title and its episodes is read that way, so a film that starts never waits for it.
+    /// </summary>
+    public static void NoWait() => ready.Value = true;
+
+    /// <summary>Somebody has waited as long as they may. Until it is saved nobody else does.</summary>
+    volatile bool late;
+    /// <summary>Somebody has read without it, and the open pages don't know that yet.</summary>
+    bool missed;
+    long heard;
+
+    Task? IUnsaved.For(DbCommand question)
+    {
+        if (ready.Value || late) return null;
+        lock (unsaved) if (unsaved.Count == 0) return null;
+        return question.CommandText.Contains("\"CatalogueKnown\"", StringComparison.Ordinal) || question.CommandText.Contains("\"CatalogueAnswers\"", StringComparison.Ordinal) ? Settled() : null;
+    }
+
+    void IUnsaved.Missed()
+    {
+        lock (unsaved)
+        {
+            late = true;
+            if (missed) return;
+            missed = true;
+        }
+
+        Turns.Apart(Tell);
+    }
+
+    /// <summary>Long enough that what comes in one go is one go.</summary>
+    static readonly TimeSpan Calm = TimeSpan.FromSeconds(2);
+    /// <summary>A list that shows more, or something else, now that all of it is saved. Its own word, so an app that doesn't know it does nothing.</summary>
+    public const string Lists = "lists";
+
+    /// <summary>Somebody has a list that lacks something. Once it is saved and nothing new comes, the pages that are open hear it, one time.</summary>
+    async Task Tell()
+    {
+        while (true)
+        {
+            try
+            {
+                await Settled().WaitAsync(over.Token);
+                await Task.Delay(Calm, over.Token);
+            }
+            catch (OperationCanceledException) { return; }
+
+            lock (unsaved)
+                if (unsaved.Count == 0 && Stopwatch.GetElapsedTime(heard) >= Calm)
+                {
+                    // From here on whoever comes waits again, and is told again when that isn't enough
+                    late = missed = false;
+                    break;
+                }
+        }
+
+        await live.Changed(Lists);
+    }
 
     async Task Save()
     {
+        NoWait();
         while (true)
         {
             Said[] all;
@@ -265,8 +334,8 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
             try
             {
                 await Save(all, over.Token);
+                slow = late = false;
                 Done();
-                slow = false;
             }
             catch (Exception e)
             {
@@ -324,7 +393,31 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     /// <summary>What was said about these titles and isn't in the database yet.</summary>
     public IReadOnlyList<Known> Unsaved(IReadOnlyCollection<string> ids)
     {
-        lock (unsaved) return unsaved.Count == 0 ? [] : [.. unsaved.Values.OrderBy(f => f.At).SelectMany(f => f.About).Where(k => ids.Contains(k.Id)).GroupBy(k => k.Id).Select(g => g.Last())];
+        lock (unsaved) if (unsaved.Count == 0) return [];
+        var some = ids.ToHashSet();
+        return [.. Unsaved().Where(k => some.Contains(k.Id)).GroupBy(k => k.Id).Select(g => g.Last())];
+    }
+
+    /// <summary>All that was said and isn't in the database yet, the oldest first. A title can be in it more than once.</summary>
+    public IReadOnlyList<Known> Unsaved() { lock (unsaved) return [.. unsaved.Values.OrderBy(f => f.At).SelectMany(f => f.About)]; }
+
+    public Task<Dictionary<string, Known>> Known(IReadOnlyCollection<string> ids, CancellationToken cancel) => Known(ids, k => k, k => k.Id, cancel);
+
+    /// <summary>What movo knows about these titles, also what isn't saved yet. Whoever has the numbers asks here, and waits for nothing.</summary>
+    public async Task<Dictionary<string, T>> Known<T>(IReadOnlyCollection<string> ids, Expression<Func<Known, T>> what, Func<T, string> id, CancellationToken cancel)
+    {
+        NoWait();
+        await using var db = await dbs.CreateDbContextAsync(cancel);
+        // All ids go as one value. One by one the database can only take so many, and ten thousand of them take six times as long
+        string[] all = [.. ids.Distinct()];
+        var known = (await db.Set<Known>().AsNoTracking().Where(k => EF.Parameter(all).Contains(k.Id)).Select(what).ToListAsync(cancel)).ToDictionary(id);
+        if (Unsaved(all) is { Count: > 0 } fresh)
+        {
+            var take = what.Compile();
+            foreach (var k in fresh) known[k.Id] = take(k);
+        }
+
+        return known;
     }
 
     /// <summary>Keeps where the pictures of these people are. Most of them are in other titles too, so a row that is right already isn't written again and again.</summary>
@@ -352,6 +445,7 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     /// <summary>Everybody in a title, as far as movo has them. Null for one it asked about before it wanted to know.</summary>
     public async Task<Crowd?> Everybody(string titleId, CancellationToken cancel)
     {
+        NoWait();
         if (Waiting(f => f.People is { All: not null } p && p.TitleId == titleId) is { } fresh) return fresh.People!.All;
         var key = Folk.Key(titleId);
         await using var db = await dbs.CreateDbContextAsync(cancel);
@@ -426,9 +520,12 @@ public sealed class Tmdb(IHttpClientFactory http, IDbContextFactory<Db> dbs, ICo
     public async Task<IReadOnlyDictionary<string, Full>> Had(IReadOnlyCollection<string> titleIds, CancellationToken cancel)
     {
         if (titleIds.Count == 0) return new Dictionary<string, Full>();
+        NoWait();
         var paths = titleIds.Distinct().ToDictionary(AboutPath);
         await using var db = await dbs.CreateDbContextAsync(cancel);
-        return (await db.Set<Answer>().AsNoTracking().Where(a => paths.Keys.Contains(a.Key)).ToListAsync(cancel)).ToDictionary(a => paths[a.Key], a => JsonSerializer.Deserialize<Full>(a.Json, Snake)!);
+        var said = await db.Set<Answer>().AsNoTracking().Where(a => paths.Keys.Contains(a.Key)).ToDictionaryAsync(a => a.Key, a => a.Json, cancel);
+        lock (unsaved) foreach (var fresh in unsaved.Values) if (paths.ContainsKey(fresh.Path)) said[fresh.Path] = fresh.Json;
+        return said.ToDictionary(a => paths[a.Key], a => JsonSerializer.Deserialize<Full>(a.Value, Snake)!);
     }
 
     sealed class Count { public string Key { get; init; } = ""; public int? Votes { get; init; } }

@@ -4,7 +4,7 @@ using Movo.Contracts;
 namespace Movo.Downloads;
 
 /// <summary>What people do with downloads, and what the other parts ask for.</summary>
-public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner runner, ILibrary library, ICatalogue catalogue, IReleases releases, Settings settings, Live live, Turns turns, Between between, FileLoopNudge nudge, TimeProvider clock) : IDownloads
+public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner runner, ILibrary library, ICatalogue catalogue, IReleases releases, Settings settings, Live live, Turns turns, Between between, FileLoopNudge nudge, TimeProvider clock, Copies copies) : IDownloads
 {
     DbSet<Job> Jobs => db.Set<Job>();
 
@@ -99,6 +99,8 @@ public sealed class Desk(Db db, Where where, Apps apps, Filing filing, Runner ru
 
     public Task Pause(string downloadId, CancellationToken cancel = default) => WithApp(downloadId, async (job, app) => { await app.Pause(job.AppId!, cancel); await Until(job, app, true, cancel); (job.Paused, job.Held, job.Speed, job.SecondsLeft) = (true, null, 0, null); }, cancel);
     public Task Resume(string downloadId, CancellationToken cancel = default) => WithApp(downloadId, async (job, app) => { await app.Resume(job.AppId!, cancel); await Until(job, app, false, cancel); (job.Paused, job.Held, job.MovedAt) = (false, await AllPaused(cancel) ? false : null, clock.GetUtcNow()); }, cancel);
+
+    public CopyingView? Copying(string downloadId) => copies.Of(downloadId);
 
     public async Task<bool> AllPaused(CancellationToken cancel = default) => (await settings.Get<Stillness>(cancel)).On;
 
@@ -661,7 +663,15 @@ public sealed class FileLoopNudge(IServiceProvider services)
     public bool Now()
     {
         var any = false;
-        foreach (var loop in Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetServices<Microsoft.Extensions.Hosting.IHostedService>(services).OfType<Loop>().Where(l => l is FollowLoop or FileLoop)) { loop.Nudge(); any = true; }
+        foreach (var loop in Loops.Where(l => l is FollowLoop or FileLoop or PastLoop)) { loop.Nudge(); any = true; }
         return any;
     }
+
+    /// <summary>A download is complete.</summary>
+    public void Files() { foreach (var loop in Loops.Where(l => l is FileLoop or PastLoop)) loop.Nudge(); }
+
+    /// <summary>A copy is compared, so what it came from may go.</summary>
+    public void Follow() { foreach (var loop in Loops.OfType<FollowLoop>()) loop.Nudge(); }
+
+    IEnumerable<Loop> Loops => Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetServices<Microsoft.Extensions.Hosting.IHostedService>(services).OfType<Loop>();
 }

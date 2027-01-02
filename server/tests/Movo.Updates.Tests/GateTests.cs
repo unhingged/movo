@@ -92,7 +92,7 @@ public sealed class GateTests : IDisposable
         Assert.Equal((503, "updating"), (status, JsonDocument.Parse(body).RootElement.GetProperty("code").GetString()));
         await movo!.StandardInput.WriteLineAsync("go");
         await movo.StandardInput.FlushAsync();
-        for (var n = 0; n < 50 && (await Ask("PUT", "/api/setup/name", new { name = "Home" })).Status == 503; n++) await Task.Delay(100);
+        for (var n = 0; n < 300 && (await Ask("PUT", "/api/setup/name", new { name = "Home" })).Status == 503; n++) await Task.Delay(100);
         Assert.NotEqual(503, (await Ask("PUT", "/api/setup/name", new { name = "Home" })).Status);
         // And when the keeper is gone, movo finishes too
         movo.StandardInput.Close();

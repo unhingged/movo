@@ -1,0 +1,24 @@
+# A download is paused, goes on and is removed, and another one is looked for
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: world/home } }
+- runFlow: { file: start.yaml, env: { OPEN: "/downloads", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Pause Blade Runner 2049", timeout: 40000 }
+- tapOn: "Pause Blade Runner 2049"
+- extendedWaitUntil: { visible: "Resume Blade Runner 2049", timeout: 15000 }
+- extendedWaitUntil: { visible: "Blade Runner 2049, .*Paused at.*", timeout: 15000 }
+- takeScreenshot: run-downloads-paused
+- tapOn: "Resume Blade Runner 2049"
+- extendedWaitUntil: { visible: "Pause Blade Runner 2049", timeout: 15000 }
+# What is under the row has no name, so it is pressed by its place. On a tablet: -e SPOT=83%,20%
+- swipe: { from: "Blade Runner 2049, .*", direction: LEFT, duration: 900 }
+- takeScreenshot: run-downloads-pulled
+- tapOn: { point: "${output.spot}" }
+- extendedWaitUntil: { visible: "Look for another release.*", timeout: 10000 }
+- takeScreenshot: run-downloads-remove
+- tapOn: { id: "ok" }
+- extendedWaitUntil: { visible: "Removed. Looking for another one.*", timeout: 15000 }
+- tapOn: "1.8 TB free.*"
+- extendedWaitUntil: { visible: "Make room", timeout: 15000 }
+- takeScreenshot: run-downloads-storage

@@ -1,0 +1,17 @@
+# "Not here yet" under the library: a missing season is asked for there, and says so afterwards. SEAT is a member's session on a movo where season 2 of Severance is missing and not asked for (the use case ph-film)
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/library" } }
+- extendedWaitUntil: { visible: "[0-9]+ titles.*", timeout: 60000 }
+- waitForAnimationToEnd
+- tapOn: "Series"
+- scrollUntilVisible: { element: "Ask for Severance, season 2", direction: DOWN, timeout: 30000, speed: 50, centerElement: true }
+- assertVisible: "Severance, Season 2, Not here yet"
+- waitForAnimationToEnd
+- tapOn: "Ask for Severance, season 2"
+- extendedWaitUntil: { visible: "Ask for it", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: { id: "ok" }
+- extendedWaitUntil: { visible: "Severance, Season 2, Asked", timeout: 20000 }
+- assertNotVisible: "Ask for Severance, season 2"

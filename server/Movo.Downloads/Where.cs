@@ -13,6 +13,9 @@ public sealed class Places
     /// <summary>The finished folder somebody chose before qBittorrent was connected. movo asks for it first when it comes.</summary>
     public string? Finished { get; set; }
 
+    /// <summary>The folders are on one disk and have lines of their own in the compose file, and whoever runs movo keeps it that way.</summary>
+    public bool Apart { get; set; }
+
     /// <summary>When the temporary folder is full, a download goes straight to the finished folder.</summary>
     public bool SkipFull { get; set; }
     public AfterDownload After { get; set; }

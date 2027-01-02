@@ -2,7 +2,7 @@
 
 People at home ask for a movie or a series. movo finds it, downloads it, puts it in the right folder and tells everybody when it can be watched. It is one program, it runs at home, and it is free and open source.
 
-**This is an early version, for trying out.** Its web app and server are finished and tested. There is no phone app yet, and nobody has run it for a long time. An update keeps your data, and movo makes a copy of it first.
+**This is an early version, for trying out.** Its web app and server are finished and tested. The apps for iPhone, iPad, Apple TV, Android and Android TV are in [apps/movo](apps/movo), but in no store yet. Nobody has run movo for a long time. An update keeps your data, and movo makes a copy of it first.
 
 ## Try it on Windows
 
@@ -142,7 +142,7 @@ docker logs movo
 | `container_name` | The name Docker shows, and the one that commands use. |
 | `ports` | Where people reach it: port 6686 on this computer. |
 | `./movo:/config` | movo's own data: accounts, requests and settings. This is the folder to back up. |
-| `/mnt/storage:/media` | Your movies, series and downloads, in one line. Two separate lines look like two disks to movo, and then every new movie has to be copied. |
+| `/mnt/storage:/media` | Your movies, series and downloads, in one line. With two separate lines Docker keeps them apart, and then every new movie has to be copied. You have several lines already? Write one for the folder above them, and every path stays as it is: `/mnt/storage/Movies:/media/Movies` and `/mnt/storage/downloads:/media/downloads` become this one. |
 | `user` | Who owns the files movo writes. Use your own user's numbers, so you can still open them. |
 | `restart` | Starts again after a restart or a power cut. |
 | `extra_hosts` | Lets movo find programs that run on this computer outside Docker. Only Linux needs this line. |
@@ -405,6 +405,6 @@ docker build -f install/docker/Dockerfile -t ghcr.io/unhingged/movo:latest .
 
 ## Licence
 
-movo is free software under the [GNU Affero General Public License 3.0](LICENSE): use it, change it and share it. Whoever passes on a changed movo, or lets others use one over a network, gives them its source code too.
+movo is free software under the [GNU Affero General Public License 3.0](LICENSE): use it, change it and share it. Whoever passes on a changed movo, or lets others use one over a network, gives them its source code too. The apps in [apps/movo](apps/movo) are under the [MIT licence](apps/movo/LICENSE).
 
 Not ours, with licences of their own: the typeface Mona Sans (SIL Open Font License), the icons from Lucide (ISC), and the episode lists in the prototype from TVmaze (CC BY-SA 4.0). movo uses the TMDB API but is not endorsed or certified by TMDB.

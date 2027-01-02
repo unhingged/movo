@@ -1,0 +1,398 @@
+diff --git a/ios/LinkPreview/LinkPreviewNativeModule.swift b/ios/LinkPreview/LinkPreviewNativeModule.swift
+index b1ace2316f403c35783dc9c2ca9d23d5de544018..b8c7e8c8baae815b1cc5857db8aa06a393545a30 100644
+--- a/ios/LinkPreview/LinkPreviewNativeModule.swift
++++ b/ios/LinkPreview/LinkPreviewNativeModule.swift
+@@ -216,4 +216,11 @@ struct DismissalBoundsRect: Record {
+   @Field var maxX: Double?
+   @Field var minY: Double?
+   @Field var maxY: Double?
++  // movo: a finger that moves down closes the page from this speed on, in points a second, or at any speed when it rested so many
++  // seconds first and moved less than so many points meanwhile
++  @Field var quick: Double?
++  @Field var rests: Double?
++  @Field var still: Double?
++  @Field var within: Double?
++  @Field var rim: Double?
+ }
+diff --git a/ios/LinkPreview/LinkZoomTransition.swift b/ios/LinkPreview/LinkZoomTransition.swift
+index 2d2b3b078fcbe5eb25e82a2a48c7c5a6fd9e8d6b..b3feb622e04d76ece56962704a7bf280aee2021c 100644
+--- a/ios/LinkPreview/LinkZoomTransition.swift
++++ b/ios/LinkPreview/LinkZoomTransition.swift
+@@ -1,6 +1,7 @@
+ import ExpoModulesCore
+ import RNScreens
+ import UIKit
++import UIKit.UIGestureRecognizerSubclass
+ 
+ class LinkSourceInfo {
+   var alignment: CGRect?
+@@ -291,6 +292,40 @@ class LinkZoomTransitionEnabler: RouterViewWithLogger, LinkZoomRepositoryAccess
+     }
+   }
+ 
++  // movo: UIKit hangs the pull that closes a page on the page itself. The bar lies beside the page and not in it, so a
++  // finger that begins on the bar would do nothing. While the page is in front, the pull hangs on what holds both.
++  // It's found by its name. If a new iOS calls it something else, nothing here happens: a finger on the bar does nothing
++  // then, and one on the picture is judged by its first moment, as UIKit tells it below
++  private weak var pull: UIPanGestureRecognizer?
++  private weak var pulled: UIViewController?
++  private let sense = PullSense()
++
++  private func hangPull() {
++    guard window != nil, pull?.view == nil || pull?.view === pulled?.view, let page = findViewController(),
++      let found = page.view.gestureRecognizers?.first(where: { $0.name == "com.apple.UIKit.ZoomInteractiveDismissSwipeDown" }) as? UIPanGestureRecognizer
++    else { return }
++    pull = found
++    pulled = page
++    if let rect = dismissalBoundsRect, rect.quick != nil {
++      sense.watch(for: found, of: page, rect)
++      page.view.addGestureRecognizer(sense)
++    }
++    guard let nav = page.navigationController, !nav.isNavigationBarHidden, nav.topViewController === page else { return }
++    nav.view.addGestureRecognizer(found)
++    if sense.view != nil { nav.view.addGestureRecognizer(sense) }
++  }
++
++  private func takePullBack() {
++    sense.view?.removeGestureRecognizer(sense)
++    guard let pull, let on = pull.view, on !== pulled?.view else { return }
++    if let page = pulled?.view { page.addGestureRecognizer(pull) } else { on.removeGestureRecognizer(pull) }
++  }
++
++  override func didMoveToWindow() {
++    super.didMoveToWindow()
++    if window == nil { takePullBack() } else { DispatchQueue.main.async { self.hangPull() } }
++  }
++
+   override func didMoveToSuperview() {
+     super.didMoveToSuperview()
+     if superview != nil {
+@@ -348,16 +383,37 @@ class LinkZoomTransitionEnabler: RouterViewWithLogger, LinkZoomRepositoryAccess
+         // Only set up interactiveDismissShouldBegin when dismissalBoundsRect is set
+         // If dismissalBoundsRect is nil, don't set the callback - iOS uses default behavior
+         if let rect = self.dismissalBoundsRect {
+-          options.interactiveDismissShouldBegin = { context in
++          options.interactiveDismissShouldBegin = { [weak self] context in
+             let location = context.location
++            // movo: a finger that moves down closes the page when it begins above maxY, where the bar is, and further down
++            // when it is quick or rested first. Any other is for the page itself, which stretches its picture. maxX is for the other way, to the right
++            if context.velocity.dy > abs(context.velocity.dx) {
++              // A finger on the bar is over nothing that scrolls, so the system doesn't know that the page is somewhere further down
++              guard context.willBegin, PullSense.isAtTop(self?.pulled?.view) else { return false }
++              let began = location.y - (self?.pull?.translation(in: nil).y ?? 0)
++              self?.sense.isAsked = true
++              if began < rect.maxY ?? 0 {
++                self?.sense.endPress()
++                return true
++              }
++              // Not clear yet: yes for now, see PullSense
++              if self?.sense.waits == true { return true }
++              return self?.sense.closes ?? (context.velocity.dy >= rect.quick ?? 0)
++            }
++            if context.velocity.dx <= abs(context.velocity.dy) { return false }
++            self?.sense.isAskedAside = true
++            // movo: from where the finger began, not from where it is by now
++            let x = self?.sense.from?.x ?? location.x
+             // Check each optional bound independently
+-            if let minX = rect.minX, location.x < minX { return false }
+-            if let maxX = rect.maxX, location.x > maxX { return false }
++            if let minX = rect.minX, x < minX { return false }
++            if let maxX = rect.maxX, x > maxX { return false }
++            // A row that was moved along goes back first. Only from the very edge the page closes anyway
++            if let rim = rect.rim, x > rim, self?.sense.isAlong == true { return false }
+             if let minY = rect.minY, location.y < minY { return false }
+-            if let maxY = rect.maxY, location.y > maxY { return false }
+             return true
+           }
+         }
++        takePullBack()
+         controller.preferredTransition = .zoom(options: options) { [weak logger] _ in
+           let sourceInfo = sourceRepository?.getSource(
+             identifier: identifier
+@@ -374,6 +430,7 @@ class LinkZoomTransitionEnabler: RouterViewWithLogger, LinkZoomRepositoryAccess
+           }
+           return view
+         }
++        hangPull()
+         return
+       }
+     } else {
+@@ -455,3 +512,278 @@ extension LinkZoomRepositoryAccess {
+     return module.zoomAlignmentViewRepository
+   }
+ }
++
++// What a finger wants is clear in its first moment, and it stays so until the finger is lifted. movo tests this part by itself (src/kit/pull.test.ts), so it uses nothing of UIKit
++struct PullRule {
++  /// Points a second
++  var quick = Double.infinity
++  /// Seconds
++  var rests = Double.infinity
++  /// Points
++  var still = 0.0
++  /// Seconds
++  var within = Double.infinity
++
++  private var onBar = false
++  private var rested = false
++  private var left: Double?
++  private var path: [(x: Double, y: Double, at: Double)] = []
++
++  init(quick: Double?, rests: Double?, still: Double?, within: Double?) {
++    self.quick = quick ?? .infinity
++    self.rests = rests ?? .infinity
++    self.still = still ?? 0
++    self.within = within ?? .infinity
++  }
++
++  mutating func begins(_ x: Double, _ y: Double, _ at: Double, onBar: Bool) {
++    self.onBar = onBar
++    rested = false
++    left = nil
++    path = [(x, y, at)]
++  }
++
++  /// true: it closes the page. false: it's for the page itself. nil: not clear yet
++  mutating func moves(_ x: Double, _ y: Double, _ at: Double) -> Bool? {
++    guard let first = path.first else { return false }
++    let down = y - first.y, aside = abs(x - first.x)
++    path.append((x, y, at))
++    if left == nil {
++      guard (down * down + aside * aside).squareRoot() >= still else { return nil }
++      left = at
++      rested = at - first.at >= rests
++    }
++    if down <= 0 || aside > down { return false }
++    let since = at - (left ?? at)
++    // Not before 10 points, because UIKit's pull doesn't begin earlier either
++    if down >= 10 {
++      if onBar { return true }
++      // One that goes off more slowly than that didn't rest, it pulls the picture very slowly
++      if rested, since <= within / 2 { return true }
++      // Over the last 40 thousandths, so that one uneven step doesn't decide
++      let before = path.dropLast().last(where: { $0.at <= at - 0.04 }) ?? first
++      if since <= within, (y - before.y) / max(at - before.at, 0.008) >= quick { return true }
++    }
++    return !onBar && since > within ? false : nil
++  }
++}
++// The end of that part
++
++// movo: UIKit asks whether a page may close in the first 10 points of a finger, when even a quick one is still speeding up.
++// So it gets a yes for now, and the pull waits for this one, which goes on watching the finger (PullRule). Meanwhile the page's own
++// list has the finger as always and stretches the picture. When the finger wants to close the page, the list lets go and the pull
++// takes over from where the page is. If not, the pull is dropped before anything of it was seen, until the finger is lifted.
++// This one never recognizes anything: it fails, and with that the others go on
++final class PullSense: UIGestureRecognizer, UIGestureRecognizerDelegate {
++  private(set) var closes: Bool?
++  /// Where the finger began, in the window
++  private(set) var from: CGPoint?
++  /// Under the finger is a row that was moved along, so there is something left to go back to
++  private(set) var isAlong = false
++  /// The system asked about this finger moving to the right
++  var isAskedAside = false
++  private var onEdge = false
++  var waits: Bool { closes == nil && rule != nil }
++  private weak var pull: UIPanGestureRecognizer?
++  private weak var page: UIViewController?
++  private weak var asked: (NSObject & UIGestureRecognizerDelegate)?
++  private var rect: DismissalBoundsRect?
++  private var rule: PullRule?
++
++  init() {
++    super.init(target: nil, action: nil)
++    cancelsTouchesInView = false
++    delaysTouchesEnded = false
++  }
++
++  func watch(for pull: UIPanGestureRecognizer, of page: UIViewController, _ rect: DismissalBoundsRect) {
++    self.rect = rect
++    self.page = page
++    guard self.pull !== pull else { return }
++    self.pull = pull
++    pull.require(toFail: self)
++    asked = pull.delegate as? NSObject & UIGestureRecognizerDelegate
++    pull.delegate = self
++  }
++
++  // The pull's own delegate goes on answering everything but this: whether the page's list may move while it isn't clear yet
++  override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || asked?.responds(to: selector) == true }
++  override func forwardingTarget(for selector: Selector!) -> Any? { asked }
++
++  func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
++    if waits, other === Self.scrolls(page?.view)?.panGestureRecognizer { return true }
++    return asked?.gestureRecognizer?(one, shouldRecognizeSimultaneouslyWith: other) ?? false
++  }
++
++  func gestureRecognizer(_ one: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
++    if other === Self.scrolls(page?.view)?.panGestureRecognizer { return false }
++    return asked?.gestureRecognizer?(one, shouldBeRequiredToFailBy: other) ?? false
++  }
++
++  // What scrolls the page is the first list in it that is high enough. Rows that move sideways aren't
++  static func scrolls(_ view: UIView?) -> UIScrollView? {
++    var views = [view].compactMap { $0 }
++    while let view = views.first {
++      views.removeFirst()
++      if let list = view as? UIScrollView, list.bounds.height > list.bounds.width || list.bounds.height > 300 { return list }
++      views += view.subviews
++    }
++    return nil
++  }
++
++  private static func isAlong(_ view: UIView?) -> Bool {
++    var view = view
++    while let one = view {
++      if let row = one as? UIScrollView, row.isScrollEnabled, row.contentSize.width > row.bounds.width + 1, row.contentOffset.x > 1 - row.adjustedContentInset.left { return true }
++      view = one.superview
++    }
++    return false
++  }
++
++  private static func past(_ list: UIScrollView) -> Double { -list.adjustedContentInset.top - list.contentOffset.y }
++
++  static func isAtTop(_ view: UIView?) -> Bool {
++    guard let list = scrolls(view) else { return true }
++    return past(list) >= -1
++  }
++
++  override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
++  override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
++
++  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
++    guard let touch = touches.first else { return }
++    // Another finger beside the first one changes nothing any more, and what wasn't clear yet is for the page
++    if (event.allTouches ?? touches).filter({ $0.phase != .ended && $0.phase != .cancelled }).count > 1 {
++      onEdge = false
++      if waits { decide(false) } else { state = .failed }
++      return
++    }
++    closes = nil
++    isAsked = false
++    rule = nil
++    let from = touch.location(in: nil)
++    self.from = from
++    isAlong = Self.isAlong(touch.view)
++    isAskedAside = false
++    onEdge = from.x <= rect?.maxX ?? -1 && !(isAlong && from.x > rect?.rim ?? .infinity)
++    // Further down it scrolls, also when it comes to the top on the way
++    guard let rect, Self.isAtTop(page?.view) else {
++      closes = false
++      if !onEdge { state = .failed }
++      return
++    }
++    rule = PullRule(quick: rect.quick, rests: rect.rests, still: rect.still, within: rect.within)
++    rule?.begins(from.x, from.y, touch.timestamp, onBar: from.y < rect.maxY ?? 0)
++  }
++
++  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
++    guard let touch = touches.first else { return }
++    if onEdge, let from {
++      let now = touch.location(in: nil), right = now.x - from.x, off = abs(now.y - from.y)
++      if hypot(right, off) >= rect?.still ?? 0 {
++        onEdge = false
++        // The system gives up without asking when the first step to the right is a long one, as after a busy moment. Then it closes as with Back
++        if right >= 24, right > off { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.makeSureAside() } }
++        if !waits {
++          state = .failed
++          return
++        }
++      }
++    }
++    guard waits else { return }
++    // Every step of the finger, also when several come at once because the app was busy
++    for step in event.coalescedTouches(for: touch) ?? [touch] {
++      let at = step.location(in: nil)
++      if let yes = rule?.moves(at.x, at.y, step.timestamp) { return decide(yes && !isCovered) }
++    }
++  }
++
++  private func makeSureAside() {
++    guard !isAskedAside, !isCovered, page?.view.window != nil else { return }
++    close()
++  }
++
++  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
++    if waits { decide(false) } else if state == .possible { state = .failed }
++  }
++  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
++    if waits { decide(false) } else if state == .possible { state = .failed }
++  }
++
++  private func decide(_ yes: Bool) {
++    guard waits else { return }
++    closes = yes
++    let list = Self.scrolls(page?.view)
++    let past = list.map { Self.past($0) } ?? 0
++    // Off and on again: it lets go of this finger. The pull only when it was told yes already and waits,
++    // because the swipe from the left edge would end with it. Its state doesn't say that it waits
++    let loser = yes ? list?.panGestureRecognizer : isAsked ? pull : nil
++    loser?.isEnabled = false
++    loser?.isEnabled = true
++    if yes { endPress() }
++    if yes, past > 1, let list { ease(list, from: past) }
++    state = .failed
++    if yes { DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.makeSure() } }
++  }
++
++  // UIKit's pull gives up by itself when a finger takes very big steps. Then it never asks whether it may begin, and the
++  // page closes as with Back
++  var isAsked = false
++  private func makeSure() {
++    guard closes == true, !isAsked else { return }
++    closes = false
++    close()
++  }
++
++  // The stretched picture goes back while the page is on its way already. At once, everything would jump up first
++  private var link: CADisplayLink?
++  private var easing: (list: UIScrollView, from: Double, done: Double)?
++
++  private func ease(_ list: UIScrollView, from: Double) {
++    link?.invalidate()
++    easing = (list, from, 0)
++    list.contentOffset.y = -list.adjustedContentInset.top - from
++    let link = CADisplayLink(target: self, selector: #selector(step))
++    link.add(to: .main, forMode: .common)
++    self.link = link
++  }
++
++  @objc private func step(_ link: CADisplayLink) {
++    // A picture that comes late, as when the page begins to go, doesn't count for more than one
++    guard var now = easing, !now.list.isTracking else { return stop() }
++    now.done = min(1, now.done + min(link.targetTimestamp - link.timestamp, 1 / 60) / 0.2)
++    easing = now
++    let left = 1 - now.done * now.done * (3 - 2 * now.done)
++    now.list.contentOffset.y = -now.list.adjustedContentInset.top - now.from * left
++    if now.done >= 1 { stop() }
++  }
++
++  private func stop() {
++    link?.invalidate()
++    link = nil
++    easing = nil
++  }
++
++  // React Native hears the finger beside UIKit, and a button under it would still be pressed when the finger is lifted on it
++  func endPress() {
++    guard let touches = NSClassFromString("RCTSurfaceTouchHandler") else { return }
++    var above = view
++    while let on = above {
++      for one in on.gestureRecognizers ?? [] where one.isKind(of: touches) {
++        one.isEnabled = false
++        one.isEnabled = true
++      }
++      above = on.superview
++    }
++  }
++
++  // A sheet or a menu that opened under the resting finger
++  private var isCovered: Bool { page?.presentedViewController != nil }
++
++  private func close() {
++    guard let page, let nav = page.navigationController, nav.topViewController === page,
++      nav.viewControllers.count > 1, nav.transitionCoordinator == nil
++    else { return }
++    nav.popViewController(animated: true)
++  }
++}

@@ -90,7 +90,7 @@ public sealed partial class Pages
 
         all.RemoveRange(votes.Count, all.Count - votes.Count);
         string[] best = [.. all.OrderBy(k => k.Rating is null ? 2 : votes.GetValueOrDefault(k.Id) < Enough ? 1 : 0).ThenByDescending(k => k.Rating).ThenByDescending(k => votes.GetValueOrDefault(k.Id)).ThenBy(k => k.Id, StringComparer.Ordinal).Take(take).Select(k => k.Id)];
-        var known = await db.Set<Known>().AsNoTracking().Where(k => best.Contains(k.Id)).ToDictionaryAsync(k => k.Id, cancel);
+        var known = await tmdb.Known(best, cancel);
         var had = await tmdb.Had(best, cancel);
         var prizes = await scores.Prizes([.. had.Values.Select(f => f.ExternalIds?.ImdbId).OfType<string>()], cancel);
         return [.. (await Cards(best.Select(id => known[id]), who, cancel)).Select(c => had.TryGetValue(c.Id, out var f)

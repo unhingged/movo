@@ -8,7 +8,7 @@ COPY web ./
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS server
-ARG TARGETARCH VERSION=0.7.0 SLICES=all
+ARG TARGETARCH VERSION=0.8.0 SLICES=all
 WORKDIR /movo
 COPY Directory.Build.props Directory.Packages.props global.json ./
 COPY install/release install/release

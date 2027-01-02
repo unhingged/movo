@@ -48,7 +48,7 @@ sealed class Films(IDbContextFactory<Db> dbs, Programs programs, Hurry hurry, IL
     public bool Lacks(SizedFile file) => Unchanged(file.Path, file.Size, file.ChangedAt) is not { } film || film.Facts is { } facts && Old(facts);
 
     /// <summary>Read by a movo that didn't look for everything yet. For playing it is good enough.</summary>
-    static bool Old(Facts facts) => facts.Sounds.Any(s => s.Describes is null);
+    static bool Old(Facts facts) => facts.Sounds.Any(s => s.Describes is null) || facts.Picture is { Bits: > 8, Light: Light.Normal, Asked: null };
 
     /// <summary>After movo started, so that pages with many titles know how long they are. Without the places to cut, which are many.</summary>
     public async Task Remember(CancellationToken cancel)

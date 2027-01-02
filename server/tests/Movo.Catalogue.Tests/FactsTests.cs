@@ -85,7 +85,8 @@ public sealed class FactsTests
         fair.Tmdb.Before = path => path.StartsWith("collection/", StringComparison.Ordinal) ? release.Task : Task.CompletedTask;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(new CollectionPart("Desert Kings", null, null), (await fair.Page("m-116")).Collection);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"{clock.ElapsedMilliseconds} ms");
+        // movo itself gives up on TMDB after 12 seconds
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.ElapsedMilliseconds} ms");
         // It went on without the page, so the next one has it
         release.SetResult();
         for (var i = 0; i < 100 && await fair.Rows(db => db.Set<Answer>().CountAsync(a => a.Key.StartsWith("collection/"))) == 0; i++) await Task.Delay(50);

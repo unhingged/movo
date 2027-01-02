@@ -92,6 +92,9 @@ public sealed class Apps(AppDoor door, Secrets secrets, TimeProvider clock) : ID
         })];
     }
 
+    /// <summary>It is there, and its disk has so much to do that it doesn't get to answering.</summary>
+    public const string Slow = "Nothing answered in time. Check the address, and that this computer may reach it.";
+
     public static string NameOf(AppKind kind) => kind is AppKind.QBittorrent ? "qBittorrent" : "SABnzbd";
 
     public async Task<IApp> Open(SavedApp saved, CancellationToken cancel = default) => (await Connection(saved, cancel)).App;
@@ -126,7 +129,8 @@ public sealed class Apps(AppDoor door, Secrets secrets, TimeProvider clock) : ID
         {
             // The next question signs in again. After a restart the app may have another password or another version
             var asked = open.ContainsKey(saved.Kind);
-            Close(saved.Kind);
+            // One that is only slow is still the same. Signing in takes five questions, and each of them would wait just as long
+            if (p.Message != Slow) Close(saved.Kind);
             silent.AddOrUpdate(saved.Kind, (clock.GetUtcNow(), p, asked), (_, was) => (was.Since, p, asked));
             throw;
         }

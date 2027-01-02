@@ -148,6 +148,8 @@ class Walk {
 
 // This browser finds this computer and nothing else, also in a moment when no test answers for the outside
 const browser = await pw.chromium.launch({ executablePath: shell, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), other = safari ? await pw.webkit.launch() : browser;
+// SLOW=300: everything a test asks or presses comes that much later, as on a busy computer, while the page itself goes on as always. What only passes because this side is quick fails then, every time
+if (process.env.SLOW) for (const c of new Set([browser, other].map((b) => b._connection))) { const send = c.sendMessageToServer; c.sendMessageToServer = async function (who, ...more) { if (who._type !== 'Route' && who._type !== 'Request') await new Promise((r) => setTimeout(r, +process.env.SLOW)); return send.call(this, who, ...more); }; }
 // Each test has a world of its own in the stage, and this cookie names it. When too many are open, the stage gives the oldest to somebody else
 const world = async (ctx) => (await ctx.cookies()).find((c) => c.name === 'stage')?.value;
 async function go(id, real, at, again = 0) {

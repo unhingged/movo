@@ -1,0 +1,21 @@
+# What movo isn't sure about: one press answers, and Undo brings the question back
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: world/home } }
+- runFlow: { file: start.yaml, env: { OPEN: "/inbox", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: ".* movo isn't sure about.*", timeout: 40000 }
+# The page still moves into its place right after the start
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: ".* movo isn't sure about.*"
+# On a short phone the answers lie below the bar
+- scrollUntilVisible: { element: "Skip", timeout: 25000 }
+- takeScreenshot: run-asks-first
+- tapOn: "Skip"
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: "Skip", timeout: 15000 }
+- takeScreenshot: run-asks-second
+- tapOn: "Skip"
+- extendedWaitUntil: { visible: "Look at them again", timeout: 15000 }
+- tapOn: "Look at them again"
+- scrollUntilVisible: { element: "Skip", timeout: 20000 }

@@ -1,0 +1,25 @@
+# Whoever runs movo: a yes that is taken back with Undo, and a no with a reason, from the list
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: world/home } }
+- runFlow: { file: start.yaml, env: { OPEN: "/requests", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Approve Past Lives", timeout: 40000 }
+- tapOn: "Approve Past Lives"
+- extendedWaitUntil: { visible: "Approved. Áron will hear about it.*", timeout: 15000 }
+- takeScreenshot: run-requests-yes
+- tapOn: "Undo"
+- extendedWaitUntil: { visible: "Approve Past Lives", timeout: 15000 }
+- tapOn: "Decline Slow Horses"
+- extendedWaitUntil: { visible: "No reason.*", timeout: 10000 }
+- tapOn: "Write your own.*"
+- tapOn: { id: "Your reason" }
+- inputText: "Later this year"
+- takeScreenshot: run-requests-no
+# By its mark: on Android the page under the sheet has buttons with the same word
+# The keyboard pushes the sheet up while it comes
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: "ok" }
+- extendedWaitUntil: { notVisible: "Decline Slow Horses", timeout: 15000 }
+- extendedWaitUntil: { visible: "Slow Horses.*Declined.*", timeout: 10000, optional: true }
+- takeScreenshot: run-requests-after

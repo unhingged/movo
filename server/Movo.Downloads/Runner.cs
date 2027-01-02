@@ -35,9 +35,15 @@ public sealed class Turns
     }
 }
 
+sealed class Holds : IDisposable
+{
+    public List<IDisposable> All { get; } = [];
+    public void Dispose() => All.ForEach(h => h.Dispose());
+}
+
 /// <summary>Takes every download one step further. Each step is saved before the next begins, and every step can be done again without harm.</summary>
 public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts doubts, ICatalogue catalogue, ILibrary library, IReleases releases, Settings settings, Jellyfin player,
-    Bus bus, Live live, INotify notify, IPeople people, Turns turns, Between between, TimeProvider clock, ILogger<Runner> log)
+    Bus bus, Live live, INotify notify, IPeople people, Turns turns, Between between, TimeProvider clock, ILogger<Runner> log, Copies copies, FileLoopNudge nudge, Follows follows)
 {
     static readonly TimeSpan Patience = TimeSpan.FromMinutes(15), Silence = TimeSpan.FromMinutes(1), Vanished = TimeSpan.FromMinutes(2), Moment = TimeSpan.FromSeconds(1);
 
@@ -176,6 +182,7 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
             job.Say = [.. job.Say, "finished"];
             await Save("finished", cancel);
             await Speak(job, cancel);
+            nudge.Files();
             return true;
         }
 
@@ -284,8 +291,12 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
             // What came along stays as well for as long as somebody can still say that they want it
             var rest = await Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.From == job.Id, cancel);
             if (rest is { Stage: Stage.Finished or Stage.Checking or Stage.Placing or Stage.Placed } || rest?.Back?.Until > Now) return false;
+            // Somebody can watch the copy already, and this is what movo compares it with
+            var files = job.Files.Concat(rest?.Files ?? []).Select(f => f.Full).ToHashSet();
+            var compares = (await db.Set<Copied>().AsNoTracking().ToListAsync(cancel)).Where(c => c.JobId == job.Id || files.Contains(c.From)).ToArray();
+            if (compares.Any(c => c.Kept is null)) return false;
             var done = job.Plan.Concat(rest?.Plan ?? []).Select(p => p.From).Concat(rest is { Stage: Stage.Removed } ? rest.Files.Select(f => f.Full) : []).ToHashSet();
-            var leftover = job.Stage is Stage.Landed && job.Files.Any(f => f.Kind is InsideKind.Video && !done.Contains(f.Full) && File.Exists(f.Full));
+            var leftover = compares.Length > 0 || job.Stage is Stage.Landed && job.Files.Any(f => f.Kind is InsideKind.Video && !done.Contains(f.Full) && File.Exists(f.Full));
             var open = await apps.Open(app, cancel);
             // Before SABnzbd forgets it: after a power cut in between, movo comes here once more
             if (app.Kind is AppKind.Sabnzbd && !leftover) Sweep(job, app);
@@ -341,6 +352,7 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
     /// <summary>Looks inside what is finished, asks when it isn't sure, and puts the rest in the library.</summary>
     public async Task FileAll(CancellationToken cancel)
     {
+        await follows.Look(cancel);
         var ids = await Jobs.AsNoTracking().Where(j => j.Stage == Stage.Finished || j.Stage == Stage.Placing || j.Stage == Stage.Placed).OrderBy(j => j.At).Select(j => j.Id).ToListAsync(cancel);
         List<string> busy = [];
         foreach (var id in ids) if (!await One(id, TimeSpan.Zero)) busy.Add(id);
@@ -364,11 +376,31 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
         }
     }
 
-    public async Task FileOne(Job job, CancellationToken stop, CancellationToken cancel)
+    /// <summary>
+    /// While a large film is copied, which can take an hour, whatever takes less time than the rest of it goes past: a small film, one that is only linked or renamed, and a question somebody has
+    /// to answer. The large one waits for as long as one of them is copied.
+    /// </summary>
+    public async Task FilePast(CancellationToken cancel)
+    {
+        if (copies.Large is null) return;
+        foreach (var id in await Jobs.AsNoTracking().Where(j => j.Stage == Stage.Finished || j.Stage == Stage.Placing || j.Stage == Stage.Placed).OrderBy(j => j.Size).ThenBy(j => j.At).Select(j => j.Id).ToListAsync(cancel))
+        {
+            if (copies.Large is not { } large) return;
+            using var turn = await turns.Take(id, wait: false, cancel: cancel);
+            // The library is held for the title of the large one, so others of the same title wait
+            if (turn is not null && await Load(id, cancel) is { } job && !large.Titles.Contains(job.Real.Id) && (job.Before is null || !large.Titles.Contains(job.Before)) && Passes(job, large)) await FileOne(job, turn.Stop, cancel, large);
+        }
+    }
+
+    static bool Passes(Job job, Copies.Copy large) => job.Stage is Stage.Finished || Filing.ToCopy(job) < large.Left;
+
+    /// <param name="past">Somebody else is copying this, and only what is over sooner goes past it.</param>
+    public async Task FileOne(Job job, CancellationToken stop, CancellationToken cancel, Copies.Copy? past = null)
     {
         try
         {
             if (job.Stage is Stage.Finished) await Look(job, stop);
+            if (past is not null && !Passes(job, past)) return;
             if (job.Stage is Stage.Placing or Stage.Placed)
             {
                 // Nobody deletes a title while its files are put in place, also when this goes on after a restart
@@ -387,6 +419,8 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
             if (p.Code == "changed") job.CheckedBy = null;
             await Save("again", cancel);
         }
+        // While a disk has much to do its download app can be slow to answer. That is no trouble yet, and movo asks again in a few seconds
+        catch (Problem p) when (p.Code is "no-answer" && job is { Stuck: null, App: { } kind } && (apps.Silent(kind) is not { } silent || Now - silent.Since < Silence)) { }
         catch (Problem p) { await Hold(job, p.Code == "space" ? StuckCode.Space : StuckCode.Client, p.Message, cancel); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -406,12 +440,6 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
         try { foreach (var id in new[] { job.Real.Id, job.Before }.OfType<string>().Where(i => i.Length > 0).Distinct().Order(StringComparer.Ordinal)) held.All.Add(await library.Hold(id, cancel)); }
         catch { held.Dispose(); throw; }
         return held;
-    }
-
-    sealed class Holds : IDisposable
-    {
-        public List<IDisposable> All { get; } = [];
-        public void Dispose() => All.ForEach(h => h.Dispose());
     }
 
     async Task Look(Job job, CancellationToken cancel)
@@ -666,6 +694,7 @@ public sealed class Runner(Db db, Where where, Apps apps, Filing filing, Doubts 
     {
         using var turn = (await turns.Take(id, cancel: cancel))!;
         if (await Load(id, cancel) is not { Stage: Stage.Landed, Replaced: false, RequestId.Length: > 0 } job) throw new Problem("late", "The new copy isn't here any more, so movo keeps the other one.");
+        if (await filing.Waits([.. job.Plan.Select(p => p.To)], cancel)) throw new Problem("compares", "movo is still comparing the new copy with its download. Try again in a few minutes.");
         (job.Old, job.Stage) = (new(film), Stage.Placed);
         await Save("asked again", cancel);
         await FileOne(job, turn.Stop, cancel);
@@ -759,6 +788,13 @@ public sealed class FileLoop(IServiceScopeFactory scopes, ILogger<FileLoop> log)
 {
     protected override TimeSpan Every => TimeSpan.FromSeconds(3);
     public override Task Once(IServiceProvider services, CancellationToken cancel) => services.GetRequiredService<Runner>().FileAll(cancel);
+}
+
+/// <summary>Files what is small or needs no copy, while the other loop copies something large.</summary>
+public sealed class PastLoop(IServiceScopeFactory scopes, ILogger<PastLoop> log) : Loop(scopes, log)
+{
+    protected override TimeSpan Every => TimeSpan.FromSeconds(3);
+    public override Task Once(IServiceProvider services, CancellationToken cancel) => services.GetRequiredService<Runner>().FilePast(cancel);
 }
 
 /// <summary>Clears away what a power cut left behind. Once after every start, and again as long as something was too new to tell.</summary>

@@ -256,12 +256,13 @@ public sealed class FolkTests
 
         var watch = Stopwatch.StartNew();
         var pages = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => fair.Page("m-101")));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+        // movo itself gives up on TMDB after 12 seconds
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
         Assert.All(pages, p => Assert.Equal((2, null), (p.People.Count, p.Everybody)));
         Assert.Equal(0, fair.Told.Of("titles"));
 
         gate.SetResult();
-        for (var i = 0; i < 100 && fair.Told.Of("titles") == 0; i++) await Task.Delay(50);
+        for (var i = 0; i < 600 && fair.Told.Of("titles") == 0; i++) await Task.Delay(50);
         Assert.InRange(fair.Told.Of("titles"), 1, 5);
         Assert.Equal(4, (await fair.Page("m-101")).People.Count);
         // Five who waited were one question

@@ -66,7 +66,7 @@ public sealed class Home(TestApp app, Clock clock, FakeWindow window) : IAsyncDi
 
     public static async Task Until(Func<bool> true_)
     {
-        for (var i = 0; i < 200 && !true_(); i++) await Task.Delay(20);
+        for (var i = 0; i < 1500 && !true_(); i++) await Task.Delay(20);
         Assert.True(true_());
     }
 

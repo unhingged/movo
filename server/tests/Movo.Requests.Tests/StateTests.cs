@@ -40,6 +40,24 @@ public sealed class StateTests
         return (id, "d1");
     }
 
+    /// <summary>Copying a large film can take an hour. Until it begins, and for an older app, it says what it said before.</summary>
+    [Fact]
+    public async Task While_it_is_copied_everybody_who_waits_sees_how_far_it_is()
+    {
+        await using var h = await House.Open();
+        var (id, _) = await Bring(h, Where.Importing);
+        Assert.Empty(await h.Aron.Send("GET", "/api/requests/progress").Read<RequestProgress[]>());
+        h.Downloads.Copies["d1"] = new(40, 2);
+        foreach (var (who, sees) in new[] { (h.Aron, id), (h.Nora, id), (h.Lili, "") })
+            Assert.Equal((sees, new CopyingView(40, 2)), Assert.Single(await who.Send("GET", "/api/requests/progress").Read<RequestProgress[]>()) is var p ? (p.Id, p.Copy) : default);
+        Assert.Equal((RequestState.Importing, new CopyingView(40, 2)), (await h.Aron.Send("GET", $"/api/requests/{id}").Read<RequestPage>()).Request is var r ? (r.State, r.Copy) : default);
+        Assert.Equal(new(40, 2), Assert.Single((await h.Aron.Send("GET", "/api/requests").Read<RequestLists>()).Moving.Lines).Copy);
+
+        await h.Say(new DownloadLanded("d1", id, "m-666277", [House.File("/media/a.mkv", 8)]));
+        await h.Run();
+        Assert.Empty(await h.Aron.Send("GET", "/api/requests/progress").Read<RequestProgress[]>());
+    }
+
     static Task Say(House h, Event e, string id, string download) => e switch
     {
         Event.Moved => h.Say(new DownloadMoved(download, id, 55, 9_000_000, 300, false)),

@@ -227,7 +227,7 @@ public sealed partial class LoudTests(Clips clips)
 
         Assert.Equal((false, "old"), (work.IsCompleted, new FileInfo(Path.Combine(all.Folder, $"{One}.mp4")).Length == 11 ? "old" : "new"));
         await stop.CancelAsync();
-        Assert.True(await work.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(await work.WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.Equal(("new", false), (Old(all, One), all.Mute(One)));
     }
 

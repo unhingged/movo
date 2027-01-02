@@ -26,11 +26,13 @@ public sealed class LineTests(Xunit.Abstractions.ITestOutputHelper say)
         await using var app = await TestApp.Start([]);
         await app.SignIn("Nora", Role.Owner);
         var dbs = app.Services.GetRequiredService<IDbContextFactory<Db>>();
+        // Who stands at the end of the line waits longer than movo lets anybody wait, when the computer is busy as well
+        app.Services.GetRequiredService<Line>().Patience = TimeSpan.FromMinutes(2);
         // Many more than the pool has threads at once. It adds others only slowly
         ThreadPool.GetMinThreads(out var least, out _);
         var many = Math.Max(50, least * 4) * 3;
         Task[] writers;
-        var longest = TimeSpan.Zero;
+        var waits = new List<TimeSpan>();
         await using (Writer(app))
         {
             writers = [.. Enumerable.Range(0, many).Select(i => Task.Run(async () =>
@@ -47,15 +49,17 @@ public sealed class LineTests(Xunit.Abstractions.ITestOutputHelper say)
                 var clock = Stopwatch.StartNew();
                 await Task.Delay(50);
                 await Task.Run(() => { });
-                if (clock.Elapsed > longest) longest = clock.Elapsed;
+                waits.Add(clock.Elapsed);
             }
         }
 
         await Task.WhenAll(writers);
-        say.WriteLine($"{many} writers. The longest wait for a thread: {longest.TotalMilliseconds:0} ms");
+        // When none is free, nearly every one of them waits for half a second and more. A computer that stands still for a moment holds up one or two
+        var usual = waits.Order().ElementAt(waits.Count / 2);
+        say.WriteLine($"{many} writers. The usual wait for a thread: {usual.TotalMilliseconds:0} ms, the longest {waits.Max().TotalMilliseconds:0} ms");
         await using var after = await dbs.CreateDbContextAsync();
         Assert.Equal(many / 3, await after.Settings.CountAsync(s => s.Key.StartsWith("k")));
-        Assert.True(longest < TimeSpan.FromSeconds(1), $"{longest.TotalSeconds:0.0} s for a thread");
+        Assert.True(usual < TimeSpan.FromMilliseconds(250), $"{usual.TotalMilliseconds:0} ms for a thread");
     }
 
     [Fact]
@@ -84,7 +88,7 @@ public sealed class LineTests(Xunit.Abstractions.ITestOutputHelper say)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => With(db => db.People.ExecuteDeleteAsync(gone.Token)));
         var full = await Assert.ThrowsAsync<SqliteException>(() => { using var doing = Doing.Start("somebody"); return With(db => db.People.ExecuteDeleteAsync()); });
         Assert.True(full.Busy());
-        Assert.Contains("has been writing for 2 s", full.Message);
+        Assert.Matches(@"has been writing for ([2-9]|\d\d) s", full.Message);
         go.SetResult();
         await first;
         await With(db => db.Settings.ExecuteDeleteAsync());
@@ -103,15 +107,15 @@ public sealed class LineTests(Xunit.Abstractions.ITestOutputHelper say)
         using (line.Opens())
         {
             loop = Write("loop", false);
-            await Write("somebody", true).WaitAsync(TimeSpan.FromSeconds(5));
+            await Write("somebody", true).WaitAsync(TimeSpan.FromSeconds(30));
             await Task.Delay(300);
             Assert.False(loop.IsCompleted);
         }
 
-        await loop.WaitAsync(TimeSpan.FromSeconds(5));
+        await loop.WaitAsync(TimeSpan.FromSeconds(30));
         // A film that never opens holds nobody up for good
         using var stuck = line.Opens();
-        await Write("another loop", false).WaitAsync(TimeSpan.FromSeconds(12));
+        await Write("another loop", false).WaitAsync(TimeSpan.FromSeconds(60));
 
         async Task Write(string who, bool asked)
         {

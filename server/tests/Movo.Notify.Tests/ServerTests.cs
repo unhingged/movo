@@ -88,7 +88,9 @@ public class ServerTests
         List<Uri> asked = [];
         Func<string> there = () => throw new HttpRequestException("made up");
         await using var home = await Home.Start(change: s => s.AddHttpClient(Outside.Client).ConfigurePrimaryHttpMessageHandler(() => new Fake((ask, _) => { asked.Add(ask.RequestUri!); return Fake.Say(there(), type: "application/json"); })));
-        home.App.Services.GetRequiredService<Outside>().Patience = TimeSpan.FromMilliseconds(50);
+        // A no always takes that long. A yes comes as soon as it is there, and on a busy computer that can be later
+        var outside = home.App.Services.GetRequiredService<Outside>();
+        outside.Patience = TimeSpan.FromMilliseconds(50);
         var (nora, aron, lili) = (await home.App.SignIn("Nora", Role.Owner), await home.App.SignIn("Aron", Role.Admin), await home.App.SignIn("Lili"));
         foreach (var one in new[] { nora, aron, lili }) one.DefaultRequestHeaders.Host = "localhost:8080";
         Task<HttpResponseMessage> Say(HttpClient who, string address, bool anyway = false) => who.Send("PUT", "/api/server/home", new SaveHome(address, anyway));
@@ -119,6 +121,7 @@ public class ServerTests
 
         var hello = await home.App.Browser().Send("GET", "/api/server/hello").Read<string>();
         there = () => hello;
+        outside.Patience = TimeSpan.FromSeconds(60);
         foreach (var (typed, becomes) in new[] { (" 192.168.1.20 ", "http://192.168.1.20:8080"), ("192.168.1.20:9000", "http://192.168.1.20:9000"), ("http://movo.local/", "http://movo.local:8080"), ("http://192.168.1.20:80", "http://192.168.1.20"), ("https://movo.lan", "https://movo.lan"), ("[fd00::5]", "http://[fd00::5]:8080") })
         {
             Assert.Equal(becomes, (await Say(aron, typed).Read<ServerView>()).Home);
@@ -126,6 +129,7 @@ public class ServerTests
         }
 
         there = () => throw new HttpRequestException("made up");
+        outside.Patience = TimeSpan.FromMilliseconds(50);
         Assert.Equal("http://10.0.0.7:8080", (await Say(aron, "10.0.0.7", true).Read<ServerView>()).Home);
     }
 

@@ -227,7 +227,8 @@ public sealed class Finder(AppDoor door, Apps apps, Where where, ILibrary librar
             // Inside the finished folder is a place that qBittorrent can certainly see
             if (temp && q is not null) steps.Fix(new[] { await where.Suggest(q, "unfinished", cancel), Path.Combine(q.Ours, "unfinished") }.FirstOrDefault(p => p is not null && p != folder));
             var theirs = q is null || app is null ? null : await steps.Step("See if qBittorrent finds it", async () =>
-                await Seen(app, q.Kind, form.Theirs is { Length: > 0 } said ? [said.Trim()] : Where.TheirNames(q, folder), folder, cancel) is { } seen
+                // It can be the folder from before, which only movo calls something else now
+                await Seen(app, q.Kind, form.Theirs is { Length: > 0 } said ? [said.Trim()] : [.. Where.TheirNames(q, folder).Append(temp ? places.TheirUnfinished : q.Theirs).OfType<string>().Distinct()], folder, cancel) is { } seen
                     ? (seen, seen == folder ? "It does, so both mean the same folder" : $"It does, and calls it {seen}")
                     : throw new Problem("blind", form.Theirs is { Length: > 0 } ? $"qBittorrent doesn't find the test file in {form.Theirs}. Check the name, or use another folder." : $"qBittorrent can't see this folder. {Blind(folder)}", "theirs"));
             var next = temp ? done : await Library(cancel);

@@ -1,0 +1,21 @@
+# From Home to a film that was left half-way, its page and its subtitles, and on with it. Then it is marked as watched. Needs a movo that knows places, with two that are half watched: FILM is the name of the one that was watched last, ID its id
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/" } }
+- extendedWaitUntil: { visible: "Carry on watching", timeout: 60000 }
+- scrollUntilVisible: { element: "About ${FILM}", timeout: 30000 }
+- tapOn: "About ${FILM}"
+- extendedWaitUntil: { visible: "Carry on, .* left.*", timeout: 20000 }
+- assertVisible: "From the start"
+- tapOn: ".* subtitles( yet.*)?"
+- extendedWaitUntil: { visible: "Done", timeout: 10000 }
+- tapOn: "Done"
+- tapOn: "Carry on, .* left.*"
+- extendedWaitUntil: { notVisible: "From the start", timeout: 15000 }
+- runFlow: { file: start.yaml, env: { OPEN: "/title/${ID}" } }
+- extendedWaitUntil: { visible: "Mark as watched", timeout: 60000 }
+- tapOn: "Mark as watched"
+- extendedWaitUntil: { visible: ".*is marked as watched.*", timeout: 10000 }
+- extendedWaitUntil: { visible: "Watched", timeout: 10000 }
+- assertNotVisible: "From the start"

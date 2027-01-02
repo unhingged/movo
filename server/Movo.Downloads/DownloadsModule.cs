@@ -22,12 +22,12 @@ public sealed class DownloadsModule : IModule
         services.TryAddSingleton<ITracks, Tracks>();
         services.TryAddSingleton<Between>();
         services.AddHttpContextAccessor();
-        services.AddSingleton<Apps>().AddSingleton<Turns>().AddSingleton<PlayerState>().AddSingleton<FileLoopNudge>();
-        services.AddScoped<Where>().AddScoped<Finder>().AddScoped<Asked>().AddScoped<Filing>().AddScoped<Doubts>().AddScoped<Runner>().AddScoped<Desk>().AddScoped<Screens>().AddScoped<Jellyfin>().AddScoped<Reach>().AddScoped<Storage>().AddScoped<MakeRoom>();
+        services.AddSingleton<Apps>().AddSingleton<Turns>().AddSingleton<PlayerState>().AddSingleton<FileLoopNudge>().AddSingleton<Copies>();
+        services.AddScoped<Where>().AddScoped<Finder>().AddScoped<Asked>().AddScoped<Filing>().AddScoped<Comparer>().AddScoped<Follows>().AddScoped<Doubts>().AddScoped<Runner>().AddScoped<Desk>().AddScoped<Screens>().AddScoped<Jellyfin>().AddScoped<Reach>().AddScoped<Storage>().AddScoped<MakeRoom>();
         services.AddScoped<IDownloads>(s => s.GetRequiredService<Desk>());
         services.AddScoped<IPlayer>(s => s.GetRequiredService<Jellyfin>());
         services.AddScoped<IHealth, Health>().AddScoped<IHandle<DataRestored>, Ears>().AddScoped<IHandle<PersonLeft>, Ears>().AddScoped<IHandle<LibraryChanged>, Ears>().AddScoped<IHandle<Reachable>, Ears>();
-        services.AddHostedService<FollowLoop>().AddHostedService<FileLoop>().AddHostedService<SweepLoop>().AddHostedService<PlayerLoop>();
+        services.AddHostedService<FollowLoop>().AddHostedService<FileLoop>().AddHostedService<PastLoop>().AddHostedService<CompareLoop>().AddHostedService<SweepLoop>().AddHostedService<PlayerLoop>();
     }
 
     public void Tables(ModelBuilder model)
@@ -55,6 +55,7 @@ public sealed class DownloadsModule : IModule
             j.Property(x => x.Old).AsJson();
         });
         model.Entity<Filed>(f => { f.HasKey(x => x.Path); f.HasIndex(x => x.TitleId); f.HasIndex(x => x.JobId); f.Property(x => x.Episodes).AsJson(); f.Ignore(x => x.StillOurs); });
+        model.Entity<Copied>(c => { c.HasKey(x => x.Path); c.HasIndex(x => x.JobId); });
         model.Entity<Correction>(c => { c.HasKey(x => x.TitleId); c.Property(x => x.Tags).AsJson(); });
     }
 
@@ -107,7 +108,7 @@ public sealed class DownloadsModule : IModule
         {
             var p = await settings.Get<Places>(cancel);
             if (change.Temp == true && p.Unfinished is null) throw new Problem("folder", "Choose a folder for it first.");
-            (p.Temp, p.SkipFull, p.After) = (change.Temp ?? p.Temp, change.SkipFull ?? p.SkipFull, change.After ?? p.After);
+            (p.Temp, p.SkipFull, p.After, p.Apart) = (change.Temp ?? p.Temp, change.SkipFull ?? p.SkipFull, change.After ?? p.After, change.Apart ?? p.Apart);
             await settings.Save(p, cancel);
             nudge.Now();
             await live.Changed("clients", "health");
@@ -192,7 +193,9 @@ sealed class Ears(Db db, Settings settings, Apps apps, Turns turns, PlayerState 
     {
         var folders = (await library.Folders(cancel)).Where(f => Directory.Exists(f.Path)).ToArray();
         var rows = await db.Set<Filed>().Where(f => happened.TitleIds.Contains(f.TitleId)).ToListAsync(cancel);
-        db.RemoveRange(rows.Where(r => !Path.Exists(r.Path) && folders.Any(f => Disk.Inside(r.Path, f.Path))));
+        bool Gone(string path) => !Path.Exists(path) && folders.Any(f => Disk.Inside(path, f.Path));
+        db.RemoveRange(rows.Where(r => Gone(r.Path)));
+        db.RemoveRange((await db.Set<Copied>().Where(c => happened.TitleIds.Contains(c.TitleId)).ToListAsync(cancel)).Where(c => Gone(c.Path)));
         await db.SaveChangesAsync(cancel);
 
         // What came along with another download, and somebody got it another way since. There is nothing left to ask

@@ -1,0 +1,64 @@
+# The sheets of whoever runs movo: yes to all clear ones but one, how often movo asks, other tags for a title, and an indexer that is tested and removed right in its sheet
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: case/su-many } }
+- runFlow: { file: start.yaml, env: { OPEN: "/checks?from=library", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Yes to the .* clear ones", timeout: 40000 }
+# The page still moves into its place right after the start
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: "Yes to the .* clear ones"
+- extendedWaitUntil: { visible: "Yes to all .*", timeout: 15000 }
+- tapOn: "Aftersun, 2022.*"
+- extendedWaitUntil: { visible: "Yes to 10", timeout: 8000 }
+- takeScreenshot: run-sheets-clear
+- tapOn: "Yes to 10"
+- extendedWaitUntil: { visible: "10 titles sorted.*", timeout: 25000 }
+- tapOn: "Undo"
+- extendedWaitUntil: { visible: "Yes to the .* clear ones", timeout: 25000 }
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: world/home } }
+- runFlow: { file: start.yaml, env: { OPEN: "/checks?from=library", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Is this .*", timeout: 40000 }
+# The page still moves into its place right after the start
+- waitForAnimationToEnd: { timeout: 4000 }
+- scrollUntilVisible: { element: "Yes, .*|Yes", timeout: 20000 } # On a short phone it lies below the bar
+- tapOn: "Yes, .*|Yes"
+- scrollUntilVisible: { element: "Dune, movie.*", timeout: 25000 }
+- tapOn: "Dune, movie.*"
+- extendedWaitUntil: { visible: "All sorted", timeout: 25000 }
+- tapOn: "Always"
+- extendedWaitUntil: { visible: "Nothing goes into the library before.*", timeout: 10000 }
+- takeScreenshot: run-sheets-asking
+- runFlow: { file: start.yaml, env: { OPEN: "/downloads", SEAT: "${output.nora}" } }
+- scrollUntilVisible: { element: "Knives Out.*", direction: DOWN, speed: 30 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: "Knives Out.*"
+- extendedWaitUntil: { visible: "Kids", timeout: 15000 }
+- tapOn: "Kids"
+- extendedWaitUntil: { visible: "movo remembers this for Knives Out.*", timeout: 15000 }
+- takeScreenshot: run-sheets-tags
+- tapOn: { id: "ok" }
+- extendedWaitUntil: { visible: "Tags of Knives Out saved.*|Knives Out is in .*", timeout: 15000 }
+- runFlow: { file: start.yaml, env: { OPEN: "/indexers", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Northlight.*", timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: "Northlight.*"
+- extendedWaitUntil: { visible: "Name and sign-in.*", timeout: 15000 }
+- tapOn: "Name and sign-in.*"
+- extendedWaitUntil: { visible: "Name in movo", timeout: 15000 }
+- scrollUntilVisible: { element: { text: "Test again", below: "Name in movo" }, timeout: 15000 } # On a short phone it is further down
+- tapOn: { text: "Test again", index: 0, below: "Name in movo" }
+- extendedWaitUntil: { visible: "Northlight works", timeout: 25000 }
+- tapOn: "Done"
+- tapOn: "Name and sign-in.*"
+- extendedWaitUntil: { visible: "Name in movo", timeout: 15000 }
+- scrollUntilVisible: { element: { text: "Remove", below: "Name in movo" }, timeout: 15000 }
+- tapOn: { text: "Remove", below: "Name in movo" }
+- extendedWaitUntil: { visible: "Remove Northlight.*", timeout: 10000 }
+# Three buttons have this word by now on an iPhone. The one in the question stands above the address
+- runFlow: { when: { platform: iOS }, commands: [{ tapOn: { text: "Remove", below: "Remove Northlight.*", above: "Address" } }] }
+- runFlow: { when: { platform: Android }, commands: [{ tapOn: { id: "yes" } }] }
+- extendedWaitUntil: { visible: "Northlight removed.*", timeout: 15000 }
+- extendedWaitUntil: { visible: "NZB Harbor.*", timeout: 15000 }
+- takeScreenshot: run-sheets-removed

@@ -45,7 +45,7 @@
       - "6686:6686"</pre><p>Where people reach it: port <span data-port>6686</span> on this computer.</p></div>
 <div><pre class="mono">    volumes:
       - ./movo:/config</pre><p>movo's own data: accounts, requests and settings. This is the folder to back up.</p></div>
-<div><pre class="mono">      - /mnt/storage:/media</pre><p>Your movies, series and downloads, in one line. Two separate lines look like two disks to movo, and then every new movie has to be copied.</p></div>
+<div><pre class="mono">      - /mnt/storage:/media</pre><p>Your movies, series and downloads, in one line. With two separate lines Docker keeps them apart, and then every new movie has to be copied.</p></div>
 <div><pre class="mono">    user: "1000:1000"</pre><p>Who owns the files movo writes. Use your own user's numbers, so you can still open them.</p></div>
 <div><pre class="mono">    restart: unless-stopped</pre><p>Starts again after a restart or a power cut.</p></div>
 <div><pre class="mono">    extra_hosts:

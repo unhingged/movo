@@ -1,0 +1,31 @@
+# The library: finds, sorts, filters, and opens something. Needs the made-up household: scripts/flow.sh me-library -e MOVO=localhost:6762
+appId: com.unhingged.movo.dev
+---
+- stopApp # An open app holds on to the household, and then it does not load
+- runScript: { file: stage.js, env: { WANT: home } }
+- runFlow: { file: me-in.yaml, env: { NAME: Lili, PASSWORD: a-made-up-one } }
+- tapOn: { text: "Library.*", index: 0 }
+- extendedWaitUntil: { visible: "19 titles, newest first", timeout: 15000 }
+- tapOn: "Series"
+- extendedWaitUntil: { visible: "4 titles, newest first", timeout: 8000 }
+- tapOn: "All"
+- tapOn: "Sort and filter"
+- tapOn: "A to Z.*"
+- tapOn: "Animation"
+- tapOn: "Done"
+- extendedWaitUntil: { visible: ".*, A to Z.*", timeout: 8000 }
+- takeScreenshot: library-filtered
+- tapOn: "Sort and filter.*"
+- tapOn: { text: "All", below: "Genre" }
+- tapOn: "Done"
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - swipe: { start: "50%,45%", end: "50%,80%", duration: 400 }
+- tapOn: "Find in the library"
+- inputText: "whip"
+- extendedWaitUntil: { visible: "1 title.*", timeout: 8000 }
+- takeScreenshot: library-found
+- tapOn: "Whiplash.*"
+- extendedWaitUntil: { notVisible: "Find in the library", timeout: 8000 }
+- takeScreenshot: library-opened

@@ -68,8 +68,12 @@ sealed class Pool(CancellationToken stop = default)
 
     public Marked Mark() => new(this, taken.Count);
 
-    /// <summary>The next step needs other sizes, so what is free now needn't wait for it.</summary>
-    public void Drop() => free.Clear();
+    /// <summary>The next step needs other sizes, so what is free now goes at once. Left to .NET it would still lie there while the next step takes its own.</summary>
+    public void Drop()
+    {
+        free.Clear();
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
+    }
 
     public readonly struct Marked(Pool pool, int at) : IDisposable
     {
@@ -124,12 +128,13 @@ sealed class Grid(int w, int h, Pool pool)
     /// <summary>Everything up to r points away, straight and across.</summary>
     public bool[] Grow(bool[] m, int r)
     {
+        var p = Marks();
+        using var _ = pool.Mark();
         var (o, last) = (Marks(), new int[W]);
         Array.Fill(last, int.MinValue / 2);
         for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) { var i = y * W + x; if (m[i]) last[x] = y; if (y - last[x] <= r) o[i] = true; }
         Array.Fill(last, int.MaxValue / 2);
         for (var y = H - 1; y >= 0; y--) for (var x = 0; x < W; x++) { var i = y * W + x; if (m[i]) last[x] = y; if (last[x] - y <= r) o[i] = true; }
-        var p = Marks();
         for (var y = 0; y < H; y++)
         {
             var (row, seen) = (y * W, int.MinValue / 2);
@@ -144,10 +149,12 @@ sealed class Grid(int w, int h, Pool pool)
     /// <summary>What lies up to r points from the outside. Beyond the map is outside.</summary>
     public bool[] Ring(bool[] m, int r)
     {
+        var o = Marks();
+        using var _ = pool.Mark();
         var around = Out(r);
-        var near = Crop(around.Grow(around.Pad(Not(m), r, true), r), r);
-        for (var i = 0; i < near.Length; i++) near[i] &= m[i];
-        return near;
+        var near = around.Grow(around.Pad(Not(m), r, true), r);
+        Each((i, y, x) => o[i] = m[i] && near[around.At(y + r, x + r)]);
+        return o;
     }
 
     /// <summary>What has only its own around it.</summary>
@@ -241,10 +248,15 @@ sealed class Grid(int w, int h, Pool pool)
     /// <summary>The highest of the square around every point. Left goes on at the right, and top at the bottom.</summary>
     public float[] Most(float[] m, int r)
     {
-        var (o, p) = (Map(), Map());
+        var (o, line) = (Map(), new float[W]);
         for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) { var top = 0f; for (var d = -r; d <= r; d++) top = Math.Max(top, m[((y + d) % H + H) % H * W + x]); o[y * W + x] = top; }
-        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) { var top = 0f; for (var d = -r; d <= r; d++) top = Math.Max(top, o[y * W + ((x + d) % W + W) % W]); p[y * W + x] = top; }
-        return p;
+        for (var y = 0; y < H; y++)
+        {
+            Array.Copy(o, y * W, line, 0, W);
+            for (var x = 0; x < W; x++) { var top = 0f; for (var d = -r; d <= r; d++) top = Math.Max(top, line[((x + d) % W + W) % W]); o[y * W + x] = top; }
+        }
+
+        return o;
     }
 
     public float[] Lines(float[] l, float[] r, float[] y)
@@ -274,33 +286,9 @@ sealed class Grid(int w, int h, Pool pool)
     /// <summary>Every new point is the mean of what it covers.</summary>
     public float[] Less(Func<int, float> m, Grid to)
     {
-        static (int At, double Part)[] Ends(int from, int n)
-        {
-            var step = from / (double)n;
-            return [.. Enumerable.Range(0, n + 1).Select(i => i == n ? from : i * step).Select(e => { var at = Math.Min((int)e, from - 1); return (at, e - at); })];
-        }
-
-        var o = pool.Take<float>(to.Size);
-        using var _ = pool.Mark();
-        var (middle, line, ends) = (pool.Take<float>(to.W * H), new double[W + 1], Ends(W, to.W));
-        for (var y = 0; y < H; y++)
-        {
-            for (var x = 0; x < W; x++) line[x + 1] = line[x] + m(y * W + x);
-            double Until(int i) => line[ends[i].At] * (1 - ends[i].Part) + line[ends[i].At + 1] * ends[i].Part;
-            for (var x = 0; x < to.W; x++) middle[y * to.W + x] = (float)((Until(x + 1) - Until(x)) * to.W / W);
-        }
-
-        var sums = pool.Take<double>((H + 1) * to.W);
-        ends = Ends(H, to.H);
-        for (var y = 0; y < H; y++) for (var x = 0; x < to.W; x++) sums[(y + 1) * to.W + x] = sums[y * to.W + x] + middle[y * to.W + x];
-        for (var y = 0; y < to.H; y++)
-            for (var x = 0; x < to.W; x++)
-            {
-                double Until(int i) => sums[ends[i].At * to.W + x] * (1 - ends[i].Part) + sums[(ends[i].At + 1) * to.W + x] * ends[i].Part;
-                o[y * to.W + x] = (float)((Until(y + 1) - Until(y)) * to.H / H);
-            }
-
-        return o;
+        var less = new Less(W, H, to, pool.Take<float>(to.Size));
+        for (var y = 0; y < H; y++) { var row = y * W; less.Row(x => m(row + x)); }
+        return less.Map;
     }
 
     /// <summary>A small map at this size, with hard edges.</summary>
@@ -326,6 +314,80 @@ sealed class Grid(int w, int h, Pool pool)
         }
 
         return o;
+    }
+}
+
+/// <summary>Makes a map smaller while it comes in, one row after the other. Every new point is the mean of what it covers.</summary>
+sealed class Less(int w, int h, Grid to, float[] map)
+{
+    readonly (int At, double Part)[] across = Ends(w, to.W), down = Ends(h, to.H);
+    readonly double[] line = new double[w + 1], from = new double[to.W];
+    /// <summary>The sums of everything above a row, and with it.</summary>
+    double[] above = new double[to.W], sums = new double[to.W];
+    int row, end;
+
+    public float[] Map => map;
+
+    static (int At, double Part)[] Ends(int from, int n)
+    {
+        var step = from / (double)n;
+        return [.. Enumerable.Range(0, n + 1).Select(i => i == n ? from : i * step).Select(e => { var at = Math.Min((int)e, from - 1); return (at, e - at); })];
+    }
+
+    public void Row(Func<int, float> m)
+    {
+        for (var x = 0; x < w; x++) line[x + 1] = line[x] + m(x);
+        double Until(int i) => line[across[i].At] * (1 - across[i].Part) + line[across[i].At + 1] * across[i].Part;
+        (above, sums) = (sums, above);
+        for (var x = 0; x < to.W; x++) sums[x] = above[x] + (float)((Until(x + 1) - Until(x)) * to.W / w);
+        for (; end <= to.H && down[end].At == row; end++)
+            for (var x = 0; x < to.W; x++)
+            {
+                var until = above[x] * (1 - down[end].Part) + sums[x] * down[end].Part;
+                if (end > 0) map[(end - 1) * to.W + x] = (float)((until - from[x]) * to.H / h);
+                from[x] = until;
+            }
+
+        row++;
+    }
+}
+
+/// <summary>A drawing that comes in row by row. It gets smaller through what one sees of each colour, so that edges keep their own.</summary>
+sealed class Coming
+{
+    readonly CancellationToken stop;
+    readonly Grid to;
+    readonly float[][] maps;
+    readonly Less[] less = [];
+    int at;
+
+    public Coming(int w, int h, int longest, CancellationToken stop)
+    {
+        this.stop = stop;
+        var k = Math.Min(1, longest / (double)Math.Max(w, h));
+        to = new((int)Math.Round(w * k), (int)Math.Round(h * k), new(stop));
+        maps = [.. Enumerable.Range(0, 4).Select(_ => new float[to.Size])];
+        if (k < 1) less = [.. maps.Select(m => new Less(w, h, to, m))];
+    }
+
+    public void Row(Func<int, int, float> point)
+    {
+        stop.ThrowIfCancellationRequested();
+        if (less.Length == 0) { for (var x = 0; x < to.W; x++, at++) for (var c = 0; c < 4; c++) maps[c][at] = point(x, c); return; }
+        less[3].Row(x => point(x, 3));
+        for (var i = 0; i < 3; i++) { var c = i; less[c].Row(x => point(x, c) * point(x, 3)); }
+    }
+
+    public Drawn Done()
+    {
+        for (var i = 0; less.Length > 0 && i < to.Size; i++)
+        {
+            var solid = maps[3][i];
+            for (var c = 0; c < 3; c++) maps[c][i] = solid > 1e-4f ? Math.Clamp(maps[c][i] / solid, 0, 1) : 0;
+            maps[3][i] = Math.Clamp(solid, 0, 1);
+        }
+
+        return new(to, maps[0], maps[1], maps[2], maps[3]);
     }
 }
 
@@ -387,6 +449,14 @@ sealed class Drawn(Grid on, float[] r, float[] g, float[] b, float[] a)
         }
     }
 
+    /// <summary>From here on only its lightness and colour are asked, so what they came from can go.</summary>
+    public Drawn Settle()
+    {
+        _ = Labs;
+        (r, g, b) = ([], [], []);
+        return this;
+    }
+
     /// <summary>How strong the line is at every point, on movo's dark. With the border.</summary>
     public float[] Lines
     {
@@ -444,24 +514,18 @@ sealed class Drawn(Grid on, float[] r, float[] g, float[] b, float[] a)
 
     public Drawn Fit(int longest) => Longest <= longest ? this : Of(on, longest, (i, c) => c switch { 0 => r[i], 1 => g[i], 2 => b[i], _ => a[i] });
 
-    /// <summary>Made smaller through what one sees of each colour, so that edges keep their own.</summary>
     public static Drawn Of(Grid from, int longest, Func<int, int, float> point)
     {
-        using var _ = from.Pool.Mark();
-        var k = Math.Min(1, longest / (double)Math.Max(from.W, from.H));
-        var to = new Grid((int)Math.Round(from.W * k), (int)Math.Round(from.H * k), new(from.Pool.Stop));
-        float[] All(int c) { var o = new float[to.Size]; for (var i = 0; i < o.Length; i++) o[i] = point(i, c); return o; }
-        if (k == 1) return new(to, All(0), All(1), All(2), All(3));
-        float[] solid = [.. from.Less(i => point(i, 3), to)];
-        float[] Colour(int c)
-        {
-            using var _ = from.Pool.Mark();
-            float[] o = [.. from.Less(i => point(i, c) * point(i, 3), to)];
-            for (var i = 0; i < o.Length; i++) o[i] = solid[i] > 1e-4f ? Math.Clamp(o[i] / solid[i], 0, 1) : 0;
-            return o;
-        }
+        var coming = new Coming(from.W, from.H, longest, from.Pool.Stop);
+        for (var y = 0; y < from.H; y++) { var row = y * from.W; coming.Row((x, c) => point(row + x, c)); }
+        return coming.Done();
+    }
 
-        return new(to, Colour(0), Colour(1), Colour(2), [.. solid.Select(x => Math.Clamp(x, 0, 1))]);
+    /// <summary>Straight from the file, so that a large one never lies in memory in its full size.</summary>
+    public static Drawn? Read(ReadOnlySpan<byte> png, long most, int longest, CancellationToken cancel)
+    {
+        Coming? coming = null;
+        return Png.Rows(png, most, (w, h) => coming = new(w, h, longest, cancel), row => coming!.Row((x, c) => row[x * 4 + c] / 255f)) ? coming!.Done() : null;
     }
 
     /// <summary>One part of it alone.</summary>
@@ -478,16 +542,24 @@ public static class Png
 {
     public static (int Wide, int High, byte[] Points)? Read(ReadOnlySpan<byte> b, long most)
     {
-        try { return Points(b, most); }
-        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidDataException or IOException or OverflowException) { return null; }
+        var (wide, high, at, all) = (0, 0, 0, Array.Empty<byte>());
+        return Rows(b, most, (w, h) => (wide, high, all) = (w, h, new byte[w * h * 4]), row => { row.CopyTo(all, at); at += row.Length; }) ? (wide, high, all) : null;
     }
 
-    static (int, int, byte[])? Points(ReadOnlySpan<byte> b, long most)
+    /// <summary>Tells how large it is and then gives every row, four bytes for each point. False when it isn't a drawing movo can take apart: that can also turn out after the last row.</summary>
+    public static bool Rows(ReadOnlySpan<byte> b, long most, Action<int, int> size, Action<byte[]> row)
     {
-        if (!b[..8].SequenceEqual<byte>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) || !b[12..16].SequenceEqual("IHDR"u8)) return null;
+        try { return Points(b, most, size, row); }
+        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidDataException or IOException or OverflowException) { return false; }
+    }
+
+    static bool Points(ReadOnlySpan<byte> b, long most, Action<int, int> size, Action<byte[]> give)
+    {
+        if (!b[..8].SequenceEqual<byte>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) || !b[12..16].SequenceEqual("IHDR"u8)) return false;
         var (w, h, bits, kind, woven) = (BinaryPrimitives.ReadInt32BigEndian(b[16..]), BinaryPrimitives.ReadInt32BigEndian(b[20..]), b[24], b[25], b[28]);
         var each = kind switch { 0 or 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => 0 };
-        if (w < 1 || h < 1 || (long)w * h > most || each == 0 || bits is not (1 or 2 or 4 or 8 or 16) || bits < 8 && each > 1 || woven > 1) return null;
+        if (w < 1 || h < 1 || (long)w * h > most || each == 0 || bits is not (1 or 2 or 4 or 8 or 16) || bits < 8 && each > 1 || woven > 1) return false;
+        size(w, h);
         byte[] colours = [], clear = [];
         using var packed = new MemoryStream();
         for (var i = 8; i + 12 <= b.Length;)
@@ -503,7 +575,8 @@ public static class Png
 
         packed.Position = 0;
         using var open = new ZLibStream(packed, CompressionMode.Decompress);
-        var (o, step, clearest) = (new byte[w * h * 4], Math.Max(1, each * bits / 8), 255);
+        // A woven one comes in seven coarse layers, so only that has to lie here whole
+        var (o, step, clearest) = (new byte[(woven == 0 ? 1 : h) * w * 4], Math.Max(1, each * bits / 8), 255);
         foreach (var (x0, y0, dx, dy) in woven == 0 ? [(0, 0, 1, 1)] : new[] { (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2) })
         {
             var (wide, high) = ((w - x0 + dx - 1) / dx, (h - y0 + dy - 1) / dy);
@@ -525,7 +598,7 @@ public static class Png
                     int Byte(int n) => bits == 16 ? line[(x * each + n) * 2] : bits == 8 ? line[x * each + n] : line[x * bits / 8] >> (8 - bits - x * bits % 8) & ((1 << bits) - 1);
                     // The one colour that is see-through, in a file without a see-through part
                     bool Is(int n) => clear.Length >= 2 * n + 2 && BinaryPrimitives.ReadUInt16BigEndian(clear.AsSpan(2 * n)) == (bits == 16 ? line[(x * each + n) * 2] << 8 | line[(x * each + n) * 2 + 1] : Byte(n));
-                    var at = ((y0 + y * dy) * w + x0 + x * dx) * 4;
+                    var at = ((woven == 0 ? 0 : y0 + y * dy) * w + x0 + x * dx) * 4;
                     var grey = kind is 0 or 4 ? Byte(0) * (bits < 8 ? 255 / ((1 << bits) - 1) : 1) : 0;
                     var (r, g, l, a) = kind switch
                     {
@@ -539,11 +612,14 @@ public static class Png
                 }
 
                 (line, before) = (before, line);
+                if (woven == 0) give(o);
             }
         }
 
         // Nothing of it lets through what is behind it: that is a picture and no name
-        return clearest > 242 ? null : (w, h, o);
+        if (clearest > 242) return false;
+        if (woven > 0) foreach (var row in o.Chunk(w * 4)) give(row);
+        return true;
     }
 
     static int Paeth(int left, int up, int corner)

@@ -85,18 +85,21 @@ public sealed class OpeningTests
 
             // Every question comes over a connection of its own, and one that breaks off ends the test
             using var http = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.Zero }) { BaseAddress = new($"http://127.0.0.1:{meanwhile.Port}") };
-            var asks = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+            var heard = Enumerable.Range(0, 4).Select(_ => new TaskCompletionSource()).ToList();
+            var asks = heard.Select(first => Task.Run(async () =>
             {
                 var said = new List<HttpStatusCode>();
                 while (said.LastOrDefault() is not HttpStatusCode.OK)
                 {
                     using var answer = await http.GetAsync("/live/ready");
                     said.Add(answer.StatusCode);
+                    first.TrySetResult();
                 }
 
                 return said;
             })).ToList();
-            await Task.Delay(200);
+            // On a busy computer one of them can take longer to begin than movo to open
+            await Task.WhenAll(heard.Select(h => h.Task)).WaitAsync(TimeSpan.FromSeconds(30));
             await app.StartAsync();
             foreach (var said in await Task.WhenAll(asks).WaitAsync(TimeSpan.FromSeconds(30)))
                 Assert.Equal([HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK], said.Distinct());

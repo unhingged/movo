@@ -142,7 +142,8 @@ public class SearchTests
     public async Task One_that_fails_never_spoils_the_others()
     {
         await using var w = await Start();
-        w.Releases.SiteTime = TimeSpan.FromSeconds(1);
+        // The slow one takes 40 seconds, and the others get enough time on a busy computer
+        w.Releases.SiteTime = TimeSpan.FromSeconds(4);
         await w.Torznab("good");
         var down = await w.Torznab("down", anyWay: true);
         w.Clock.Now += TimeSpan.FromMinutes(6);

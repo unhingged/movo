@@ -1,0 +1,31 @@
+# A tablet only: every place in the list at the side opens its page, also from a page of the same pile and a second time
+appId: com.unhingged.movo.dev
+---
+- setOrientation: LANDSCAPE_LEFT
+- stopApp
+- runScript: { file: run-stage.js, env: { WORLD: world/home } }
+- runFlow: { file: start.yaml, env: { OPEN: "/downloads", SEAT: "${output.nora}" } }
+- extendedWaitUntil: { visible: "Pause Blade Runner 2049", timeout: 40000 }
+- tapOn: "People"
+- extendedWaitUntil: { visible: "Invite", timeout: 15000 }
+- tapOn: "Lili.*"
+- extendedWaitUntil: { visible: "Approve without asking.*", timeout: 15000 }
+- tapOn: "People"
+- extendedWaitUntil: { visible: "Invite", timeout: 15000 }
+- assertNotVisible: "Back"
+- tapOn: "Indexers"
+- extendedWaitUntil: { visible: "Try a search", timeout: 15000 }
+- tapOn: "Server"
+- extendedWaitUntil: { visible: "Restart.*", timeout: 15000 }
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Where downloads go.*", timeout: 15000 }
+- tapOn: "Overview.*"
+- extendedWaitUntil: { visible: "Overview", timeout: 15000 }
+- tapOn: "Library"
+- extendedWaitUntil: { visible: "Find in the library", timeout: 15000 }
+- tapOn: "Search"
+- extendedWaitUntil: { visible: "Browse", timeout: 15000 }
+- tapOn: "Home"
+- extendedWaitUntil: { visible: "Popular this week", timeout: 15000 }
+- tapOn: "Downloads.*"
+- extendedWaitUntil: { visible: "Pause Blade Runner 2049", timeout: 15000 }

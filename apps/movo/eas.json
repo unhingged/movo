@@ -1,0 +1,26 @@
+{
+  "cli": {
+    "version": "28.5.0",
+    "appVersionSource": "local",
+    "promptToConfigurePushNotifications": false
+  },
+  "build": {
+    "store": {
+      "distribution": "store",
+      "bun": "1.3.14",
+      "env": { "MOVO_STORE": "1" },
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.0" },
+      "android": { "image": "ubuntu-26.04-jdk-17-ndk-r27b-sdk-58", "buildType": "app-bundle" }
+    },
+    "iphone": { "extends": "store" },
+    "appletv": { "extends": "store", "env": { "EXPO_TV": "1", "MOVO_EXPO": "appletv" } },
+    "android": { "extends": "store" },
+    "androidtv": { "extends": "store", "env": { "EXPO_TV": "1" } }
+  },
+  "submit": {
+    "iphone": { "ios": { "appName": "movo: home cinema", "language": "en-US", "ascAppId": "6855402427" } },
+    "appletv": { "ios": { "appName": "movo: home cinema", "language": "en-US", "ascAppId": "6855402427" } },
+    "android": { "android": { "track": "internal", "releaseStatus": "draft" } },
+    "androidtv": { "android": { "track": "tv:qa", "releaseStatus": "draft" } }
+  }
+}

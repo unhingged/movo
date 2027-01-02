@@ -1,0 +1,36 @@
+# Whoever runs movo: somebody's limit, role and devices with Undo, a new invite, turning it off and back on
+appId: com.unhingged.movo.dev
+---
+- stopApp # An open app holds on to the household, and then it does not load
+- runScript: { file: stage.js, env: { WANT: home } }
+- runFlow: { file: me-in.yaml, env: { NAME: Nóra, PASSWORD: a-made-up-one } }
+- tapOn: "Your account.*"
+- scrollUntilVisible: { element: "People, .*", centerElement: true }
+- tapOn: "People, .*"
+- extendedWaitUntil: { visible: "Lili, .*", timeout: 10000 }
+- tapOn: "Lili, .*"
+- extendedWaitUntil: { visible: "Limit, .*", timeout: 10000 }
+- tapOn: "Limit, .*"
+- tapOn: "Per month"
+- tapOn: "One more"
+- takeScreenshot: people-limit
+- tapOn: "Save"
+- extendedWaitUntil: { visible: "Limit, .*this month", timeout: 8000 }
+- scrollUntilVisible: { element: "Sign out .*", centerElement: true }
+- tapOn: { text: "Sign out .*", index: 0 }
+- extendedWaitUntil: { visible: ".* is signed out", timeout: 8000 }
+- takeScreenshot: people-signed-out
+- tapOn: "Undo"
+- extendedWaitUntil: { visible: "Sign out .*", timeout: 8000 }
+- runFlow: back.yaml
+- extendedWaitUntil: { visible: "Invite somebody", timeout: 8000 }
+- tapOn: "Invite somebody"
+# One press makes a member's link. Other roles are made in a browser
+- extendedWaitUntil: { visible: "It makes one member's account.*", timeout: 10000 }
+- takeScreenshot: people-invite
+- tapOn: "Done"
+- scrollUntilVisible: { element: "Turn off the .*link.*", centerElement: true }
+- tapOn: "Turn off the .*link.*"
+- extendedWaitUntil: { visible: "Link turned off", timeout: 8000 }
+- tapOn: "Undo"
+- scrollUntilVisible: { element: "Turn off the .*link.*", timeout: 15000 } # While it was gone the page was shorter, and on a small phone the link comes back below the bar

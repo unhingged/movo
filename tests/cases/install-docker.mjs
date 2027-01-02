@@ -9,7 +9,7 @@ export default async (t) => {
   await t.see('Put movo on a computer that stays on');
   await t.see('One computer at home runs movo. Everyone else opens it in a browser or on the phone.');
   for (const say of ['The program itself, always the newest version. Write a number in place of latest to stay on one.', 'Where people reach it: port 6686 on this computer.', 'movo\'s own data: accounts, requests and settings. This is the folder to back up.',
-    'Your movies, series and downloads, in one line. Two separate lines look like two disks to movo, and then every new movie has to be copied.', 'Who owns the files movo writes. Use your own user\'s numbers, so you can still open them.', 'Starts again after a restart or a power cut.', 'The name Docker shows, and the one that commands use.', 'Lets movo find programs that run on this computer outside Docker. Only Linux needs this line.',
+    'Your movies, series and downloads, in one line. With two separate lines Docker keeps them apart, and then every new movie has to be copied.', 'Who owns the files movo writes. Use your own user\'s numbers, so you can still open them.', 'Starts again after a restart or a power cut.', 'The name Docker shows, and the one that commands use.', 'Lets movo find programs that run on this computer outside Docker. Only Linux needs this line.',
     'Save the file on the computer that runs Docker, open a terminal in that folder and run this.', 'docker compose']) await t.see(say);
   await t.look('docker');
   await t.press('Copy'); await t.see('Copied');

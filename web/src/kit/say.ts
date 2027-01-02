@@ -8,7 +8,7 @@ export interface Said {
   icon: IconName;
   text: string;
 }
-export type Step = Pick<RequestView, 'state' | 'percent' | 'stuck' | 'holdUntil' | 'paused'>;
+export type Step = Pick<RequestView, 'state' | 'percent' | 'stuck' | 'holdUntil' | 'paused' | 'copy'>;
 
 const STUCK: Record<StuckCode, string> = { nothing: 'Nothing good enough yet', stalled: 'Stalled', client: 'Waiting for the download app', space: 'Not enough space', check: 'Waiting for a check', sites: 'No indexer answers' };
 const STATE: Record<RequestState, Said> = {
@@ -40,5 +40,6 @@ export function say(r: Step): Said {
   if (r.stuck) return { tone: 'need', icon: r.stuck.code === 'check' ? 'eye' : 'warn', text: STUCK[r.stuck.code] };
   if (r.holdUntil) return { tone: 'run', icon: 'clock', text: starts(new Date(r.holdUntil)) };
   if (r.paused) return { tone: 'off', icon: 'pause', text: `Paused at ${percent}%` };
+  if (r.state === 'importing' && r.copy) return { ...STATE.importing, text: `Adding to the library, ${Math.round(r.copy.percent)}%` };
   return r.state === 'downloading' ? { ...STATE.downloading, text: `Downloading, ${percent}%` } : STATE[r.state];
 }

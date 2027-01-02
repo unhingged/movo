@@ -32,7 +32,12 @@ public sealed class Finder : IDisposable
     readonly Tmdb tmdb;
     readonly IDbContextFactory<Db> dbs;
     readonly SemaphoreSlim one = new(1);
-    ConcurrentDictionary<string, Entry>? known;
+    /// <summary>Its words belong to it, so those that nobody needs any more go once a day too.</summary>
+    sealed class Memory : ConcurrentDictionary<string, Entry> { public Near.Words Words { get; } = new(); }
+    Memory? known;
+    /// <summary>What movo hears while it reads, and what wasn't saved when it began. Null while it doesn't.</summary>
+    List<Known>? meanwhile;
+    readonly Lock hearing = new();
 
     public Finder(Tmdb tmdb, IDbContextFactory<Db> dbs)
     {
@@ -48,31 +53,43 @@ public sealed class Finder : IDisposable
 
     // ---------- What movo has heard of ----------
 
+    /// <summary>How many names there are in memory. For tests.</summary>
+    public int Names => known?.Values.Sum(e => e.Names.Count) ?? 0;
+
     /// <summary>After a backup came back, movo knows other titles.</summary>
     public void Restart() => known = null;
 
     public void Learn(IReadOnlyCollection<Known> some)
     {
-        if (known is { } all)
-            foreach (var k in some) all.AddOrUpdate(k.Id, _ => New(k.Id, k.Kind, k.Year, k.Votes, k.Names.Prepend(k.Name)), (_, old) =>
-                // An answer about many titles has two names of each at most, and mustn't take away what the title's own page told
-                New(k.Id, k.Kind, k.Year, Math.Max(k.Votes, old.Votes), k.Names.Prepend(k.Name).Concat(old.Names.Select(n => n.Text))));
+        lock (hearing) meanwhile?.AddRange(some);
+        if (known is { } all) Learn(all, some);
     }
 
-    static Entry New(string id, TitleKind kind, int? year, int votes, IEnumerable<string> names) => new(id, kind, year, votes, [.. names.Distinct().Select(n => new Near.Name(n))]);
+    static void Learn(Memory all, IReadOnlyCollection<Known> some)
+    {
+        foreach (var k in some)
+            all.AddOrUpdate(k.Id, _ => New(all, k.Id, k.Kind, k.Year, k.Votes, k.Names.Prepend(k.Name)), (_, old) =>
+                // An answer about many titles has two names of each at most, and mustn't take away what the title's own page told
+                New(all, k.Id, k.Kind, k.Year, Math.Max(k.Votes, old.Votes), k.Names.Prepend(k.Name).Concat(old.Names.Select(n => n.Text))));
+    }
+
+    static Entry New(Memory all, string id, TitleKind kind, int? year, int votes, IEnumerable<string> names) => new(id, kind, year, votes, names.Distinct().Select(n => new Near.Name(n, all.Words)).ToArray());
 
     /// <summary>Read once, then kept up to date by every answer. Whoever searches before <see cref="ReadLoop"/> has read it waits for it.</summary>
-    async Task<ConcurrentDictionary<string, Entry>> All(CancellationToken cancel) => known ?? await Read(false, cancel);
+    async Task<Memory> All(CancellationToken cancel) => known ?? await Read(false, cancel);
 
     /// <param name="anew">Also when it was read before. Until that is done everybody searches in what was there.</param>
     public Task Prepare(bool anew, CancellationToken cancel) => Read(anew, cancel);
 
-    async Task<ConcurrentDictionary<string, Entry>> Read(bool anew, CancellationToken cancel)
+    async Task<Memory> Read(bool anew, CancellationToken cancel)
     {
         await one.WaitAsync(cancel);
         try
         {
             if (!anew && known is { } now) return now;
+            Tmdb.NoWait();
+            lock (hearing) meanwhile = [];
+            Learn(tmdb.Unsaved());
             await using var db = await dbs.CreateDbContextAsync(cancel);
             // The pages of titles say what each is called elsewhere. SQLite takes only that out of them. An older movo asked for less of a page, so a title can have two
             var pages = (await db.Database.SqlQueryRaw<Row>("""
@@ -84,16 +101,24 @@ public sealed class Finder : IDisposable
                 SELECT CASE WHEN json_extract(e.value, '$.title') IS NULL THEN 's-' ELSE 'm-' END || json_extract(e.value, '$.id') AS "Key", COALESCE(json_extract(e.value, '$.original_title'), json_extract(e.value, '$.original_name')) AS "First", NULL AS "Others", MAX(json_extract(e.value, '$.vote_count')) AS "Votes"
                 FROM "CatalogueAnswers" a, json_each(a."Json", '$.results') e WHERE a."Key" NOT LIKE '%append_to_response%' AND json_extract(e.value, '$.vote_count') IS NOT NULL GROUP BY 1
                 """).ToListAsync(cancel)).ToDictionary(r => r.Key);
-            var read = new ConcurrentDictionary<string, Entry>();
+            var read = new Memory();
             foreach (var k in await db.Set<Known>().AsNoTracking().Select(k => new { k.Id, k.Kind, k.Name, k.Year }).ToListAsync(cancel))
             {
                 var (page, listed) = (pages.GetValueOrDefault(k.Id), lists.GetValueOrDefault(k.Id));
-                read[k.Id] = New(k.Id, k.Kind, k.Year, Math.Max(page?.Votes ?? 0, listed?.Votes ?? 0), [k.Name, .. new[] { page?.First ?? listed?.First }.Concat(page?.Others is { } o ? JsonSerializer.Deserialize<List<OtherName>>(o, Snake)!.Select(x => x.Title) : []).OfType<string>()]);
+                read[k.Id] = New(read, k.Id, k.Kind, k.Year, Math.Max(page?.Votes ?? 0, listed?.Votes ?? 0), [k.Name, .. new[] { page?.First ?? listed?.First }.Concat(page?.Others is { } o ? JsonSerializer.Deserialize<List<OtherName>>(o, Snake)!.Select(x => x.Title) : []).OfType<string>()]);
             }
 
-            return known = read;
+            lock (hearing)
+            {
+                Learn(read, meanwhile!);
+                return known = read;
+            }
         }
-        finally { one.Release(); }
+        finally
+        {
+            lock (hearing) meanwhile = null;
+            one.Release();
+        }
     }
 
     /// <summary>
@@ -169,7 +194,7 @@ public sealed class Finder : IDisposable
             .OrderByDescending(x => Rank(x.Fit.Like, x.Of.Votes, held.Contains(x.Of.Id))).Take(40).ToList();
         var guess = (Name: (string?)null, Like: 0.0, From: (Told<PageAnswer>?)null);
         var seen = new List<Hit>();
-        if (Top(hits, people) < Near.Good && !typed.Name.Main.All(w => w.Length < 3))
+        if (Top(hits, people) < Near.Good && !typed.Name.Main.ToArray().All(w => w.Main.Length < 3))
         {
             // When movo knows it already, the words spelled right are enough to ask for
             var ways = mine.FirstOrDefault(m => m.Fit.Like >= Near.Good || nothing && m.Fit.Like >= Near.Maybe) is { Of: not null } m ? [Near.Spelled(typed.Name, m.Fit.Name!)] : Ways(typed, all.Values).ToList();
@@ -264,8 +289,7 @@ public sealed class Finder : IDisposable
     {
         var ids = more.Where(id => hits.All(h => h.Title.Id != id)).ToList();
         if (ids.Count == 0) return hits;
-        await using var db = await dbs.CreateDbContextAsync(cancel);
-        return Best([.. hits, .. (await db.Set<Known>().AsNoTracking().Where(k => ids.Contains(k.Id)).ToListAsync(cancel)).Select(k => Hits(typed, k, all, held) is var h && all.TryGetValue(k.Id, out var e) ? h with { Rank = Rank(h.Like, e.Votes, held.Contains(k.Id)) } : h)]);
+        return Best([.. hits, .. (await tmdb.Known(ids, cancel)).Values.Select(k => Hits(typed, k, all, held) is var h && all.TryGetValue(k.Id, out var e) ? h with { Rank = Rank(h.Like, e.Votes, held.Contains(k.Id)) } : h)]);
     }
 
     async Task<List<Known>> About(IEnumerable<string?> ids, CancellationToken cancel) => [.. (await Task.WhenAll(ids.OfType<string>().Select(async id =>
@@ -288,7 +312,7 @@ public sealed class Finder : IDisposable
     static IEnumerable<string> Ways(Typed typed, IEnumerable<Entry> all)
     {
         var spelled = all.SelectMany(e => e.Names).ToList();
-        var words = typed.Name.Main.Select((w, i) => (Was: typed.Name.Plain[i], Is: w.Length < 4 || w.Any(char.IsDigit) ? null : Near.Closest(w, spelled))).ToList();
+        var words = typed.Name.Main.ToArray().Select(w => (Was: w.Plain, Is: w.Main.Length < 4 || w.Main.Any(char.IsDigit) ? null : Near.Closest(w, spelled))).ToList();
         static string Start(string w) => w.Length > 4 ? w[..Math.Max(4, w.Length / 2)] : w;
         // Nobody can say which of the words has the mistake. One that movo knows from another title is most likely right
         var single = words.Where(w => w.Was.Length > 2).OrderByDescending(w => w.Is == w.Was).ThenByDescending(w => w.Was.Length).Select(w => Start(w.Is ?? w.Was));

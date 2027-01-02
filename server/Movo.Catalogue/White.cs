@@ -25,23 +25,18 @@ public static class White
     /// <summary>Null when it isn't a PNG movo can read, or nothing of it is see-through.</summary>
     public static WhiteName? Of(ReadOnlySpan<byte> png, CancellationToken cancel = default)
     {
-        if (Read(png, cancel) is not { } large) return null;
+        if (Drawn.Read(png, MostPoints, Large, cancel) is not { } large) return null;
+        var (wide, high) = (large.On.W, large.On.H);
         var (white, look) = Name(large, cancel);
-        return new(look.Good ? Png.Write(white, large.On.W, large.On.H) : null, look);
+        return new(look.Good ? Png.Write(white, wide, high) : null, look);
     }
-
-    /// <summary>A step of its own, so that the drawing in its full size is gone before the rest begins.</summary>
-    static Drawn? Read(ReadOnlySpan<byte> png, CancellationToken cancel) =>
-        Png.Read(png, MostPoints) is var (w, h, points) ? Drawn.Of(new(w, h, new(cancel)), Large, (i, c) => points[i * 4 + c] / 255f) : null;
 
     internal static (float[] White, WhiteLook Look) Name(Drawn large, CancellationToken cancel = default)
     {
-        using var _ = large.On.Pool.Mark();
         var a = large.Fit(Small);
         var s = Solve(a, cancel);
         a.On.Pool.Drop();
-        var c = ReferenceEquals(a, large) ? s.White : Sharp(large, a, s);
-        var w = ReferenceEquals(a, large) ? c : large.On.Shrink(c, Small).Map;
+        var (c, w) = ReferenceEquals(a, large) ? (s.White, s.White) : Both(large, a, s);
         var (m, on) = (Look(a, w), a.On);
         var (filled, _) = a.Clean;
         var (card, cardWorst) = Seen(a, w);
@@ -51,9 +46,17 @@ public static class White
         var lost = 0.0;
         for (var i = 0; i < w.Length; i++) lost += Math.Max(0, s.White[i] - w[i]);
         static double R(double x, int to = 3) => Math.Round(x, to);
-        return ([.. c], new(s.How.Peel, s.How.Raw, s.Own.Count, R(m.Kept), R(m.Worst), R(m.Gone), R(missing / (double)Math.Max(1, a.Solid.Count(x => x)), 4),
+        return (c, new(s.How.Peel, s.How.Raw, s.Own.Count, R(m.Kept), R(m.Worst), R(m.Gone), R(missing / (double)Math.Max(1, a.Solid.Count(x => x)), 4),
             R(m.Speck - Grade(a, Near(on, filled, .5f, 2)).Speck), R(Rough(on, w) / Math.Max(1, Rough(on, filled)), 2), R(card < 1 || m.Card > .5 ? m.Torn : 0), R(m.Cut),
             R(s.How.Gone.Length > 0 ? Islands(a, s.How, w) : 0, 4), R(lost / Math.Max(1, Sum(s.White))), R(card), R(cardWorst), R(s.How.Peel && !s.How.Raw && m.Rim >= .3 ? Away(a, w) : 0), R(s.How.Peel && !s.How.Raw ? Broken(a, w) : 0)));
+    }
+
+    /// <summary>In both sizes. What the large one needed is free again when the last look begins.</summary>
+    static (float[] Large, float[] Small) Both(Drawn large, Drawn small, Solved s)
+    {
+        using var _ = large.On.Pool.Mark();
+        var c = Sharp(large.Settle(), small, s);
+        return ([.. c], [.. large.On.Shrink(c, Small).Map]);
     }
 
     // ── What goes ─────────────────────────────────────────────────────────────────────────────
@@ -105,7 +108,7 @@ public static class White
         var (p, count, _) = Alone(a, flat);
         var size = Sum(flat);
         var first = Look(a, flat);
-        var tried = new List<(float[] Map, double Sum)> { (flat, size) };
+        var tried = new List<Tried> { new(flat, flat, size) };
         var calm = on.Marks();
         for (var i = 0; i < calm.Length; i++) calm[i] = s[i] && a.Edges[i] < .1f;
         (double Cost, How How, float[] White, Looks Looks)? best = null;
@@ -125,8 +128,8 @@ public static class White
                 var top = Tops(p, count.Length, w);
                 for (var i = 0; i < w.Length; i++) if (p[i] > 0 && count[p[i]] >= 10 && top[p[i]] < .35f) w[i] = flat[i];
                 var sum = Sum(w);
-                if (sum < .025 * size || tried.Any(t => Apart(w, t.Map, .03 * Math.Min(sum, t.Sum)))) continue;
-                tried.Add((w = [.. w], sum));
+                if (sum < .025 * size || tried.Any(t => t.Same(w, .03 * Math.Min(sum, t.Sum)))) continue;
+                tried.Add(new(w, flat, sum));
                 var m = Look(a, w, first);
                 if (m.Gone >= .03 || m.Kept <= .55 || m.Cut > .2 || m.Light < -.25 && m.Inner > .25 && m.Area < .6) continue;
                 m = m with { Black = (1 - m.Wrap) * Math.Max(0, 1 - left.Min(j => (double)c[j].L) / .25) };
@@ -134,7 +137,7 @@ public static class White
                 for (var i = 0; i < w.Length; i++) if (s[i] && w[i] < .5f) open++;
                 if (glow > .06 && how.Gone.All(j => c[j].L < .14f) && m.Kept >= .8 && open > .15 * n && (halo is null || sum > halo.Value.Sum)) halo = (sum, how with { Raw = true });
                 if (part && (m.Kept < .9 || m.Worst < .5 || m.Speck >= .03 || m.Area < .5)) continue;
-                if (Cost(m) is var cost && (best is null || cost < best.Value.Cost)) best = (cost, how, w, m);
+                if (Cost(m) is var cost && (best is null || cost < best.Value.Cost)) best = (cost, how, [.. w], m);
             }
         }
 
@@ -242,20 +245,17 @@ public static class White
         public Point By(double k) => new(L * k, A * k, B * k);
     }
 
-    /// <summary>How far a point is from the nearest of these colours.</summary>
-    static float[] Far(Drawn a, IEnumerable<Lab> colours)
+    /// <summary>How far this colour is from the nearest of these.</summary>
+    static float Far(float light, float red, float yellow, Lab[] colours)
     {
-        var d = a.On.Map();
-        Array.Fill(d, float.MaxValue);
+        var d = float.MaxValue;
         foreach (var c in colours)
-            for (var i = 0; i < d.Length; i++)
-            {
-                var (l, r, y) = (a.L[i] - c.L, a.Red[i] - c.A, a.Yellow[i] - c.B);
-                d[i] = Math.Min(d[i], l * l + r * r + y * y);
-            }
+        {
+            var (l, r, y) = (light - c.L, red - c.A, yellow - c.B);
+            d = Math.Min(d, l * l + r * r + y * y);
+        }
 
-        for (var i = 0; i < d.Length; i++) d[i] = MathF.Sqrt(d[i]);
-        return d;
+        return MathF.Sqrt(d);
     }
 
     internal static float Ramp(float x, float from, float to) => Math.Clamp((x - from) / (to - from), 0, 1);
@@ -264,21 +264,18 @@ public static class White
     static float[] Paint(Drawn a, How how, float[]? edges, bool hair)
     {
         // Only what comes out stays taken
-        var to = a.On.Map();
-        using var _ = a.On.Pool.Mark();
-        Brush(a, how, edges, hair).CopyTo(to, 0);
-        return to;
-    }
-
-    static float[] Brush(Drawn a, How how, float[]? edges, bool hair)
-    {
-        var (on, A) = (a.On, a.A);
-        var o = on.Map();
+        var (on, A, o) = (a.On, a.A, a.On.Map());
+        using var _ = on.Pool.Mark();
         (how.Raw ? A : a.Clean.Map).CopyTo(o, 0);
         if (how.Gone.Length > 0)
         {
-            var (stays, goes) = (Far(a, how.Left.Select(j => how.Colours[j])), Far(a, how.Gone.Select(j => how.Colours[j])));
-            for (var i = 0; i < o.Length; i++) stays[i] = Ramp(goes[i] / (stays[i] + goes[i] + 1e-6f), .3f, .7f);
+            var (stays, left, gone, light, red, yellow) = (on.Map(), how.Left.Select(j => how.Colours[j]).ToArray(), how.Gone.Select(j => how.Colours[j]).ToArray(), a.L, a.Red, a.Yellow);
+            for (var i = 0; i < o.Length; i++)
+            {
+                var (stay, go) = (Far(light[i], red[i], yellow[i], left), Far(light[i], red[i], yellow[i], gone));
+                stays[i] = Ramp(go / (stay + go + 1e-6f), .3f, .7f);
+            }
+
             if (!how.Raw)
             {
                 // The half see-through rim of a drawing belongs to what lies next to it, whatever its own colour says
@@ -292,7 +289,16 @@ public static class White
         }
 
         if (hair && edges is not null && how.Left.Length > 1 && Hue(how) > .12) Hairs(a, edges, o);
-        return how.Raw ? o : Near(on, o, .5f, 2);
+        if (how.Raw) return o;
+        Lonely(on, o, 2);
+        return o;
+    }
+
+    /// <summary>Takes away what has nothing nearly white beside it, in the map itself.</summary>
+    static void Lonely(Grid on, float[] map, int by)
+    {
+        var near = on.Grow(on.Over(map, .5f), by);
+        for (var i = 0; i < map.Length; i++) if (!near[i]) map[i] = 0;
     }
 
     static double Hue(How how) => (from i in how.Left from j in how.Left let x = (double)how.Colours[i].A - how.Colours[j].A let y = (double)how.Colours[i].B - how.Colours[j].B select Math.Sqrt(x * x + y * y)).Max();
@@ -469,7 +475,8 @@ public static class White
         var (near, white) = (on.Pool.Take<int>(on.Size), on.Marks());
         var least = on.Map();
         Array.Fill(least, float.MaxValue);
-        for (var j = 0; j < c.Length; j++) { var d = Far(a, [c[j]]); for (var i = 0; i < d.Length; i++) if (d[i] < least[i]) { least[i] = d[i]; near[i] = j; } }
+        var (light, red, yellow) = (a.L, a.Red, a.Yellow);
+        for (var j = 0; j < c.Length; j++) { Lab[] one = [c[j]]; for (var i = 0; i < least.Length; i++) if (Far(light[i], red[i], yellow[i], one) is var d && d < least[i]) { least[i] = d; near[i] = j; } }
         for (var i = 0; i < white.Length; i++) white[i] = w[i] > .5f;
         var (q, n) = on.Parts(white);
         var (count, core, inside, whites) = (new int[n], new int[n], on.Core(white), white.Count(x => x));
@@ -603,12 +610,31 @@ public static class White
 
     static double Sum(float[] map) { var s = 0.0; foreach (var x in map) s += x; return s; }
 
-    /// <summary>Whether two tries are the same, as soon as that is known.</summary>
-    static bool Apart(float[] a, float[] b, double less)
+    /// <summary>A try that was looked at. There can be dozens, so it is kept small: most points are clear, or as they were in the whole name.</summary>
+    sealed class Tried
     {
-        var d = 0.0;
-        for (var i = 0; i < a.Length; i++) { d += Math.Abs(a[i] - b[i]); if (d >= less) return false; }
-        return d < less;
+        const byte Clear = 0, Whole = 1, Own = 2;
+        readonly byte[] how;
+        readonly float[] whole, own;
+
+        public Tried(float[] map, float[] whole, double sum)
+        {
+            (this.whole, Sum, how) = (whole, sum, new byte[map.Length]);
+            var n = 0;
+            for (var i = 0; i < map.Length; i++) if ((how[i] = map[i] == 0 ? Clear : map[i] == whole[i] ? Whole : Own) == Own) n++;
+            own = new float[n];
+            for (int i = 0, k = 0; i < map.Length; i++) if (how[i] == Own) own[k++] = map[i];
+        }
+
+        public double Sum { get; }
+
+        /// <summary>Whether another one is the same, as soon as that is known.</summary>
+        public bool Same(float[] map, double less)
+        {
+            var (d, k) = (0.0, 0);
+            for (var i = 0; i < map.Length; i++) { d += Math.Abs(map[i] - (how[i] == Clear ? 0 : how[i] == Whole ? whole[i] : own[k++])); if (d >= less) return false; }
+            return d < less;
+        }
     }
 
     /// <summary>How much edge it has.</summary>
@@ -680,7 +706,7 @@ public static class White
             for (var i = 0; i < g.Length; i++) if (q[i] > 0 && top[q[i]] < .75f) g[i] = 0;
         }
 
-        if (!raw) g = Near(on, g, .5f, 1);
+        if (!raw) using (on.Pool.Mark()) Lonely(on, g, 1);
         using (on.Pool.Mark()) Holes();
         return g;
 

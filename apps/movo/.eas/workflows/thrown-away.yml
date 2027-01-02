@@ -1,0 +1,17 @@
+# Apple takes an app first and looks into it afterwards. When it throws one away, this run fails, so that somebody at Expo sees it.
+# Both projects at Expo belong to the same app at Apple, so only one of them listens.
+name: Apple threw an app away
+
+on:
+  app_store_connect:
+    build_upload:
+      states: [failed]
+      if: ${{ app.slug == 'movo' }}
+
+jobs:
+  say:
+    name: Apple threw it away
+    steps:
+      - run: |
+          echo "Apple took an app and threw it away afterwards. The reason stands in App Store Connect, under TestFlight, beside the number of the build."
+          exit 1

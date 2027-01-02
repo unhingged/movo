@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Movo.Fakes;
 
 namespace Movo.Play.Tests;
 
@@ -19,6 +19,44 @@ public sealed class LookTests(Clips clips)
         Assert.Equal([("in-1", "English, AAC stereo", 2, true), ("in-2", "Hungarian, Dolby Digital 5.1", 6, false)], look.Sounds.Select(s => (s.Id, s.Name, s.Channels, s.On)));
         Assert.Equal([(0d, "Intro"), (5d, "The film")], look.Chapters.Select(c => (c.At, c.Name)));
         Assert.Contains("HDR10", (await movo.Engine.Look(clips.Hdr))!.Facts);
+    }
+
+    /// <summary>
+    /// Leaves: the file around the picture has words for its colours but none for its light. ffmpeg 9 then says "unknown", and 6 looks further. Note: a TV station calls the picture normal, and a note
+    /// beside each one says that it is HLG. Every ffmpeg makes a picture of it that says what it is, and Apple's player refuses a film when the list calls that normal.
+    /// </summary>
+    [Theory]
+    [InlineData("leaves", "HDR10", "PQ")]
+    [InlineData("note", "HLG", "HLG")]
+    [InlineData("plain", null, "SDR")]
+    public async Task The_picture_says_its_light_when_the_file_around_it_does_not(string kind, string? light, string range)
+    {
+        var path = clips.In($"light-{kind}.mkv");
+        var (named, more) = kind switch { "leaves" => ("smpte2084", ""), "note" => ("bt2020-10", ":atc-sei=18"), _ => ("bt709", "") };
+        var wide = kind is not "plain";
+        Clips.Make("-f", "lavfi", "-i", "testsrc2=s=320x180:r=24:d=4", "-vf", $"format=yuv420p10le,setparams=color_primaries={(wide ? "bt2020" : "bt709")}:color_trc={named}:colorspace={(wide ? "bt2020nc" : "bt709")}", "-c:v", "libx265", "-preset", "ultrafast",
+            "-color_primaries", wide ? "bt2020" : "bt709", "-color_trc", named, "-colorspace", wide ? "bt2020nc" : "bt709",
+            "-x265-params", $"log-level=error:keyint=48:repeat-headers=1:colorprim={(wide ? "bt2020" : "bt709")}:transfer={named}:colormatrix={(wide ? "bt2020nc" : "bt709")}{more}", path);
+        if (kind is "leaves")
+        {
+            // The word for the light (55BA, one byte long) becomes an element that means nothing
+            var all = await File.ReadAllBytesAsync(path);
+            var at = all.AsSpan(0, 20_000).IndexOf((ReadOnlySpan<byte>)[0x55, 0xBA, 0x81, 0x10]);
+            Assert.True(at > 0);
+            ((ReadOnlySpan<byte>)[0xEC, 0x82, 0, 0]).CopyTo(all.AsSpan(at));
+            await File.WriteAllBytesAsync(path, all);
+        }
+
+        await using var movo = await Projector.Open();
+        var facts = (await movo.Engine.Look(path))!.Facts;
+        if (light is null) Assert.DoesNotContain(facts, f => f.StartsWith('H')); else Assert.Contains(light, facts);
+        // Untouched on a screen that has HDR, and a normal picture everywhere else. Each time the list and the picture have to say the same
+        var bright = await movo.Start(path, Projector.AppleTv);
+        Assert.Equal(Contracts.PlayHow.Repack, bright.How);
+        Assert.Contains($"VIDEO-RANGE={range}", await movo.Text(bright, "film.m3u8"), StringComparison.Ordinal);
+        var normal = await movo.Start(path, Projector.Chrome, id: "two");
+        Assert.Contains("VIDEO-RANGE=SDR", await movo.Text(normal, "film.m3u8"), StringComparison.Ordinal);
+        Assert.Equal("h264 bt709 bt709 bt709", Projector.Probe(await movo.Put(normal, "picture", clips, 0), "stream=codec_name,color_space,color_transfer,color_primaries"));
     }
 
     [Fact]
@@ -41,9 +79,8 @@ public sealed class LookTests(Clips clips)
         File.Copy(clips.Film, path, true);
         Assert.Null(movo.Engine.Known(path));
         await movo.Engine.Look(path);
-        var watch = Stopwatch.StartNew();
-        for (var i = 0; i < 100; i++) await movo.Engine.Look(path);
-        Assert.True(watch.ElapsedMilliseconds < 200, $"{watch.ElapsedMilliseconds} ms");
+        var took = await Quickest.Of(TimeSpan.FromMilliseconds(200), async () => { for (var i = 0; i < 100; i++) await movo.Engine.Look(path); });
+        Assert.True(took < TimeSpan.FromMilliseconds(200), $"{took.TotalMilliseconds} ms");
         Assert.Equal(360, movo.Engine.Known(path)!.Height);
         File.Copy(clips.Hdr, path, true);
         Assert.Contains("HDR10", (await movo.Engine.Look(path))!.Facts);

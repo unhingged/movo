@@ -317,7 +317,7 @@ public sealed class ImdbTests
         var look = fair.Look(stop.Token);
         await half.Task;
         await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => look.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => look.WaitAsync(TimeSpan.FromSeconds(30)));
 
         // And as if the power had failed while it was written
         await fair.Restart(() => File.WriteAllText($"{fair.Scores}.new", "half of it"));

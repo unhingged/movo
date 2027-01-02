@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Movo.Contracts;
@@ -20,33 +21,62 @@ public static class Near
         ["mister"] = "mr", ["doctor"] = "dr", ["saint"] = "st",
     };
 
-    /// <summary>A name taken apart once, because thousands are compared with every search.</summary>
+    /// <summary>A word as it is written, as it counts ("four" is "4"), and as it sounds. TMDB has to be asked the way it is written.</summary>
+    internal sealed class Word(string plain)
+    {
+        public string Plain { get; } = plain;
+        public string Main { get; } = Numbers.GetValueOrDefault(plain, plain);
+        public string Sound { get; } = Sound(Numbers.GetValueOrDefault(plain, plain));
+    }
+
+    /// <summary>The words of many names. The same ones are in thousands of them, so each is in memory only once.</summary>
+    public sealed class Words
+    {
+        readonly ConcurrentDictionary<string, Word> all = new(StringComparer.Ordinal);
+        internal Word this[string word] => all.GetOrAdd(word, w => new(w));
+    }
+
+    /// <summary>A name taken apart once, because thousands are compared with every search. They all stay in memory, so nothing is in it that can be told from its words.</summary>
     public sealed class Name
     {
+        readonly Word[] all, main;
         public string Text { get; }
-        internal string[] All { get; }
-        internal string[] Main { get; }
-        /// <summary>The same words as they are written, so "four" and not "4". That is how TMDB has to be asked.</summary>
-        internal string[] Plain { get; }
-        internal string[] Sounds { get; }
-        internal string Joined { get; }
-        /// <summary>All of it, with the small words and the spaces.</summary>
-        internal string Written { get; }
+        /// <summary>Without the small words, when there are others.</summary>
+        internal ReadOnlySpan<Word> Main => main;
         internal int Letters { get; }
 
-        public Name(string text)
+        /// <param name="words">For a name that stays. What somebody types doesn't.</param>
+        public Name(string text, Words? words = null)
         {
             Text = text;
-            var words = Titles.Fold(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Plain = words.Where(w => !Small.Contains(w)).ToArray() is { Length: > 0 } some ? some : words;
-            (All, Main) = ([.. words.Select(Plainly)], [.. Plain.Select(Plainly)]);
-            Sounds = [.. Main.Select(Sound)];
-            Joined = string.Concat(Main);
-            Written = string.Join(' ', words);
-            Letters = Joined.Length;
+            all = [.. Titles.Fold(text).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => words?[w] ?? new Word(w))];
+            main = all.Where(w => !Small.Contains(w.Plain)).ToArray() is { Length: > 0 } some && some.Length < all.Length ? some : all;
+            Letters = main.Sum(w => w.Main.Length);
         }
 
-        static string Plainly(string word) => Numbers.GetValueOrDefault(word, word);
+        internal bool IsEmpty => all.Length == 0;
+
+        internal bool Same(Name other)
+        {
+            if (all.Length != other.all.Length) return false;
+            for (var i = 0; i < all.Length; i++) if (all[i].Main != other.all[i].Main) return false;
+            return true;
+        }
+
+        /// <summary>The words without the small ones, written together.</summary>
+        internal void Join(Span<char> into)
+        {
+            foreach (var w in main) { w.Main.CopyTo(into); into = into[w.Main.Length..]; }
+        }
+
+        /// <summary>Whether it begins with exactly these words, small ones too. The last one may be unfinished.</summary>
+        internal bool Begins(Name with)
+        {
+            if (with.all.Length > all.Length) return false;
+            for (var i = 0; i < with.all.Length; i++)
+                if (i < with.all.Length - 1 ? all[i].Plain != with.all[i].Plain : !all[i].Plain.StartsWith(with.all[i].Plain, StringComparison.Ordinal)) return false;
+            return true;
+        }
     }
 
     /// <summary>What sounds the same is the most common mistake: "Fillosofers" for "Philosopher's".</summary>
@@ -62,9 +92,12 @@ public static class Near
     public static double Like(Name typed, Name name, out bool slip)
     {
         slip = false;
-        if (typed.All.Length == 0 || name.All.Length == 0) return 0;
-        if (typed.All.SequenceEqual(name.All)) return 1;
-        if (typed.Joined == name.Joined) return .98;
+        if (typed.IsEmpty || name.IsEmpty) return 0;
+        if (typed.Same(name)) return 1;
+        Span<char> p = typed.Letters <= 200 ? stackalloc char[typed.Letters] : new char[typed.Letters], q = name.Letters <= 200 ? stackalloc char[name.Letters] : new char[name.Letters];
+        typed.Join(p);
+        name.Join(q);
+        if (p.SequenceEqual(q)) return .98;
         Span<bool> used = stackalloc bool[name.Main.Length];
         double all = 0, got = 0, covered = 0;
         int last = -1, turned = 0;
@@ -72,62 +105,80 @@ public static class Near
         {
             var (best, at) = (0.0, -1);
             for (var j = 0; j < name.Main.Length; j++)
-                if (!used[j] && One(typed.Main[i], typed.Sounds[i], name.Main[j], name.Sounds[j]) is var s && s > best) (best, at) = (s, j);
-            slip |= at < 0 || !name.Main[at].StartsWith(typed.Main[i], StringComparison.Ordinal);
+                if (!used[j] && One(typed.Main[i], name.Main[j]) is var s && s > best) (best, at) = (s, j);
+            slip |= at < 0 || !name.Main[at].Main.StartsWith(typed.Main[i].Main, StringComparison.Ordinal);
             // A short word that fits nothing says little: "lord teh rings". A number says a lot: "Paddington 2"
-            var much = typed.Main[i].Any(char.IsDigit) ? Math.Max(4, typed.Main[i].Length) : typed.Main[i].Length * (at < 0 && typed.Main[i].Length < 4 ? .4 : 1);
+            var length = typed.Main[i].Main.Length;
+            var much = HasDigit(typed.Main[i].Main) ? Math.Max(4, length) : length * (at < 0 && length < 4 ? .4 : 1);
             (all, got) = (all + much, got + best * much);
             if (at < 0) continue;
             used[at] = true;
-            covered += name.Main[at].Length;
+            covered += name.Main[at].Main.Length;
             if (at < last) turned = 1;
             last = at;
         }
 
         var like = got / all * (.72 + .26 * covered / name.Letters) - .02 * turned;
         // "spiderman" and "Spider-Man", "walle" and "WALL·E"
-        var (p, q) = (typed.Joined, name.Joined);
         if (p.Length < 4 || name.Main.Length == 1 && typed.Main.Length == 1) return like;
-        var whole = q.StartsWith(p, StringComparison.Ordinal) ? .8 + .15 * p.Length / q.Length : p.Where(char.IsDigit).SequenceEqual(q.Where(char.IsDigit)) && Far(p, q, Slips(p)) is > 0 and var d ? .97 - 1.1 * d / Math.Max(p.Length, q.Length) : 0;
+        var whole = q.StartsWith(p) ? .8 + .15 * p.Length / q.Length : SameDigits(p, q) && Far(p, q, Slips(p)) is > 0 and var d ? .97 - 1.1 * d / Math.Max(p.Length, q.Length) : 0;
         if (whole <= like) return like;
-        slip = !q.StartsWith(p, StringComparison.Ordinal);
+        slip = !q.StartsWith(p);
         return whole;
     }
 
     /// <summary>What was typed, spelled as in this name. The whole name when it was typed as one word.</summary>
-    public static string Spelled(Name typed, string name) => typed.Main.Select(w => Closest(w, [new Name(name)])).OfType<string>().ToList() is { Count: > 0 } right ? string.Join(' ', right) : name;
+    public static string Spelled(Name typed, string name) => typed.Main.ToArray().Select(w => Closest(w, [new Name(name)])).OfType<string>().ToList() is { Count: > 0 } right ? string.Join(' ', right) : name;
 
     /// <summary>The word in these names that was most likely meant, or null when none is close.</summary>
-    public static string? Closest(string word, IEnumerable<Name> names)
+    internal static string? Closest(Word word, IEnumerable<Name> names)
     {
-        var (sound, best, by) = (Sound(word), .7, (string?)null);
+        var (best, by) = (.7, (string?)null);
         foreach (var n in names)
             for (var i = 0; i < n.Main.Length; i++)
             {
-                if (n.Main[i] == word) return n.Plain[i];
-                if (n.Main[i].Length + 3 > word.Length && One(word, sound, n.Main[i], n.Sounds[i]) is var s && s > best) (best, by) = (s, n.Plain[i]);
+                if (n.Main[i].Main == word.Main) return n.Main[i].Plain;
+                if (n.Main[i].Main.Length + 3 > word.Main.Length && One(word, n.Main[i]) is var s && s > best) (best, by) = (s, n.Main[i].Plain);
             }
 
         return by;
     }
 
-    static double One(string p, string soundsP, string q, string soundsQ)
+    static bool HasDigit(ReadOnlySpan<char> word)
     {
+        foreach (var c in word) if (char.IsDigit(c)) return true;
+        return false;
+    }
+
+    static bool SameDigits(ReadOnlySpan<char> p, ReadOnlySpan<char> q)
+    {
+        for (var (i, j) = (0, 0); ; i++, j++)
+        {
+            while (i < p.Length && !char.IsDigit(p[i])) i++;
+            while (j < q.Length && !char.IsDigit(q[j])) j++;
+            if (i == p.Length || j == q.Length) return i == p.Length && j == q.Length;
+            if (p[i] != q[j]) return false;
+        }
+    }
+
+    static double One(Word typed, Word word)
+    {
+        var (p, q, soundsP, soundsQ) = (typed.Main, word.Main, typed.Sound, word.Sound);
         if (p == q) return 1;
         if (q.StartsWith(p, StringComparison.Ordinal)) return .9 + .09 * p.Length / q.Length;
         // One digit more or less is another film
-        if (p.Length < 4 || q.Length < 3 || p.Any(char.IsDigit) || q.Any(char.IsDigit)) return 0;
+        if (p.Length < 4 || q.Length < 3 || HasDigit(p) || HasDigit(q)) return 0;
         if (soundsP == soundsQ) return .93;
         var (slips, other) = (Slips(p), p[0] == q[0] ? 0 : .06);
         if (Far(soundsP, soundsQ, slips) is > 0 and var d) return 1 - 1.2 * d / Math.Max(p.Length, q.Length) - other;
         // Still typing, and already one letter wrong
-        return soundsP.Length > 4 && soundsQ.Length > soundsP.Length && Far(soundsP, soundsQ[..soundsP.Length], slips) is > 0 and var e ? .88 - 1.2 * e / p.Length - other : 0;
+        return soundsP.Length > 4 && soundsQ.Length > soundsP.Length && Far(soundsP, soundsQ.AsSpan(0, soundsP.Length), slips) is > 0 and var e ? .88 - 1.2 * e / p.Length - other : 0;
     }
 
-    static int Slips(string word) => word.Length < 4 ? 0 : word.Length < 8 ? 1 : word.Length < 13 ? 2 : 3;
+    static int Slips(ReadOnlySpan<char> word) => word.Length < 4 ? 0 : word.Length < 8 ? 1 : word.Length < 13 ? 2 : 3;
 
     /// <summary>How many letters are wrong, missing, too many or swapped. -1 when that is more than this.</summary>
-    static int Far(string p, string q, int most)
+    static int Far(ReadOnlySpan<char> p, ReadOnlySpan<char> q, int most)
     {
         if (Math.Abs(p.Length - q.Length) > most) return -1;
         Span<int> old = stackalloc int[q.Length + 1], row = stackalloc int[q.Length + 1], next = stackalloc int[q.Length + 1];
@@ -181,7 +232,7 @@ public sealed partial record Typed(string Text, string Words, int? Year, int? Se
     /// <summary>
     /// Whether one of these names begins with exactly what is there so far. Small words say nothing about a name, but whoever has typed "The" is on the way to one.
     /// </summary>
-    public bool Begins(IReadOnlyList<Near.Name> names) => words.Written.Length > 0 && names.Any(n => n.Written.StartsWith(words.Written, StringComparison.Ordinal));
+    public bool Begins(IReadOnlyList<Near.Name> names) => !words.IsEmpty && names.Any(n => n.Begins(words));
 
     /// <summary>How well the best of these names fits, which one that is, and whether movo had to look past a mistake.</summary>
     public (double Like, string? Name, bool Slip) Like(IReadOnlyList<Near.Name> names, int? when)

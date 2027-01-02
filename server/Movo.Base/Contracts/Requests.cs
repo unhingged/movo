@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+
+
 namespace Movo.Contracts;
 
 public enum RequestState { Asked, Approved, Searching, Nothing, Found, Downloading, Importing, Ready, Declined }
@@ -13,7 +16,11 @@ public sealed record RequestView(
     string Id, string TitleId, TitleKind Kind, string TitleName, int? Year, IReadOnlyList<PersonRef> By, DateTimeOffset AskedAt,
     RequestState State, double Percent, int? MinutesLeft, Stuck? Stuck, DateTimeOffset? HoldUntil, bool Paused,
     IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes, string? QualityId, IReadOnlyList<string> Languages,
-    OfferView? Release, string? DeclinedBecause, IReadOnlyList<RequestStep> Steps);
+    OfferView? Release, string? DeclinedBecause, IReadOnlyList<RequestStep> Steps)
+{
+    /// <summary>It is complete, and movo copies it into the library.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CopyingView? Copy { get; init; }
+}
 
 /// <summary>A quality one request can ask for. Text is one line about it, such as "1080p or 4K, about 6 to 20 GB a movie".</summary>
 public sealed record QualityChoice(string Id, string Name, string Text);
@@ -66,7 +73,11 @@ public sealed record RequestMore(IReadOnlyList<PersonRef> By, IReadOnlyList<int>
 public sealed record RequestLine(
     string Id, string TitleId, TitleKind Kind, string TitleName, int? Year, IReadOnlyList<PersonRef> By, DateTimeOffset AskedAt,
     RequestState State, double Percent, int? MinutesLeft, Stuck? Stuck, DateTimeOffset? HoldUntil, bool Paused,
-    IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes, string? DeclinedBecause, bool Followed, RequestMore? More);
+    IReadOnlyList<int> Seasons, IReadOnlyList<EpisodeRef> Episodes, string? DeclinedBecause, bool Followed, RequestMore? More)
+{
+    /// <summary>It is complete, and movo copies it into the library.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CopyingView? Copy { get; init; }
+}
 
 /// <summary>Count is all of them, Lines only the first ones.</summary>
 public sealed record RequestGroup(IReadOnlyList<RequestLine> Lines, int Count);
@@ -74,7 +85,11 @@ public sealed record RequestGroup(IReadOnlyList<RequestLine> Lines, int Count);
 public sealed record RequestLists(RequestGroup Waiting, RequestGroup Moving, RequestGroup Ready, RequestGroup Declined, AsksLeft Left, string Boss, string? Newest);
 
 /// <summary>What changes every few seconds while something is on its way. Parts has the percentage of each download, by its id.</summary>
-public sealed record RequestProgress(string Id, string TitleId, double Percent, int? MinutesLeft, IReadOnlyDictionary<string, double> Parts);
+public sealed record RequestProgress(string Id, string TitleId, double Percent, int? MinutesLeft, IReadOnlyDictionary<string, double> Parts)
+{
+    /// <summary>It is complete, and movo copies it into the library.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CopyingView? Copy { get; init; }
+}
 
 public sealed record RequestCounts(int Waiting);
 

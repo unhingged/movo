@@ -35,7 +35,13 @@ const open = async (o) => {
   if (process.env.LETTERS) await a.page.addStyleTag({ content: `.mv { --body: ${process.env.LETTERS} !important; font-family: ${process.env.LETTERS} !important; }` });
   await a.page.evaluate(() => import('/src/kit/says.ts').then((m) => { window.says = m; window.done = []; }));
   const pill = a.page.locator('#movo > .toasts > .toast');
-  return { ...a, pill, text: async () => (await pill.count() ? (await pill.locator('> span').innerText()).trim() : ''), say: (text, undo, sign) => a.page.evaluate(([t, u, s]) => says.toast(t, u ? () => { done.push(u); } : undefined, s), [text, undo, sign]) };
+  /* What a press on its button meets in the very frame in which it comes. Asked in the page: from here each question takes its time, and on a busy computer the moment is over before the last one */
+  const first = (text) => a.page.evaluate((t) => new Promise((done) => {
+    says.toast(t, () => {});
+    const look = () => { const r = document.querySelector('#movo > .toasts > .toast button')?.getBoundingClientRect(), n = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (n) done(n.closest('.toast button') ? 'Undo' : n.closest('.toast') ? 'pill' : 'page'); else requestAnimationFrame(look); };
+    look();
+  }), text);
+  return { ...a, pill, first, text: async () => (await pill.count() ? (await pill.locator('> span').innerText()).trim() : ''), say: (text, undo, sign) => a.page.evaluate(([t, u, s]) => says.toast(t, u ? () => { done.push(u); } : undefined, s), [text, undo, sign]) };
 };
 { // One at a time, and how long
   const s = await open(); await s.page.clock.install(); await s.page.clock.pauseAt(new Date(Date.now() + 1000));
@@ -71,7 +77,7 @@ const open = async (o) => {
 }
 for (const [name, o] of [['wide', {}], ['wide and dark', { dark: true }], ['narrow', { width: 402, height: 800 }], ['narrow and dark', { width: 360, height: 740, dark: true }]]) { // Place, sizes and where a press goes
   const s = await open(o), W = o.width ?? 1440, H = o.height ?? 900, under = (x, y) => s.page.evaluate(([a, b]) => { const n = document.elementFromPoint(a, b); return n.closest('.toast button') ? 'Undo' : n.closest('.toast') ? 'pill' : 'page'; }, [x, y]);
-  await s.say('Declined', 'x'); await s.pill.waitFor(); const u = await s.pill.getByRole('button').boundingBox(), first = await under(u.x + u.width / 2, u.y + u.height / 2); ok(first === 'page', `${name}: in the first moment a press goes to what lies under it`, first);
+  const first = await s.first('Declined'); ok(first === 'page', `${name}: in the first moment a press goes to what lies under it`, first);
   await s.page.waitForTimeout(450); const p = await s.pill.boundingBox(), b = await s.pill.getByRole('button').boundingBox(), m = W > 720 ? 234 : 0, mid = b.x + b.width / 2;
   ok(Math.abs(p.x + p.width / 2 - (m + (W - m) / 2)) < 1.5 && Math.round(H - p.y - p.height) === (m ? 24 : 84), 'in the middle of the page, at the bottom', p); ok(Math.round(p.height) === 50 && Math.round(b.height) === 36, 'the pill is 50 high and Undo 36', [p.height, b.height]);
   const hits = [await under(mid, p.y + 2), await under(mid, p.y + p.height - 2), await under(p.x + 30, p.y + 25)]; ok(hits.join() === 'Undo,Undo,page', 'Undo takes a press over the whole height, and the rest lets it through', hits);
@@ -84,7 +90,7 @@ for (const [name, o] of [['wide', {}], ['wide and dark', { dark: true }], ['narr
   ok(!s.errors.length, 'no errors', s.errors); await s.close();
 }
 { // Less movement: the same, without the way
-  const s = await open({ less: true }); await s.say('Declined', 'x'); await s.pill.waitFor(); const u = await s.pill.getByRole('button').boundingBox(), n = await s.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.toast'), [u.x + 10, u.y + 10]); ok(!n, 'with less movement a press in the first moment goes through too'); await s.close();
+  const s = await open({ less: true }); const n = await s.first('Declined'); ok(n === 'page', 'with less movement a press in the first moment goes through too', n); await s.close();
 }
 { // Beside the button
   const s = await open(), words = s.page.locator('.at-it'); if (!webkit) await s.page.context().grantPermissions(['clipboard-write']);

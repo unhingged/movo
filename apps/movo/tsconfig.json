@@ -1,0 +1,37 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@movo/types": [
+        "../../web/src/api/types.ts"
+      ]
+    },
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "store/*.ts",
+    "*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "ios",
+    "android",
+    ".native",
+    "src/tv",
+    "**/*.tv.ts",
+    "**/*.tv.tsx",
+    "**/*.test.ts"
+  ]
+}

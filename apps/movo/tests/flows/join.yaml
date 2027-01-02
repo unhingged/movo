@@ -1,0 +1,37 @@
+# Opens an invite and makes an account. LINK is movo://join?link=<the whole link, encoded>, NAME a new name
+appId: com.unhingged.movo.dev
+---
+- runFlow: fresh.yaml
+- openLink: ${LINK}
+- extendedWaitUntil: { visible: "Open", timeout: 5000, optional: true }
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: "Make my account", timeout: 20000 }
+- tapOn: "Make my account"
+- tapOn: { id: "Name" }
+# The key on the keyboard goes on. Pressing a button right after typing can miss: Maestro types without the keyboard, which then comes up and moves the button
+- inputText: ${NAME}
+- pressKey: Enter
+# Only where movo can write emails
+- runFlow:
+    when: { visible: { id: "Email, if you like" } }
+    commands:
+      - tapOn: { id: "Email, if you like" }
+      - pressKey: Enter
+- extendedWaitUntil: { visible: "Choose a password", timeout: 10000 }
+- tapOn: { id: "Password" }
+- inputText: ${PASSWORD}
+- takeScreenshot: filled
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Not Now", timeout: 8000, optional: true }
+- tapOn: { text: "Not Now", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: joined
+# A movo that knows pictures gives somebody new one of them, and shows it before it says hello
+- extendedWaitUntil: { visible: "Your picture|Hello, ${NAME}", timeout: 15000 }
+- runFlow:
+    when: { visible: "Your picture" }
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: picture
+      - tapOn: "Continue"
+- extendedWaitUntil: { visible: "Hello, ${NAME}", timeout: 15000 }

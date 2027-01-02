@@ -1,0 +1,17 @@
+# A genre, narrowed down in the sheet, and wide again
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/genre/Drama" } }
+- extendedWaitUntil: { visible: "[0-9]+ titles, best rated first", timeout: 60000 }
+- tapOn: "Filters"
+- extendedWaitUntil: { visible: "Movies or series|Series", timeout: 10000 }
+- tapOn: "Series"
+- tapOn: "8 or better"
+- extendedWaitUntil: { visible: "Show [0-9]+ titles?", timeout: 15000 }
+- tapOn: "Show [0-9]+ titles?"
+- extendedWaitUntil: { visible: "Remove 8 or better", timeout: 10000 }
+- assertVisible: "Remove Series"
+- tapOn: "Clear all"
+- extendedWaitUntil: { notVisible: "Remove 8 or better", timeout: 15000 }
+- extendedWaitUntil: { visible: "[0-9]+ titles, best rated first", timeout: 15000 }

@@ -1,0 +1,52 @@
+# A film with three sounds, chapters, subtitles as text and as pictures: starts, pauses, jumps, goes to a chapter, changes sound and subtitles,
+# runs on in the small window while somebody looks at the library, comes back large, closes and goes on from there.
+# SEAT=$(scripts/seat.sh localhost:6763 Robin made-up-for-tests); scripts/flow.sh play-film -e SEAT=$SEAT -e TITLE=m-127 -e NAME="Salt Road"
+# A film never stands still, so no press waits for that
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/player?titleId=${TITLE}&from=30", RESTS: "30000" } }
+- extendedWaitUntil: { visible: "Pause", timeout: 40000 }
+- assertVisible: "${NAME}"
+- assertVisible: "0:[34].*"
+- tapOn: { text: "Pause", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "10 seconds on", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "10 seconds on", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "10 seconds back", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+# How far it ran until the pause depends on the device: a test is slower on Android
+- assertVisible: "(0:[45]|1:0).*"
+# The middle of the bar
+- tapOn: { id: "bar", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- assertVisible: "1:(29|30|31)"
+# The chapters stand where a series has its episodes
+- tapOn: { text: "Chapters", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "The road, at 1:00.*", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- assertVisible: "1:0.*"
+- takeScreenshot: play-film-chapters
+- tapOn: { text: "Subtitles, sound", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "Play", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "English", waitToSettleTimeoutMs: 400 }
+# A press on the picture, right of the buttons at the top, takes the buttons away, and then the words are there
+- tapOn: { point: "65%,12%", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "English inside the film.*", timeout: 15000 }
+- takeScreenshot: play-film-words
+- tapOn: { text: "Hungarian, Pictures.*", waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { notVisible: "Loading", timeout: 15000 }
+- scrollUntilVisible: { element: "Hungarian, Dolby Digital 5.1", direction: DOWN, speed: 25, timeout: 15000, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "Hungarian, Dolby Digital 5.1", waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { notVisible: "Loading", timeout: 15000 }
+# It goes on in the corner while somebody looks around, and comes back where it is
+- tapOn: { text: "Small window", retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: "Make ${NAME} large again", timeout: 8000 }
+- tapOn: { text: "Library.*", waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: ".*titles(, newest first)?", timeout: 8000 }
+- takeScreenshot: play-film-small
+- tapOn: { text: "Make ${NAME} large again", retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: "Subtitles, sound", timeout: 8000 }
+- tapOn: { text: "Close", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { notVisible: "Subtitles, sound", timeout: 5000 }
+# It goes on ten seconds before
+- runFlow: { file: start.yaml, env: { OPEN: "/player?titleId=${TITLE}", RESTS: "30000" } }
+- extendedWaitUntil: { visible: "Pause", timeout: 40000 }
+- assertVisible: "1:[2-5].*"
+- takeScreenshot: play-film-goes-on

@@ -241,6 +241,38 @@ public sealed class InsideTests(Clips clips)
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(data, true); }
     }
 
+    [Fact]
+    public async Task A_film_an_older_movo_took_for_normal_is_asked_for_its_light_once_more()
+    {
+        var data = Directory.CreateTempSubdirectory("movo-light-").FullName;
+        try
+        {
+            await using (var before = await Projector.Open("--data", data))
+            {
+                var facts = (await before.Films.Of(clips.Hdr, default))!;
+                await before.Films.Cuts(clips.Hdr, facts, default);
+                await before.Films.Cuts(clips.Film, (await before.Films.Of(clips.Film, default))!, default);
+                await before.Kept(clips.Film);
+                await before.Kept(clips.Hdr);
+                // As movo 0.7.0 kept it when the file around the picture said nothing of its light
+                var older = System.Text.Json.JsonSerializer.Serialize(facts with { Picture = facts.Picture with { Light = Light.Normal, Under = Light.Normal, Asked = null } }, Json.Options);
+                await using var db = await before.Rows();
+                await db.Set<FilmRow>().Where(f => f.Path == clips.Hdr).ExecuteUpdateAsync(f => f.SetProperty(x => x.Facts, older));
+            }
+
+            await using var movo = await Projector.Open("--data", data);
+            await movo.Films.Remember(default);
+            Assert.Equal(Light.Normal, movo.Films.Known(clips.Hdr)!.Picture.Light);
+            Assert.True(movo.Films.Lacks(Row(clips.Hdr)));
+            // One with 8 bits has nothing more to say, so not the whole library is read again
+            Assert.False(movo.Films.Lacks(Row(clips.Film)));
+            Assert.True((await Found(movo, clips.Hdr))!.Hdr);
+            Assert.Equal(Light.Hdr10, movo.Films.Known(clips.Hdr)!.Picture.Under);
+            Assert.False(movo.Films.Lacks(Row(clips.Hdr)));
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(data, true); }
+    }
+
     // ---------- What the pages ask ----------
 
     [Fact]
@@ -403,9 +435,9 @@ public sealed class InsideTests(Clips clips)
         using (movo.Engine.Opens())
         {
             // It lets go at once, and begins with nothing else
-            await reads.WaitAsync(TimeSpan.FromSeconds(10));
+            await reads.WaitAsync(TimeSpan.FromSeconds(20));
             Assert.Equal(0, movo.Programs.Running);
-            await quiet.Once(services, default).WaitAsync(TimeSpan.FromSeconds(5));
+            await quiet.Once(services, default).WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Single(File.ReadAllLines(began));
             Assert.NotNull(await movo.Engine.Look(clips.Mp4));
         }

@@ -13,7 +13,7 @@ async function home({ old, mine = 'owl', others = [someone('aron', 'Ben', 'popco
     '/account': (r) => r.fulfill({ json: { person: person(), hasPassword: true, canLeave: true, devices: [{ id: 'd1', name: 'This browser', seenAt: new Date().toISOString(), here: true }] } }),
     '/account/pictures': (r) => (old ? r.fulfill({ status: 404, json: { code: 'missing', message: 'Not here.', field: null } }) : r.fulfill({ json: { taken: has.people.filter((p) => p.picture).map(({ id, name, picture }) => ({ picture, person: { id, name } })) } })),
     '/account/picture': async (r) => {
-      const { picture } = r.request().postDataJSON(); has.puts.push(picture); await wait(has.delay);
+      const { picture } = r.request().postDataJSON(); has.puts.push(picture); await (has.held ?? wait(has.delay));
       if (has.fast === picture) { has.fast = undefined; has.people = has.people.map((p) => (p.id === 'lili' ? { ...p, picture } : p)); }
       const by = picture && has.people.find((p) => p.picture === picture); if (by) return r.fulfill({ status: 409, json: { code: 'picture-taken', message: `${by.name} has this picture already. Choose another one.`, field: 'picture' } });
       person().picture = picture; return r.fulfill({ status: 200 });
@@ -49,7 +49,7 @@ await Promise.all([
   })),
 
   part('somebody was faster', async () => {
-    const { p, has, errors, close } = await home({ fast: 'dog', delay: 1500 }); await p.goto(`${at}/people`); await open(p); await p.locator('[data-k="av-dog"]').click(); await p.waitForSelector('.av-now .face[data-pic="dog"]', { timeout: 700 }).catch(() => {}); is('a press counts at once', await pic(p, '.av-now .face'), 'dog');
+    const { p, has, errors, close } = await home({ fast: 'dog' }); let free; has.held = new Promise((r) => (free = r)); await p.goto(`${at}/people`); await open(p); await p.locator('[data-k="av-dog"]').click(); await p.waitForSelector('.av-now .face[data-pic="dog"]').catch(() => {}); is('a press counts before movo has answered', await pic(p, '.av-now .face'), 'dog'); free(); has.held = undefined;
     await p.waitForSelector('.sheet .note.fail'); is("it says so in the server's words", (await p.innerText('.sheet .note.fail')).trim(), 'Lili has this picture already. Choose another one.'); ok('and reads it out', await p.locator('.sheet .note.fail').getAttribute('role') === 'alert');
     await p.waitForSelector('[data-k="av-dog"].gone'); is('the grid shows the new state', [await p.locator('[data-k="av-dog"]').getAttribute('aria-label'), await on(p), await pic(p, '.av-now .face')], ['Dog. Lili has this one', ['av-owl'], 'owl']); await look(p, 'faster');
     await p.locator('[data-k="av-moon"]').click(); await p.waitForSelector('.sheet .note.fail', { state: 'detached' }); await p.waitForFunction(() => document.querySelector('.side .me .face').dataset.pic === 'moon'); is('the next one is fine', has.puts, ['dog', 'moon']); ok('faster: no errors', !errors.length, errors); await close();
@@ -62,7 +62,7 @@ await Promise.all([
     await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); is('taken ones can be reached', await focus(p), 'av-popcorn'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); is('but not chosen', has.puts, []);
     await p.keyboard.press('Tab'); is('one Tab leaves the group', await focus(p), 'Done'); await p.keyboard.press('Shift+Tab'); is('and comes back to what is chosen', await focus(p), 'av-owl');
     await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); is('round the end', await focus(p), 'av-letter'); await p.keyboard.press('ArrowDown'); is('and round again', await focus(p), 'av-cat'); await p.keyboard.press('Space'); await p.waitForFunction(() => document.querySelector('.side .me .face').dataset.pic === 'cat'); is('Space chooses', [has.puts, await focus(p)], [['cat'], 'av-cat']);
-    await p.keyboard.press('Escape'); await p.waitForSelector('.av-me'); await p.waitForFunction(() => document.activeElement?.dataset.k === 'av-row', null, { timeout: 3000 }).catch(() => {}); is('Escape leads back to where one was', await focus(p), 'av-row'); await p.keyboard.press('Escape'); await p.waitForSelector('#movo > .over', { state: 'detached' }); is('and then to the page', await focus(p), await p.locator('.side .me button').textContent()); ok('keyboard: no errors', !errors.length, errors); await close();
+    await p.keyboard.press('Escape'); await p.waitForSelector('.av-me'); await p.waitForFunction(() => document.activeElement?.dataset.k === 'av-row').catch(() => {}); is('Escape leads back to where one was', await focus(p), 'av-row'); await p.keyboard.press('Escape'); await p.waitForSelector('#movo > .over', { state: 'detached' }); is('and then to the page', await focus(p), await p.locator('.side .me button').textContent()); ok('keyboard: no errors', !errors.length, errors); await close();
   }),
 
   part('a screen reader', async () => {

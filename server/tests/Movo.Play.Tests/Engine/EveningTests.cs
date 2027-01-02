@@ -347,6 +347,24 @@ public sealed class EveningTests(Clips clips)
         Assert.InRange(Later(Wave(old, 179, 0.4), Wave(part, 189, 0.4), 2), -0.005, 0.05);
     }
 
+    /// <summary>Apple's player takes the first sound that fits by language and name, and both are the same for all Hungarian ones. Without this a step would change nothing there.</summary>
+    [Fact]
+    public async Task No_two_sounds_of_a_list_have_the_same_language()
+    {
+        await using var movo = await Projector.Open();
+        var path = clips.In("same.mkv");
+        Clips.Make("-i", clips.Film, "-t", "6", "-map", "0:v:0", "-map", "0:a:0", "-map", "0:a:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-metadata:s:a:0", "language=hun", "-metadata:s:a:1", "language=hun", "-metadata:s:a:2", "language=und", path);
+        foreach (var (screen, wanted) in new[]
+        {
+            (Chrome, "hu hu-x-2 und hu-x-4 hu-x-5 und-x-6 hu-x-7 hu-x-8 und-x-9"),
+            (Projector.Chrome, "hu hu-x-2 und"),
+        })
+        {
+            var list = await movo.Text(await movo.Engine.Start(screen.Evens ? "new" : "old", path, screen, new(0)), "film.m3u8");
+            Assert.Equal(wanted, string.Join(' ', list.Split('\n').Where(l => l.StartsWith("#EXT-X-MEDIA:TYPE=AUDIO", StringComparison.Ordinal)).Select(l => l.Split("LANGUAGE=\"")[1].Split('"')[0])));
+        }
+    }
+
     [Fact]
     public async Task Another_step_keeps_the_address_and_nothing_is_made_before_somebody_asks()
     {

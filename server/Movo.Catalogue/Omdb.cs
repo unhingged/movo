@@ -48,6 +48,7 @@ public sealed partial class Omdb(IHttpClientFactory http, IDbContextFactory<Db> 
     /// <summary>What movo has now. What it doesn't have, or has for too long, it asks for meanwhile, and says "titles" when that has come.</summary>
     public async Task<Known?> Of(ScoreSettings settings, string? imdbId, int? year, CancellationToken cancel)
     {
+        Tmdb.NoWait();
         if (imdbId is null || !IsId(imdbId) || !settings.Omdb || Key(settings) is not { } key) return null;
         await using var db = await dbs.CreateDbContextAsync(cancel);
         var row = await db.Set<Answer>().AsNoTracking().FirstOrDefaultAsync(a => a.Key == Kept + imdbId, cancel);
@@ -59,6 +60,7 @@ public sealed partial class Omdb(IHttpClientFactory http, IDbContextFactory<Db> 
     /// <summary>The prizes of many titles, by IMDb's number, as far as movo has heard of them: one question to its own database for all, and none to OMDb.</summary>
     public async Task<IReadOnlyDictionary<string, string>> Prizes(ScoreSettings settings, IReadOnlyCollection<string> imdbIds, CancellationToken cancel)
     {
+        Tmdb.NoWait();
         if (!settings.Omdb || Key(settings) is null) return new Dictionary<string, string>();
         string[] keys = [.. imdbIds.Where(IsId).Distinct().Select(id => Kept + id)];
         await using var db = await dbs.CreateDbContextAsync(cancel);

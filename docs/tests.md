@@ -29,6 +29,7 @@ node tools/stage/pictures.mjs        # draws posters and stills. The real ones b
 
 - Four tests of the downloads need a real qBittorrent or Jellyfin, and leave themselves out without one. The tests about release names need `MOVO_NAMES`, the path of a built `Movo.Indexers.dll`.
 - The tests called `LargeTests` measure how fast movo is. Run nothing else beside them.
+- With `MOVO_SAVES_LATE=150`, what TMDB says comes into the database 0.15 seconds later than usual, as on a busy computer. Run `Movo.Catalogue.Tests` with it after a change to anything that reads titles from the database.
 - In a container, set `DOTNET_RUNNING_IN_CONTAINER` to nothing. Otherwise movo behaves as it does in its own image, and some tests about people expect a normal computer.
 - On Linux, movo in its image is user number 1000. If you are somebody else, put `install/test/as-1000.sh` in front of `docker.mjs` and `bundle.mjs`.
 
@@ -38,7 +39,7 @@ node tools/stage/pictures.mjs        # draws posters and stills. The real ones b
 
 | Job | What it does |
 | --- | --- |
-| Server | Each part of the server with its tests, in seven groups, one of them only for speed. The page of the run says how many passed, and which ones were left out and why |
+| Server | Each part of the server with its tests, in eight groups. One of them is only for speed, and in another one movo saves late on purpose. The page of the run says how many passed, and which ones were left out and why |
 | What is written down | Writes `web/src/api/types.ts` and the stored shape of this version anew, and compares them with the repo |
 | Web app | Types, build, and every test in `web/tests` |
 | Use cases | The steps of `tests/cases` in the prototype and in the real movo, in four parts |

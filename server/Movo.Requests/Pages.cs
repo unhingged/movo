@@ -33,12 +33,15 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
 
     RequestLine Line(Request r, Folk folk, bool runs) => new(
         r.Id, r.TitleId, r.Kind, r.TitleName, r.Year, By(r, folk), r.AskedAt, r.State, r.Progress(), r.Minutes(), Trouble(r, folk, runs), Hold(r), r.IsPaused(),
-        r.Wish.Seasons, r.Wish.Episodes, r.DeclinedBecause, r.Followed, More(r, folk));
+        r.Wish.Seasons, r.Wish.Episodes, r.DeclinedBecause, r.Followed, More(r, folk)) { Copy = Copy(r) };
 
     RequestView View(Request r, IReadOnlyList<Step> steps, Folk folk, bool runs) => new(
         r.Id, r.TitleId, r.Kind, r.TitleName, r.Year, By(r, folk), r.AskedAt, r.State, r.Progress(), r.Minutes(), Trouble(r, folk, runs), Hold(r), r.IsPaused(),
         r.Wish.Seasons, r.Wish.Episodes, r.Wish.QualityId, r.Wish.Languages, runs ? r.Main()?.Offer : Bare(r.Main()?.Offer), r.DeclinedBecause,
-        [.. steps.Where(s => runs || s.Plain is not null).Select(s => new RequestStep(s.At, runs ? s.Text : s.Plain!))]);
+        [.. steps.Where(s => runs || s.Plain is not null).Select(s => new RequestStep(s.At, runs ? s.Text : s.Plain!))]) { Copy = Copy(r) };
+
+    /// <summary>How far movo is with copying it into the library. Null when nothing has to be copied, or it isn't its turn.</summary>
+    CopyingView? Copy(Request r) => r.State is not RequestState.Importing ? null : r.Parts().Select(f => f.DownloadId is { } id ? downloads.Copying(id) : null).FirstOrDefault(c => c is not null);
 
     // ---------- Lists ----------
 
@@ -85,9 +88,11 @@ public sealed class Pages(Book book, Looker looker, Eyes eyes, ILibrary library,
 
     /// <summary>The numbers that move every few seconds. How far a title is may be known to the whole household; whose request it is, not.</summary>
     public Task<IReadOnlyList<RequestProgress>> Progress(Caller who, CancellationToken cancel) => book.Read(async db =>
-        (IReadOnlyList<RequestProgress>)[.. (await db.Requests().Where(r => r.State == RequestState.Downloading && r.GoneAt == null).ToListAsync(cancel)).Select(r => Desk.Sees(who, r)
-            ? new RequestProgress(r.Id, r.TitleId, r.Progress(), r.Minutes(), r.Parts().ToDictionary(f => f.Id, f => f.State >= FetchState.Importing ? 100 : f.Percent))
-            : new("", r.TitleId, r.Progress(), r.Minutes(), new Dictionary<string, double>()))], cancel);
+        (IReadOnlyList<RequestProgress>)[.. (await db.Requests().Where(r => (r.State == RequestState.Downloading || r.State == RequestState.Importing) && r.GoneAt == null).ToListAsync(cancel))
+            .Select(r => (Of: r, Copy: Copy(r)))
+            .Where(r => r.Of.State is RequestState.Downloading || r.Copy is not null).Select(r => (Desk.Sees(who, r.Of)
+                ? new RequestProgress(r.Of.Id, r.Of.TitleId, r.Of.Progress(), r.Of.Minutes(), r.Of.Parts().ToDictionary(f => f.Id, f => f.State >= FetchState.Importing ? 100 : f.Percent))
+                : new("", r.Of.TitleId, r.Of.Progress(), r.Of.Minutes(), new Dictionary<string, double>())) with { Copy = r.Copy })], cancel);
 
     public async Task<RequestCounts> Counts(Caller who, CancellationToken cancel)
     {

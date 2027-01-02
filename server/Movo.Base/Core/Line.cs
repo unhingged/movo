@@ -5,6 +5,15 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Movo;
 
+/// <summary>Somebody who has something for the database that isn't in it yet.</summary>
+public interface IUnsaved
+{
+    /// <summary>When it is saved, or null when this question doesn't need it.</summary>
+    Task? For(DbCommand question);
+    /// <summary>Somebody waited long enough and read without it.</summary>
+    void Missed();
+}
+
 /// <summary>
 /// Everybody who wants to change something in the database stands in line here. SQLite lets one writer in, and whoever comes second waits there by putting a whole thread to sleep and looking
 /// again. Twenty who wait take twenty threads, and then nobody is left to answer anything, also not those who only read and need no turn. In this line nobody takes a thread, and they go in the
@@ -21,6 +30,28 @@ public sealed class Line : IDbTransactionInterceptor, IDbCommandInterceptor, IDb
 
     /// <summary>Who changes something right now, and since when. Of several changes that belong together it is known when SQLite let them in.</summary>
     sealed record Turn(DbConnection Connection, string By, long Since) { public bool Whole { get; init; } public volatile bool In; }
+
+    // ---------- Who only reads, and what isn't saved yet ----------
+
+    /// <summary>So long somebody waits for it altogether, however much they read. After that they get what is there.</summary>
+    static readonly TimeSpan AWhile = TimeSpan.FromMilliseconds(300);
+    public IUnsaved? Unsaved { get; set; }
+    int waits;
+    /// <summary>How often somebody waited for it. For tests.</summary>
+    public int Waits => Volatile.Read(ref waits);
+
+    async ValueTask Read(DbCommand question, CancellationToken cancel)
+    {
+        if (Unsaved is not { } from || from.For(question) is not { } saved) return;
+        Interlocked.Increment(ref waits);
+        // A loop may go on for hours, so each of its questions has its own while
+        var (asker, since) = (Doing.Now is { Asked: true } one ? one : null, Stopwatch.GetTimestamp());
+        var left = AWhile - (asker?.Waited ?? default);
+        try { await saved.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, cancel); }
+        catch (TimeoutException) { from.Missed(); }
+        var took = Stopwatch.GetElapsedTime(since);
+        asker?.Wait(took);
+    }
 
     /// <summary>A loop waits for so long while somebody opens something, then it goes on all the same.</summary>
     static readonly TimeSpan Kind = TimeSpan.FromSeconds(5);
@@ -171,6 +202,7 @@ public sealed class Line : IDbTransactionInterceptor, IDbCommandInterceptor, IDb
     public async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData about, InterceptionResult<DbDataReader> result, CancellationToken cancel = default)
     {
         if (Writes(command)) await Enter(command.Connection!, false, cancel);
+        else if (command.Transaction is null) await Read(command, cancel);
         return result;
     }
 

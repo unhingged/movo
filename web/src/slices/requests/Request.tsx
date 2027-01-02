@@ -4,7 +4,7 @@ import { ApiProblem, problem } from '../../api/client';
 import { runs, usePerson } from '../../api/me';
 import type { OfferView, OldChoice, OldFile, RequestPage } from '../../api/types';
 import { ago, Button, Empty, Face, Field, Frames, Icon, list, Load, many, Note, Page, Poster, say as saying, useAsk } from '../../kit';
-import { failed, useDo, useNote, useParts, useRequest, useUndoable } from './api';
+import { failed, numbers, useDo, useNote, useParts, useRequest, useUndoable } from './api';
 import { Choices, Summary } from './Choices';
 import { Decline } from './Decline';
 import { deleteOld, OldPath } from './old';
@@ -27,10 +27,10 @@ export default function Request() {
 }
 
 function Body({ p: page }: { p: RequestPage }) {
-  const me = usePerson(), admin = runs(me), undoable = useUndoable(), id = page.request.id, act = useDo(id), moves = useParts(id, page.request.state === 'downloading');
+  const me = usePerson(), admin = runs(me), undoable = useUndoable(), id = page.request.id, act = useDo(id), moves = useParts(id, page.request.state);
   const [picked, setPicked] = useState<OfferView | null>(null), [last, setLast] = useState<string>(), [sheet, setSheet] = useState<SheetName>();
   // The newest percentages, without asking for the whole page again
-  const p = moves && page.request.state === 'downloading' ? { ...page, request: { ...page.request, percent: moves.percent, minutesLeft: moves.minutesLeft }, parts: page.parts.map((x) => ({ ...x, percent: moves.parts[x.id] ?? x.percent })) } : page, r = p.request;
+  const p = moves ? { ...page, request: { ...page.request, ...numbers(page.request.state, moves) }, parts: page.parts.map((x) => ({ ...x, percent: moves.parts[x.id] ?? x.percent })) } : page, r = p.request;
   const held = r.state === 'approved' && !!r.holdUntil, open = p.mayChange && (r.state === 'asked' || (admin && (held || (r.state === 'nothing' && p.look.found > 0))));
   const now = open ? p.gets?.offer ?? null : r.release, pick = admin && picked && !same(picked, now) ? p.offers.find((o) => same(o, picked)) ?? null : null;
   // A press that began on the page before somebody else changed it

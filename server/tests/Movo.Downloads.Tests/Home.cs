@@ -21,6 +21,7 @@ sealed class Home : IAsyncDisposable
     public FakeSabnzbd Usenet { get; init; } = new();
     public FakeJellyfin Jellyfin { get; init; } = new();
     public Clock Clock { get; } = new();
+    public Somebody Watched { get; } = new();
     public ConcurrentQueue<object> Said { get; } = new();
 
     /// <summary>What a story did already, for when it begins again after a power cut.</summary>
@@ -53,6 +54,7 @@ sealed class Home : IAsyncDisposable
             s.AddSingleton<IReleases, Names>();
             s.RemoveAll<TimeProvider>();
             s.AddSingleton<TimeProvider>(_ => home!.Clock);
+            s.AddSingleton<IWatched>(_ => home!.Watched);
             s.AddSingleton<Func<Home>>(() => home!);
             s.AddScoped<IHandle<DownloadMoved>, Ear<DownloadMoved>>().AddScoped<IHandle<DownloadFinished>, Ear<DownloadFinished>>().AddScoped<IHandle<DownloadStuck>, Ear<DownloadStuck>>().AddScoped<IHandle<DownloadFreed>, Ear<DownloadFreed>>()
                 .AddScoped<IHandle<Reachable>, Ear<Reachable>>().AddScoped<IHandle<DownloadFailed>, Ear<DownloadFailed>>().AddScoped<IHandle<CheckNeeded>, Ear<CheckNeeded>>().AddScoped<IHandle<DownloadLanded>, Ear<DownloadLanded>>().AddScoped<IHandle<OldFilmSettled>, Ear<OldFilmSettled>>();
@@ -129,6 +131,12 @@ sealed class Home : IAsyncDisposable
         await Do<Runner>(r => r.Follow(default));
         await Do<Runner>(r => r.FileAll(default));
     }
+
+    /// <summary>Later, when nobody watches: copies are compared with what they came from.</summary>
+    public Task Compares() => Do<Comparer>(c => c.All(default));
+
+    /// <summary>The copies that still wait for that, or can't be compared any more.</summary>
+    public Task<List<Copied>> Copies() => With<Db, List<Copied>>(db => db.Set<Copied>().AsNoTracking().OrderBy(c => c.Path).ToListAsync());
 
     /// <summary>The time to take a press back is over, so what it did counts for good.</summary>
     public async Task Settled()
@@ -213,6 +221,13 @@ sealed class Shelf : ILibrary
 }
 
 sealed class PowerCut : Exception;
+
+/// <summary>Somebody in front of a player. Waits: for the next part of the film.</summary>
+sealed class Somebody : IWatched
+{
+    public bool Now { get; set; }
+    public bool Waits { get; set; }
+}
 
 sealed class Clock : TimeProvider
 {

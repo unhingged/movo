@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+
+
 namespace Movo.Contracts;
 
 public enum AppKind { QBittorrent, Sabnzbd }
@@ -37,9 +40,23 @@ public sealed record PlaceView(string? Path, bool There, long? Free, long? Total
 /// <summary>Linked: the finished folder and the library are on one disk. OneDisk: the temporary folder and the finished one are. UsenetSoon: the folder SABnzbd gets when its queue is empty.</summary>
 public sealed record PlacesView(
     PlaceView Unfinished, PlaceView Finished, PlaceView Movies, PlaceView Series, bool Temp, bool SkipFull, AfterDownload After, bool Linked, bool OneDisk, int ByTag,
-    string? TorrentApp, bool TempWorks, string? Suggested, PlaceView? Usenet, string? UsenetSuggested, string? UsenetSoon, bool Docker);
+    string? TorrentApp, bool TempWorks, string? Suggested, PlaceView? Usenet, string? UsenetSuggested, string? UsenetSoon, bool Docker)
+{
+    /// <summary>Null when nothing is kept apart.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ApartView? Apart { get; init; }
+}
 
-public sealed record PlacesChange(bool? Temp, bool? SkipFull, AfterDownload? After);
+/// <summary>
+/// Library folders on the same disk as the finished one, which Docker keeps apart because each has a line of its own in the compose file. So movo has to copy every film. Above is the folder that
+/// all of them are in: with one line for that, every path stays as it is. Null when they have none in common. Kept: whoever runs movo saw this and keeps it, so nobody is told again.
+/// </summary>
+public sealed record ApartView(IReadOnlyList<string> Folders, string? Above, bool Kept);
+
+public sealed record PlacesChange(bool? Temp, bool? SkipFull, AfterDownload? After)
+{
+    /// <summary>The answer to ApartView: true keeps it.</summary>
+    [Newer] public bool? Apart { get; init; }
+}
 
 /// <summary>What: "unfinished" or "finished". Theirs is only needed when the download app has another name for it and movo couldn't find out.</summary>
 public sealed record PlaceTry(string What, string Path, string? Theirs);
@@ -65,7 +82,14 @@ public enum DownloadState { Starting, Downloading, Filing, Checking }
 /// <summary>Way is the folders it goes through, and At which one it is in now.</summary>
 public sealed record DownloadView(
     string Id, string? RequestId, TitleRef Title, string What, string Release, ReleaseFacts Facts, string? App, DownloadState State, double Percent, long Size, long Speed, int? SecondsLeft,
-    bool Paused, string Detail, Stuck? Stuck, IReadOnlyList<string> Way, int At, IReadOnlyList<string> Tags, string? CheckId);
+    bool Paused, string Detail, Stuck? Stuck, IReadOnlyList<string> Way, int At, IReadOnlyList<string> Tags, string? CheckId)
+{
+    /// <summary>Only while movo copies it into the library. Detail says the same in words.</summary>
+    [Newer, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CopyingView? Copy { get; init; }
+}
+
+/// <summary>How far a copy is on its way into the library. MinutesLeft is null until movo knows how fast it goes.</summary>
+public sealed record CopyingView(double Percent, int? MinutesLeft);
 
 /// <summary>Something movo put in the library, the latest first.</summary>
 public sealed record FiledView(string Id, TitleRef Title, string Path, IReadOnlyList<string> Tags, long Size, DateTimeOffset At);

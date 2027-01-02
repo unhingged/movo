@@ -1,0 +1,56 @@
+# A link that lets a TV in comes while nobody is signed in. It waits for the sign-in, opens the TV's sheet once, and is gone at the next start.
+# First the link from the page of movo, then the web link that is in the picture on the TV, typed where the address goes
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: stage.js, env: { WANT: tv } }
+- runFlow: { file: fresh.yaml }
+- openLink: "movo://tv/${output.code}"
+- extendedWaitUntil: { visible: "Open", timeout: 4000, optional: true }
+- tapOn: { text: "Open", optional: true }
+- assertVisible: "I have an account"
+- tapOn: "I have an account"
+- extendedWaitUntil: { visible: "(Continue|Type it)", timeout: 8000 }
+- tapOn: { text: "Continue", optional: true } # The page before the phone asks about the Wi-Fi. It only shows until somebody said yes
+- tapOn: "Type it"
+- tapOn: { id: "Address" }
+- inputText: "${MOVO}"
+- pressKey: Enter
+- extendedWaitUntil: { visible: ".*Then you can let the TV in.*", timeout: 15000 }
+- takeScreenshot: tvlink-door
+- tapOn: { id: "Name or email" }
+- inputText: "Lili"
+- tapOn: { id: "Password" }
+- inputText: "a-made-up-one"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Not Now", timeout: 5000, optional: true }
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "Let Guest room in.*", timeout: 20000 }
+- takeScreenshot: tvlink-asks
+- tapOn: "Let it in"
+- extendedWaitUntil: { visible: "Guest room is signed in.*", timeout: 10000 }
+- tapOn: { text: "Done", index: 0 }
+- extendedWaitUntil: { visible: "Library", timeout: 10000 }
+- assertNotVisible: "Let a TV in"
+# The web link, with the address of movo in it
+- stopApp
+- runScript: { file: stage.js, env: { WANT: tv, KEEP: 1 } }
+- runFlow: { file: fresh.yaml }
+- tapOn: "I have an account"
+- extendedWaitUntil: { visible: "(Continue|Type it)", timeout: 8000 }
+- tapOn: { text: "Continue", optional: true } # The page before the phone asks about the Wi-Fi. It only shows until somebody said yes
+- tapOn: "Type it"
+- tapOn: { id: "Address" }
+- inputText: "http://${MOVO}/tv?code=${output.code}"
+- pressKey: Enter
+- extendedWaitUntil: { visible: ".*Then you can let the TV in.*", timeout: 15000 }
+- tapOn: { id: "Name or email" }
+- inputText: "Lili"
+- tapOn: { id: "Password" }
+- inputText: "a-made-up-one"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Not Now", timeout: 5000, optional: true }
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "Let Guest room in.*", timeout: 20000 }
+- tapOn: "No"
+- extendedWaitUntil: { visible: "Scan the picture", timeout: 8000 }

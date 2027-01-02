@@ -1,0 +1,27 @@
+# Your picture: in the account, one that somebody else has, and another one. Needs a movo that knows pictures, where the person of SEAT has the owl and TAKEN belongs to somebody else:
+# scripts/flow.sh me-picture -e SEAT=$SEAT -e TAKEN='Cat. Lili has this one'
+appId: com.unhingged.movo.dev
+env: { OPEN: /account }
+---
+- runFlow: start.yaml
+- extendedWaitUntil: { visible: "Change your picture. Now: Owl", timeout: 40000 }
+# The page is there already, but the opening still lies over it
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: "Change your picture. Now: Owl"
+- extendedWaitUntil: { visible: "Everybody in this movo sees it.", timeout: 10000 }
+# Only says who has it, and changes nothing. The message is above the sheet, where Maestro doesn't see it: look at the picture
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: "${TAKEN}"
+- takeScreenshot: me-picture-taken
+- assertVisible: { text: "Owl", selected: true }
+- tapOn: "Ghost"
+- extendedWaitUntil: { visible: { text: "Ghost", selected: true }, timeout: 6000 }
+- waitForAnimationToEnd
+- takeScreenshot: me-picture-ghost
+- tapOn: "Only the letter.*"
+- waitForAnimationToEnd
+- takeScreenshot: me-picture-letter
+- tapOn: "Owl"
+- tapOn: "Done"
+- extendedWaitUntil: { visible: "Change your picture. Now: Owl", timeout: 10000 }
+- takeScreenshot: me-picture-after

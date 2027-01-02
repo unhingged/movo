@@ -1,0 +1,11 @@
+# An invite from the link to the welcome and into the app
+appId: com.unhingged.movo.dev
+---
+- stopApp # An open app holds on to the household, and then it does not load
+- runScript: { file: stage.js, env: { WANT: invite } }
+- runFlow: { file: join.yaml, env: { LINK: "${output.link}", NAME: Vera, PASSWORD: a-made-up-one } }
+- extendedWaitUntil: { visible: "Hello, Vera", timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: welcome
+- tapOn: "Look around"
+- extendedWaitUntil: { visible: "Requests", timeout: 10000 }

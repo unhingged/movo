@@ -153,7 +153,8 @@ public class StillsTests
         Assert.Equal(2, Large(home).Length);
         home.Tmdb.Down = false;
         home.Clock.Ahead += TimeSpan.FromHours(2);
-        await Try();
+        await Sharp(aron, 2);
+        await All(home).Work(default);
         Assert.Equal("image/avif", (await Sharp(aron, 2)).Type);
     }
 

@@ -1,0 +1,16 @@
+# The shared part of the player with the plainest buttons there are: plays, pauses, jumps, runs faster and ends.
+# SEAT=$(scripts/seat.sh localhost:6763 Robin made-up-for-tests); scripts/flow.sh player -e SEAT=$SEAT -e TITLE=m-126
+appId: com.unhingged.movo.dev
+---
+- setOrientation: PORTRAIT
+- runFlow: { file: start.yaml, env: { OPEN: "/kit-player?id=${TITLE}" } }
+- extendedWaitUntil: { visible: "playing [0-9].*1x", timeout: 40000 }
+- takeScreenshot: playing
+- tapOn: { text: "Pause", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- assertVisible: "paused.*"
+- tapOn: { text: "Near the end", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- tapOn: { text: "Speed", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- assertVisible: "paused.*1.5x"
+- tapOn: { text: "Play", retryTapIfNoChange: false, waitToSettleTimeoutMs: 400 }
+- extendedWaitUntil: { visible: "ended.*", timeout: 40000 }
+- takeScreenshot: ended

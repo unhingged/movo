@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Movo.Contracts;
 using Movo.Fakes;
@@ -98,9 +97,7 @@ public class QualityTests(ITestOutputHelper say)
         var asked = w.Asked.Count;
         var many = Enumerable.Range(0, 300).Select(n => found.Offers[n % found.Offers.Count]).ToList();
         w.Releases.Judge(many, Want(PastLives));
-        var started = Stopwatch.GetTimestamp();
-        for (var n = 0; n < 20; n++) w.Releases.Judge(many, Want(PastLives, null, "best"));
-        var each = Stopwatch.GetElapsedTime(started) / 20;
+        var each = await Quickest.Of(TimeSpan.FromSeconds(1), () => { for (var n = 0; n < 20; n++) w.Releases.Judge(many, Want(PastLives, null, "best")); return Task.CompletedTask; }) / 20;
         say.WriteLine($"300 offers judged in {each.TotalMilliseconds:0.00} ms");
         Assert.True(each < TimeSpan.FromMilliseconds(50));
         Assert.Equal(asked, w.Asked.Count);

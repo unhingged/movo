@@ -9,7 +9,7 @@ import { faults, parts, spot, useApps, usePlaces, usePlacesChange, useRequests, 
 import { Silent } from './needs';
 import { Calm } from './pieces';
 import { PlaceSheet } from './PlaceSheet';
-import { After, Faults, WayPicture } from './Way';
+import { After, Apart, Faults, WayPicture } from './Way';
 
 export default function Places() {
   const q = usePlaces(), apps = useApps();
@@ -62,11 +62,12 @@ function State({ of: p, apps, connect }: { of: PlacesView; apps: AppView[]; conn
   const waiting = waitsForApp(useRequests()), silent = apps.filter((a) => !a.answers), homeless = !p.movies.path && !p.series.path;
   return (
     <>
-      {apps.length > 0 && !silent.length && !homeless && !faults(p).length && <Calm title="All set, nothing to do here">A film waits in a folder until it's complete. Then movo puts it in your library.</Calm>}
+      {apps.length > 0 && !silent.length && !homeless && !faults(p).length && !(p.apart && !p.apart.kept) && <Calm title="All set, nothing to do here">A film waits in a folder until it's complete. Then movo puts it in your library.</Calm>}
       {!apps.length && <Note tone="need" title="Nothing downloads yet" actions={<Button main onClick={connect}>Connect a download app</Button>}>movo picks the film, and a separate program downloads it. Until you connect one, approved requests wait.</Note>}
       {silent.map((a) => <Silent key={a.kind} of={a} waiting={waiting} />)}
       {apps.length > 0 && homeless && <Note tone="need" title="Your library has no folder yet" actions={<Button to="/settings/folders">Choose a folder</Button>}>Choose where your movies and series are, so movo can put new ones there.</Note>}
       <Faults of={p} />
+      <Apart of={p} />
     </>
   );
 }

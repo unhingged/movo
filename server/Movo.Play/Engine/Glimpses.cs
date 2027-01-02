@@ -104,6 +104,18 @@ sealed class Glimpses : IGlimpses
             }
     }
 
+    /// <summary>These can be on a screen today or tomorrow. They come after what somebody looks at, and never push anything of that out.</summary>
+    public void Follow(IEnumerable<string> titleIds)
+    {
+        if (most <= 0) return;
+        lock (wanted)
+            foreach (var id in titleIds)
+            {
+                if (wanted.Count >= 40) return;
+                if ((!kept.TryGetValue(id, out var k) || k.End is GlimpseEnd.Room || IsMute(k)) && !wanted.Contains(id)) wanted.AddLast(id);
+            }
+    }
+
     public bool Has(string titleId) => kept.TryGetValue(titleId, out var k) && k.End is GlimpseEnd.Made;
 
     /// <summary>The file with the piece of this title, and a mark that changes with it. Null when there is none. It counts as seen.</summary>

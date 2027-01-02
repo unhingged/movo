@@ -1,0 +1,9 @@
+{
+  "name": "movo",
+  "listing": "movo: home cinema",
+  "version": "0.8.0",
+  "expo": {
+    "movo": "8b759c1b-226f-41be-a554-b99b99f5da1e",
+    "appletv": "859694be-c19c-4631-a5d9-317efc546ae9"
+  }
+}

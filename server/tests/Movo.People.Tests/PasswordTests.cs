@@ -330,6 +330,7 @@ public class PasswordTests
             await Forgot(home.From(), "Nora");
         }
 
+        await Home.Until(() => home.Notify.Written.Count >= 10);
         await Task.Delay(100);
         Assert.Equal(10, home.Notify.Written.Count);
     }
@@ -418,11 +419,13 @@ public class PasswordTests
     sealed class SlowBackups : IBackups
     {
         public ConcurrentQueue<(string, string)> Heard { get; } = new();
+        /// <summary>One more of them gets done.</summary>
+        public SemaphoreSlim Done { get; } = new(0);
         public Task Make(string why, CancellationToken cancel = default) => Task.CompletedTask;
 
         public async Task OwnerSaid(string personId, string password, CancellationToken cancel = default)
         {
-            await Task.Delay(400, cancel);
+            await Done.WaitAsync(cancel);
             Heard.Enqueue((personId, password));
         }
     }
@@ -437,12 +440,16 @@ public class PasswordTests
         await home.Join(nora, "Lili");
         await SignIn(home.From(), "Lili", Home.Good);
         await SignIn(home.From(), "Nora", "not hers at all");
+        backups.Done.Release();
         await Home.Until(() => backups.Heard.Count == 1);
 
-        Assert.True((await SignIn(home.From(), "Nora", Home.Good)).IsSuccessStatusCode);
+        Assert.True((await SignIn(home.From(), "Nora", Home.Good).WaitAsync(TimeSpan.FromSeconds(60))).IsSuccessStatusCode);
         Assert.Single(backups.Heard);
+        backups.Done.Release();
         await Home.Until(() => backups.Heard.Count == 2);
-        await nora.Send("PUT", "/api/account/password", new PasswordForm(Home.Good, New)).Read<string>();
+        await nora.Send("PUT", "/api/account/password", new PasswordForm(Home.Good, New)).Read<string>().WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(2, backups.Heard.Count);
+        backups.Done.Release();
         await Home.Until(() => backups.Heard.Count == 3);
         Assert.Equal([(id, Home.Good), (id, Home.Good), (id, New)], backups.Heard);
     }

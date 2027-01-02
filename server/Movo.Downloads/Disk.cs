@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Threading.Channels;
+using Microsoft.Win32.SafeHandles;
 
 namespace Movo.Downloads;
 
@@ -11,10 +13,13 @@ public static partial class Disk
     /// <summary>For tests: this folder counts as another disk than everything else.</summary>
     public static readonly AsyncLocal<string?> OtherDisk = new();
 
+    /// <summary>For tests: this folder is on the same disk as everything else, and still apart, as with a line of its own in a compose file.</summary>
+    public static readonly AsyncLocal<string?> OtherLine = new();
+
     /// <summary>For tests: every look gives a file another number, as a computer does that keeps forgetting its files.</summary>
     public static readonly AsyncLocal<StrongBox<long>?> Forgets = new();
 
-    static bool Apart(string a, string b) => OtherDisk.Value is { } other && Inside(a, other) != Inside(b, other);
+    static bool Apart(string a, string b) => new[] { OtherDisk.Value, OtherLine.Value }.OfType<string>().Any(other => Inside(a, other) != Inside(b, other));
 
     // Two questions with two answers. "Are these two paths one file right now?" is Number. "Is this still the file from before?" is Stamp, and only that one is saved
 
@@ -77,7 +82,7 @@ public static partial class Disk
     }
 
     /// <summary>The start, the end and seven places in between, of 64 KB each. A small file is read whole.</summary>
-    static string Sample(Microsoft.Win32.SafeHandles.SafeFileHandle file)
+    static string Sample(SafeFileHandle file)
     {
         const int Piece = 64 << 10, Pieces = 9;
         var size = RandomAccess.GetLength(file);
@@ -147,15 +152,8 @@ public static partial class Disk
     /// <summary>When this file came to this disk, as well as anybody can tell.</summary>
     public static DateTimeOffset Came(string path) => File.GetCreationTimeUtc(path) is var made && File.GetLastWriteTimeUtc(path) is var written && made > written ? made : written;
 
-    public static async Task<bool> SameContent(string a, string b, CancellationToken cancel)
-    {
-        if (!File.Exists(a) || !File.Exists(b) || new FileInfo(a).Length != new FileInfo(b).Length) return false;
-        await using var x = Open(a, FileMode.Open, FileAccess.Read);
-        await using var y = Open(b, FileMode.Open, FileAccess.Read);
-        var first = await Read(x, _ => ValueTask.CompletedTask, cancel);
-        var second = await Read(y, _ => ValueTask.CompletedTask, cancel);
-        return first.SequenceEqual(second);
-    }
+    public static async Task<bool> SameContent(string a, string b, CancellationToken cancel) =>
+        File.Exists(a) && File.Exists(b) && new FileInfo(a).Length == new FileInfo(b).Length && await Sum(a, cancel: cancel) == await Sum(b, cancel: cancel);
 
     /// <summary>Gives a file a second name. False when that can't be done here: another disk, or a file system without links.</summary>
     public static bool Link(string from, string to)
@@ -208,28 +206,53 @@ public static partial class Disk
         return Stat(folder, out var s) == 0 ? ($"{s.Dev:x}", OperatingSystem.IsLinux() && (s.Dev >> 8 & 0xfff | s.Dev >> 32 & ~0xfff) != 0) : null;
     }
 
-    /// <summary>Copies, writes it through to the disk, reads the copy again and compares. A copy that differs is removed.</summary>
-    public static async Task Copy(string from, string to, Action<long>? copied = null, CancellationToken cancel = default)
+    /// <summary>A second file that takes no time and no room, where the file system can do that. False when it can't, and then there is nothing.</summary>
+    public static bool Clone(string from, string to)
+    {
+        if (Apart(from, to) || OperatingSystem.IsWindows()) return false;
+        if (OperatingSystem.IsMacOS()) { if (clonefile(from, to, 0) != 0) return false; }
+        else
+        {
+            const uint FiClone = 0x40049409;
+            using var source = File.OpenHandle(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            bool done;
+            using (var target = File.OpenHandle(to, FileMode.CreateNew, FileAccess.Write, FileShare.None)) done = ioctl(target, FiClone, source) == 0;
+            if (!done) { Forget(to); return false; }
+        }
+
+        Settle(to);
+        return true;
+    }
+
+    /// <summary>
+    /// How much is read at once, and how many such pieces there are at most, being read, waiting and being written. Two are on their way to the disk at most, and every answer of movo waits
+    /// behind them. Measured on a disk with 20 MB a second: 0.2 s with these, 0.4 s with pieces of 4 MB. Much smaller ones would only send a disk with heads to and fro.
+    /// </summary>
+    const int Piece = 2 << 20, Pieces = 8;
+
+    /// <summary>
+    /// Copies and writes it through to the disk. Gives back the <see cref="Sum"/> of what it read. Compare: reads the copy again right away, and one that differs is removed. Without that, whoever
+    /// calls it compares later, and until then keeps the first one. Each hears of every piece that was written or compared, and can hold up the next one.
+    /// </summary>
+    public static async Task<string> Copy(string from, string to, Func<long, CancellationToken, ValueTask>? each = null, bool compare = true, CancellationToken cancel = default)
     {
         // Outside the try: when a file is there already, it isn't movo's to remove
         await using var source = Open(from, FileMode.Open, FileAccess.Read);
         var target = Open(to, FileMode.CreateNew, FileAccess.Write);
         try
         {
-            byte[] sent;
-            long size;
+            var (size, was) = (source.Length, Stamp(from));
+            string sum;
             await using (target)
             {
-                size = source.Length;
-                var writeout = new Writeout();
-                sent = await Read(source, async part => { await target.WriteAsync(part, cancel); writeout.Wrote(target.SafeFileHandle, target.Length); copied?.Invoke(part.Length); }, cancel);
+                sum = await Pour(source, target, each, cancel);
                 target.Flush(flushToDisk: true);
             }
 
-            await using var back = Open(to, FileMode.Open, FileAccess.Read);
-            var there = await Read(back, _ => ValueTask.CompletedTask, cancel);
-            if (back.Length != size || !sent.SequenceEqual(there))
-                throw new IOException($"The copy at {to} isn't the same as the file it came from.");
+            // Half of it can be from before a change, and half from after
+            if (new FileInfo(to).Length != size || File.Exists(from) && !Fits(from, was)) throw new IOException($"{from} changed while movo copied it.");
+            if (compare && await Sum(to, each, cancel) != sum) throw new IOException($"The copy at {to} isn't the same as the file it came from.");
+            return sum;
         }
         catch
         {
@@ -240,21 +263,64 @@ public static partial class Disk
 
     static FileStream Open(string path, FileMode mode, FileAccess access) => new(path, new FileStreamOptions { Mode = mode, Access = access, Share = access is FileAccess.Read ? FileShare.ReadWrite | FileShare.Delete : FileShare.None, BufferSize = 0, Options = FileOptions.Asynchronous | FileOptions.SequentialScan });
 
-    static async Task<byte[]> Read(FileStream file, Func<ReadOnlyMemory<byte>, ValueTask> each, CancellationToken cancel)
+    /// <summary>Reads the next piece while the last one is written. A folder that Docker shares takes its time for every answer, and like this the two don't wait for each other.</summary>
+    static async Task<string> Pour(FileStream source, FileStream target, Func<long, CancellationToken, ValueTask>? each, CancellationToken cancel)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = ArrayPool<byte>.Shared.Rent(1 << 20);
-        try
-        {
-            for (int n; (n = await file.ReadAsync(buffer, cancel)) > 0;)
-            {
-                hash.AppendData(buffer, 0, n);
-                await each(buffer.AsMemory(0, n));
-            }
-        }
-        finally { ArrayPool<byte>.Shared.Return(buffer); }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var (empty, full) = (Channel.CreateUnbounded<byte[]>(), Channel.CreateUnbounded<(byte[] Piece, int Size)>());
+        for (var n = 0; n < Pieces; n++) empty.Writer.TryWrite(GC.AllocateUninitializedArray<byte>((int)Math.Clamp(source.Length, 1, Piece)));
+        // The one that writes comes first: when it fails, the other one only stops because of it
+        await Task.WhenAll(Write(), Read());
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
 
-        return hash.GetHashAndReset();
+        async Task Read()
+        {
+            try
+            {
+                while (true)
+                {
+                    var piece = await empty.Reader.ReadAsync(stop.Token);
+                    var size = await source.ReadAtLeastAsync(piece, piece.Length, throwOnEndOfStream: false, stop.Token);
+                    if (size == 0) return;
+                    hash.AppendData(piece, 0, size);
+                    full.Writer.TryWrite((piece, size));
+                }
+            }
+            finally { full.Writer.Complete(); }
+        }
+
+        async Task Write()
+        {
+            try
+            {
+                var writeout = new Writeout(Piece);
+                await foreach (var (piece, size) in full.Reader.ReadAllAsync(stop.Token))
+                {
+                    await target.WriteAsync(piece.AsMemory(0, size), stop.Token);
+                    writeout.Wrote(target.SafeFileHandle, target.Length);
+                    empty.Writer.TryWrite(piece);
+                    if (each is not null) await each(size, stop.Token);
+                }
+            }
+            catch { await stop.CancelAsync(); throw; }
+        }
+    }
+
+    /// <summary>Reads a file to its last byte, from the disk and not from what the computer still remembers of it. Two files with the same sum are the same.</summary>
+    public static async Task<string> Sum(string path, Func<long, CancellationToken, ValueTask>? each = null, CancellationToken cancel = default)
+    {
+        await using var file = Open(path, FileMode.Open, FileAccess.Read);
+        if (OperatingSystem.IsLinux()) posix_fadvise(file.SafeFileHandle, 0, 0, 4);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var piece = GC.AllocateUninitializedArray<byte>((int)Math.Clamp(file.Length, 1, Piece));
+        for (int size; (size = await file.ReadAtLeastAsync(piece, piece.Length, throwOnEndOfStream: false, cancel)) > 0;)
+        {
+            hash.AppendData(piece, 0, size);
+            if (each is not null) await each(size, cancel);
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     /// <summary>Removes a file of movo's own, such as a test file or half a copy.</summary>
@@ -278,7 +344,7 @@ public static partial class Disk
     }
 
     /// <summary>The folder itself, or the closest one above it that is there. A path on a disk that isn't connected gives null when even its root is missing.</summary>
-    static string? Nearest(string? folder)
+    public static string? Nearest(string? folder)
     {
         while (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) folder = Path.GetDirectoryName(folder);
         return string.IsNullOrEmpty(folder) ? null : folder;
@@ -338,11 +404,20 @@ public static partial class Disk
     [LibraryImport("libc")]
     private static partial int close(int file);
 
+    [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int clonefile(string from, string to, int flags);
+
+    [LibraryImport("libc")]
+    private static partial int ioctl(SafeFileHandle file, nuint what, SafeFileHandle with);
+
+    [LibraryImport("libc")]
+    private static partial int posix_fadvise(SafeFileHandle file, long from, long size, int advice);
+
     [LibraryImport("kernel32", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CreateHardLink(string to, string from, nint nothing);
 
     [LibraryImport("kernel32", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out WindowsFile information);
+    private static partial bool GetFileInformationByHandle(SafeFileHandle file, out WindowsFile information);
 }

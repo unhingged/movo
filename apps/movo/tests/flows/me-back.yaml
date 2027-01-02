@@ -1,0 +1,32 @@
+# Android's Back: first the keyboard, then the sheet, the page, the tab, and last it is on Home. DEVICE=android scripts/flow.sh me-back -e MOVO=localhost:6762
+appId: com.unhingged.movo.dev
+---
+- stopApp
+- runScript: { file: stage.js, env: { WANT: home } }
+- runFlow: { file: me-in.yaml, env: { NAME: Nóra, PASSWORD: a-made-up-one } }
+- tapOn: { text: "Library.*", index: 0 }
+- extendedWaitUntil: { visible: "Sort and filter", timeout: 15000 }
+- tapOn: "Sort and filter"
+- extendedWaitUntil: { visible: "Done", timeout: 8000 }
+- back
+- extendedWaitUntil: { notVisible: "Done", timeout: 5000 }
+- assertVisible: "Sort and filter"
+- scrollUntilVisible: { element: "Whiplash.*", timeout: 15000 } # On a short phone it is further down
+- tapOn: "Whiplash.*"
+- extendedWaitUntil: { visible: "Trailer|Watch", timeout: 15000 } # Trailer lies below the bar on a short phone
+- back
+- extendedWaitUntil: { visible: "Whiplash.*", timeout: 8000 } # The list stands where it was left
+- scrollUntilVisible: { element: "Sort and filter", direction: UP, timeout: 15000 }
+- tapOn: "Your account.*"
+- extendedWaitUntil: { visible: "Name, .*", timeout: 8000 }
+- tapOn: "Password.*"
+- extendedWaitUntil: { visible: "Cancel", timeout: 8000 }
+- back
+- assertVisible: "Cancel"
+- back
+- extendedWaitUntil: { notVisible: "Cancel", timeout: 5000 }
+- assertVisible: "Name, .*"
+- back
+- extendedWaitUntil: { visible: "Sort and filter", timeout: 8000 }
+- back
+- extendedWaitUntil: { visible: "Popular this week", timeout: 8000 }

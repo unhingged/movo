@@ -205,6 +205,37 @@ public sealed class Filed
     public bool StillOurs => Disk.Fits(Path, Stamp);
 }
 
+/// <summary>
+/// A copy in the library that has its name already and isn't compared yet with what it came from. For as long as there is such a row, movo doesn't delete that one and nobody else gets it deleted
+/// through movo. It is saved together with the step that says the copy is whole, and goes when both were the same to the last byte.
+/// </summary>
+public sealed class Copied
+{
+    public required string Path { get; init; }
+    public required string TitleId { get; set; }
+    public required string JobId { get; set; }
+
+    /// <summary>Where it came from, and which file that was.</summary>
+    public required string From { get; set; }
+    public string? Was { get; set; }
+
+    /// <summary>Which file the copy is.</summary>
+    public required string Stamp { get; set; }
+
+    /// <summary>The sum of what movo read from the first one. Null for a clone, because nothing was read for it.</summary>
+    public string? Sum { get; set; }
+
+    /// <summary>The first one goes as soon as both are the same.</summary>
+    public bool Moves { get; set; }
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>It can't be compared any more, so the first one stays for good. Null while it still can.</summary>
+    public Kept? Kept { get; set; }
+}
+
+/// <summary>Changed: somebody put another file in the place of the copy. Wrong: the copy is different, and the first one is gone, so movo can't make a better one.</summary>
+public enum Kept { Changed, Wrong }
+
 /// <summary>What somebody corrected about the tags of a title. True: it has this tag. False: it doesn't.</summary>
 public sealed class Correction
 {

@@ -90,7 +90,8 @@ public class ApiTests
         Assert.Contains((await aron.Send("GET", "/api/discover/search?q=desert").Read<SearchView>()).Titles, t => t.Id == "m-116");
         Assert.Equal("away", (await aron.Send("GET", "/api/discover/search?q=zzzzz").Problem()).Code);
 
-        // TMDB allows six months, not more
+        // TMDB allows six months, not more. All of it is saved by then
+        await home.App.Services.GetRequiredService<Tmdb>().Settled();
         home.Clock.Ahead = TimeSpan.FromDays(181);
         aron = await home.App.SignIn("Aron");
         Assert.Equal("away", (await aron.Send("GET", "/api/discover").Problem()).Code);
@@ -615,7 +616,7 @@ public class ApiTests
         var running = home.Look();
         while (!home.Scan.Running || (await home.Rows()).Count == 0) await Task.Delay(20);
         await home.App.Services.GetRequiredService<Bus>().Say(new DataRestored());
-        await running.WaitAsync(TimeSpan.FromSeconds(2));
+        await running.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.False(home.Scan.Running);
         Assert.Null(home.Scan.Problem);
 

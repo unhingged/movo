@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { api, ApiProblem, keep, problem, queries } from '../../api/client';
 import { runs, useMe } from '../../api/me';
 import type {
-  AppTest, AskAnswer, AskEpisode, AskFor, BetterCopies, FollowView, LibraryFolderView, LooseFileView, OverviewView, PersonView, RequestChange, RequestCounts, RequestLine, RequestLists, RequestNeeds, RequestPage, RequestProgress, TitleAsk, WrongKind, WrongPage,
+  AppTest, AskAnswer, AskEpisode, AskFor, BetterCopies, FollowView, LibraryFolderView, LooseFileView, OverviewView, PersonView, RequestChange, RequestCounts, RequestLine, RequestLists, RequestNeeds, RequestPage, RequestProgress, RequestState, TitleAsk, WrongKind, WrongPage,
 } from '../../api/types';
 import { many, toast } from '../../kit';
 
@@ -47,11 +47,14 @@ export const useRoom = () => useQuery({ queryKey: ['library', 'folders'], queryF
 /** Its key is a topic of its own, so a percentage doesn't ask for every list again. */
 const useProgress = (on: boolean) => useQuery({ queryKey: ['requests/progress'], queryFn: () => api<RequestProgress[]>('GET', '/requests/progress'), enabled: on }).data;
 /** The same requests, with the newest percentages. */
-export function useMoving<T extends Pick<RequestLine, 'id' | 'state' | 'percent' | 'minutesLeft'>>(lines: T[]): T[] {
-  const now = useProgress(lines.some((l) => l.state === 'downloading'));
-  return now ? lines.map((l) => { const p = l.state === 'downloading' && now.find((x) => x.id === l.id); return p ? { ...l, percent: p.percent, minutesLeft: p.minutesLeft } : l; }) : lines;
+export function useMoving<T extends Pick<RequestLine, 'id' | 'state' | 'percent' | 'minutesLeft' | 'copy'>>(lines: T[]): T[] {
+  const now = useProgress(lines.some((l) => moves(l.state)));
+  return now ? lines.map((l) => { const p = moves(l.state) && now.find((x) => x.id === l.id); return p ? { ...l, ...numbers(l.state, p) } : l; }) : lines;
 }
-export const useParts = (id: string, on: boolean) => useProgress(on)?.find((p) => p.id === id);
+const moves = (s: RequestState) => s === 'downloading' || s === 'importing';
+/** While it is copied into the library it has a percentage of its own. */
+export const numbers = (s: RequestState, p: RequestProgress) => (s === 'downloading' ? { percent: p.percent, minutesLeft: p.minutesLeft } : { copy: p.copy });
+export const useParts = (id: string, state: RequestState) => useProgress(moves(state))?.find((p) => p.id === id);
 
 // ---------- Badges ----------
 

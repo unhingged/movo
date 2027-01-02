@@ -35,7 +35,7 @@ export function FixSheet({ id, onClose }: { id: string; onClose: () => void }) {
         <>
           <div className="fi-what small"><Poster key={v.title.id} id={v.title.id} title={v.title.name} size="m" quiet /><div><p className="soft">{kindOf(v.title)}. {gb(v.size)}</p><p><Code>{v.path}</Code></p><Button icon="search" onClick={() => setPicking(true)}>Another title</Button></div></div>
           {v.busy ? <Note tone="run" title="movo is still working on this one">You can change it as soon as its files are in place.</Note> : <TagsAndFolder tags={v.tags} folders={v.folders} folderId={v.folderId} byTags={v.byTags} onTags={(tags) => setChange({ ...change, tags, folderId: null })} onFolder={(folderId) => setChange({ ...change, folderId })} />}
-          {v.moves && <Goes to={v.goes}>{v.oneDisk ? 'Same disk, so it takes no time.' : 'Another disk, so it takes a few minutes.'}</Goes>}
+          {v.moves && <Goes to={v.goes}>{v.oneDisk ? 'Same disk, so it takes no time.' : 'It has to be copied, so it takes a few minutes.'}</Goes>}
           {v.changed && <p className="soft fi-gap">movo remembers this for {v.title.name}{v.title.kind === 'series' && ', so the next season goes there too'}.</p>}
         </>
       )}</Load>

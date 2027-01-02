@@ -21,7 +21,7 @@ static class Cuts
 
     // ---------- The power goes ----------
 
-    /// <summary>Apart: the movies are on another disk than the downloads. Least: fewer steps than this means that the story isn't told any more.</summary>
+    /// <summary>Apart: the library is on another disk than the downloads. Least: fewer steps than this means that the story isn't told any more.</summary>
     sealed record Story(Func<Home, Task> Begin, Func<Home, Task> Check, bool Usenet = false, bool Apart = false, bool Copies = false, int Least = 5)
     {
         Lazy<Task<List<string>>>? calm;
@@ -44,10 +44,10 @@ static class Cuts
         public async Task Play(Home home)
         {
             // Here and not in the story: what an async method sets is forgotten when it returns
-            if (Apart) Disk.OtherDisk.Value = home.Movies;
+            if (Apart) Disk.OtherDisk.Value = Usenet ? home.Series : home.Movies;
             Disk.Forgets.Value = new(0);
             try { await Begin(home); } catch (PowerCut) { Again(home); await Begin(home); }
-            for (var i = 0; i < 14; i++) try { await home.Round(); } catch (PowerCut) { Again(home); }
+            for (var i = 0; i < 14; i++) try { await home.Round(); await home.Compares(); } catch (PowerCut) { Again(home); }
         }
     }
 
@@ -57,20 +57,37 @@ static class Cuts
         foreach (var file in new DirectoryInfo(home.Root).EnumerateFiles("*.*", SearchOption.AllDirectories).Where(f => f.LinkTarget is null && !f.Name.Contains(".db"))) file.LastWriteTimeUtc = new(file.LastWriteTimeUtc.Ticks / 20_000_000 * 20_000_000, DateTimeKind.Utc);
     }
 
-    static Story Filing(AfterDownload after, bool apart = false) => new(async home =>
+    /// <summary>Ends: the site's rule is over as soon as the film is here. At every moment a whole film is there, and never half a one under its name.</summary>
+    static Story Filing(AfterDownload after, bool apart = false, bool ends = false) => new(async home =>
     {
-        await home.Set<Places>(p => p.After = after);
-        await Ask(home, "m-666277", PastLives, Movie);
+        if (home.Notes.Add("there"))
+        {
+            await home.Set<Places>(p => p.After = after);
+            var (first, here) = (Path.Combine(home.Finished, PastLives, $"{PastLives}.mkv"), Path.Combine(home.Movies, "Past Lives (2023)", "Past Lives (2023).mkv"));
+            var cut = home.Between.Cut;
+            home.Between.Cut = s =>
+            {
+                if (File.Exists(here)) Assert.True(File.ReadAllBytes(here).SequenceEqual(Film), $"Not a whole film at \"{s}\"");
+                else if (home.Notes.Contains("arrived")) Assert.True(File.ReadAllBytes(first).SequenceEqual(Film), $"No whole film at \"{s}\"");
+                cut?.Invoke(s);
+            };
+        }
+
+        await Ask(home, "m-666277", PastLives, Movie, ends ? new(1, null) : null);
+        if (!ends) return;
+        for (var i = 0; i < 9 && (await home.Jobs()).Single().Stage is not Stage.Landed; i++) try { await home.Round(); } catch (PowerCut) { }
+        if (home.Torrents.All.Keys.SingleOrDefault() is { } id) home.Torrents.Now(id, d => d with { Ratio = 1.2 });
     }, async home =>
     {
         Assert.Equal(Filed, home.InLibrary);
         Assert.Equal(Film, await File.ReadAllBytesAsync(Path.Combine(home.Movies, "Past Lives (2023)", "Past Lives (2023).mkv")));
-        Assert.Equal(after is AfterDownload.Move ? 1 : 3, home.Files(home.Finished).Count());
+        Assert.Equal(ends ? 0 : after is AfterDownload.Move ? 1 : 3, home.Files(home.Finished).Count());
         Assert.Single(home.Torrents.Added);
         Assert.Single(await home.Jobs());
         Assert.Single(home.Library.Holdings["m-666277"].Files);
         Assert.Contains(home.Said, s => s is DownloadLanded);
-        Assert.Equal(after is AfterDownload.Move ? 0 : 1, home.Torrents.All.Count);
+        Assert.Equal(ends || after is AfterDownload.Move ? 0 : 1, home.Torrents.All.Count);
+        Assert.Empty(await home.Copies());
         await NothingLeftOver(home);
     }, Apart: apart, Copies: after is AfterDownload.Copy, Least: apart ? 20 : 12);
 
@@ -191,64 +208,72 @@ static class Cuts
 
     static Dictionary<string, byte[]> Both => Enumerable.Range(0, 12).ToDictionary(n => $"Slow.Horses.S0{n / 6 + 1}E0{n % 6 + 1}.1080p.WEB-DL-ONE.mkv", _ => FakeFilm.Matroska(50, ["eng"]));
 
+    /// <summary>Somebody answers a question, and takes the answer back when the film is in the library.</summary>
+    static Story Answered(bool apart = false) => new(async home =>
+    {
+        const string by = "Past.Lives.2022.1080p.WEB-DL-ONE";
+        if (home.Notes.Add("there"))
+        {
+            var cut = home.Between.Cut;
+            home.Between.Cut = null;
+            await home.Arrives("m-666277", by, new() { [$"{by}.mkv"] = FakeFilm.Matroska(20, ["fre"]) });
+            Assert.Equal(Stage.Checking, (await home.Jobs())[0].Stage);
+            home.Between.Cut = cut;
+        }
+
+        var job = (await home.Jobs())[0];
+        if (job.Back is null && home.Notes.Add("answered")) await home.Do<Desk>(d => d.Yes(job.Id, false, new("nora", "Nora", Role.Owner, "s"), default, undo: true));
+        for (var i = 0; i < 9 && (await home.Job(job.Id)).Back is { Shown: false }; i++) try { await home.Round(); } catch (PowerCut) { }
+        if ((await home.Job(job.Id)).Back is { Taking: false }) await home.Do<Runner>(r => r.Undo(job.Id, default));
+    }, async home =>
+    {
+        var job = Assert.Single(await home.Jobs());
+        Assert.Equal((Stage.Checking, null, null), (job.Stage, job.Back, job.CheckedBy));
+        Assert.NotNull(job.Doubt);
+        Assert.Empty(home.InLibrary);
+        Assert.False(Directory.Exists(Path.Combine(home.Movies, "Past Lives (2023)")));
+        Assert.Empty(home.Library.Holdings.GetValueOrDefault("m-666277")?.Files ?? []);
+        Assert.Single(home.Files(home.Finished));
+        Assert.Empty(home.Said.OfType<DownloadLanded>());
+        await NothingLeftOver(home);
+    }, Apart: apart);
+
+    static Story Usenet(bool apart = false) => new(async home =>
+    {
+        home.Usenet.Brings = _ => Episodes;
+        if (await home.With<IDownloads, string?>(d => d.Find("r1", Season)) is null) await home.With<IDownloads, string>(d => d.Start(new(Protocol.Usenet, Season, Sabnzbd.TestFile(), null, null), new("r1", Titles.Of("s-95480"), [1], [])));
+    }, async home =>
+    {
+        Assert.Equal(Enumerable.Range(1, 6).Select(n => $"Series/Slow Horses (2022)/Season 01/Slow Horses S01E0{n}.mkv"), home.InLibrary);
+        Assert.Single(home.Usenet.Asked, a => a.StartsWith("addfile", StringComparison.Ordinal));
+        Assert.Empty(home.Usenet.Jobs);
+        Assert.Empty(home.Files(Path.Combine(home.Root, "sab", "finished", "movo")));
+        Assert.Equal(6, home.Library.Holdings["s-95480"].Files.Count);
+        await NothingLeftOver(home);
+    }, Usenet: true, Apart: apart, Least: 20);
+
     static readonly Dictionary<string, Story> Power = new()
     {
         ["a title of the owner moves"] = Moving(),
         ["a title of the owner moves to another disk"] = Moving(apart: true),
         ["a move is taken back"] = Moving(back: true),
         ["a move to another disk is taken back"] = Moving(apart: true, back: true),
-        ["an answer is taken back"] = new(async home =>
-        {
-            const string by = "Past.Lives.2022.1080p.WEB-DL-ONE";
-            if (home.Notes.Add("there"))
-            {
-                var cut = home.Between.Cut;
-                home.Between.Cut = null;
-                await home.Arrives("m-666277", by, new() { [$"{by}.mkv"] = FakeFilm.Matroska(20, ["fre"]) });
-                Assert.Equal(Stage.Checking, (await home.Jobs())[0].Stage);
-                home.Between.Cut = cut;
-            }
-
-            var job = (await home.Jobs())[0];
-            if (job.Back is null && home.Notes.Add("answered")) await home.Do<Desk>(d => d.Yes(job.Id, false, new("nora", "Nora", Role.Owner, "s"), default, undo: true));
-            for (var i = 0; i < 9 && (await home.Job(job.Id)).Back is { Shown: false }; i++) try { await home.Round(); } catch (PowerCut) { }
-            if ((await home.Job(job.Id)).Back is { Taking: false }) await home.Do<Runner>(r => r.Undo(job.Id, default));
-        }, async home =>
-        {
-            var job = Assert.Single(await home.Jobs());
-            Assert.Equal((Stage.Checking, null, null), (job.Stage, job.Back, job.CheckedBy));
-            Assert.NotNull(job.Doubt);
-            Assert.Empty(home.InLibrary);
-            Assert.False(Directory.Exists(Path.Combine(home.Movies, "Past Lives (2023)")));
-            Assert.Empty(home.Library.Holdings.GetValueOrDefault("m-666277")?.Files ?? []);
-            Assert.Single(home.Files(home.Finished));
-            Assert.Empty(home.Said.OfType<DownloadLanded>());
-            await NothingLeftOver(home);
-        }),
+        ["an answer is taken back"] = Answered(),
+        ["an answer is taken back from another disk"] = Answered(apart: true),
         ["a film is linked"] = Filing(AfterDownload.Auto),
         ["a film is copied"] = Filing(AfterDownload.Copy),
         ["a film is moved"] = Filing(AfterDownload.Move),
         ["a film is copied to another disk"] = Filing(AfterDownload.Auto, apart: true),
         ["a film is moved to another disk"] = Filing(AfterDownload.Move, apart: true),
+        ["a film is copied to another disk, and sharing ends"] = Filing(AfterDownload.Auto, apart: true, ends: true),
         ["a better copy takes over, and the library is never empty"] = Better(),
         ["a better copy takes over on another disk"] = Better(apart: true),
         ["a film from before movo is replaced"] = Before(),
         ["a film from before movo is replaced by a copy"] = Before(AfterDownload.Copy),
         ["a film from before movo is replaced, and sharing ends"] = Before(AfterDownload.Move),
         ["a film from before movo is replaced from another disk"] = Before(apart: true),
-        ["a Usenet season is one download"] = new(async home =>
-        {
-            home.Usenet.Brings = _ => Episodes;
-            if (await home.With<IDownloads, string?>(d => d.Find("r1", Season)) is null) await home.With<IDownloads, string>(d => d.Start(new(Protocol.Usenet, Season, Sabnzbd.TestFile(), null, null), new("r1", Titles.Of("s-95480"), [1], [])));
-        }, async home =>
-        {
-            Assert.Equal(Enumerable.Range(1, 6).Select(n => $"Series/Slow Horses (2022)/Season 01/Slow Horses S01E0{n}.mkv"), home.InLibrary);
-            Assert.Single(home.Usenet.Asked, a => a.StartsWith("addfile", StringComparison.Ordinal));
-            Assert.Empty(home.Usenet.Jobs);
-            Assert.Empty(home.Files(Path.Combine(home.Root, "sab", "finished", "movo")));
-            Assert.Equal(6, home.Library.Holdings["s-95480"].Files.Count);
-            await NothingLeftOver(home);
-        }, Usenet: true, Least: 20),
+        ["a Usenet season is one download"] = Usenet(),
+        ["a Usenet season goes to another disk"] = Usenet(apart: true),
         ["a season brings another one along"] = Along(false),
         ["a season brings another one along, and somebody keeps it"] = Along(true),
         ["the wrong title is put right"] = new(async home =>
@@ -303,17 +328,18 @@ static class Cuts
     }
 
     /// <summary>Requests asks first, as it does after a crash, and only then starts.</summary>
-    static async Task Ask(Home home, string title, string release, Dictionary<string, byte[]> files)
+    static async Task Ask(Home home, string title, string release, Dictionary<string, byte[]> files, Sharing? sharing = null)
     {
-        var id = await home.With<IDownloads, string?>(d => d.Find("r1", release)) ?? await home.Start(title, release);
+        var id = await home.With<IDownloads, string?>(d => d.Find("r1", release)) ?? await home.Start(title, release, sharing: sharing);
         for (var i = 0; (await home.Job(id)).Stage is Stage.Sending && i < 5; i++) try { await home.Round(); } catch (PowerCut) { }
         var app = (await home.Job(id)).AppId!;
         if (home.Torrents.All[app].State != "done" && !home.Library.Holdings.ContainsKey(title)) home.Torrents.Finish(app, files);
+        home.Notes.Add("arrived");
     }
 
     // ---------- A backup comes back ----------
 
-    sealed record Tale(AfterDownload After, bool Cleaned = false, bool Usenet = false, bool Before = false)
+    sealed record Tale(AfterDownload After, bool Cleaned = false, bool Usenet = false, bool Before = false, bool Apart = false)
     {
         int count;
         readonly SemaphoreSlim one = new(1);
@@ -326,6 +352,7 @@ static class Cuts
             {
                 if (count > 0) return count;
                 await using var home = await RestoreTests.Open(After, Usenet);
+                if (Apart) Disk.OtherDisk.Value = home.Movies;
                 return count = (await Play(home)).Count;
             }
             finally { one.Release(); }
@@ -345,6 +372,7 @@ static class Cuts
             {
                 if (Before) await home.Had("m-666277", Mine, Avi);
                 await home.Arrives("m-666277", PastLives, Movie, After is AfterDownload.Move ? null : new(1, null), old: Before ? await home.Seen("m-666277") : null);
+                await home.Compares();
                 if (Cleaned && After is not AfterDownload.Move) { home.Torrents.Now(home.Torrents.All.Keys.Single(), d => d with { Ratio = 1.2 }); await home.Round(); }
             }
 
@@ -358,6 +386,7 @@ static class Cuts
         ["a film is linked"] = new(AfterDownload.Link), ["a film is linked, and sharing is over"] = new(AfterDownload.Link, Cleaned: true),
         ["a film is copied"] = new(AfterDownload.Copy), ["a film is copied, and sharing is over"] = new(AfterDownload.Copy, Cleaned: true),
         ["a film is moved"] = new(AfterDownload.Move, Cleaned: true),
+        ["a film is copied to another disk, and sharing is over"] = new(AfterDownload.Auto, Cleaned: true, Apart: true), ["a film is moved to another disk"] = new(AfterDownload.Move, Apart: true),
         ["a film from before movo is replaced"] = new(AfterDownload.Link, Before: true), ["a film from before movo is replaced, and sharing ends"] = new(AfterDownload.Move, Before: true),
         ["a Usenet season"] = new(AfterDownload.Auto, Cleaned: true, Usenet: true), ["a Usenet season, copied"] = new(AfterDownload.Copy, Cleaned: true, Usenet: true),
     };
@@ -373,6 +402,7 @@ static class Cuts
         await Parallel.ForEachAsync(Part(part, count), Side, async (at, _) =>
         {
             await using var home = await RestoreTests.Open(tale.After, tale.Usenet);
+            if (tale.Apart) Disk.OtherDisk.Value = home.Movies;
             var backup = (await tale.Play(home))[at];
             var (library, apps) = (home.InLibrary.ToArray(), home.Torrents.All.Keys.ToArray());
             Assert.Equal(tale.Usenet ? 6 : tale.Before ? 3 : 2, library.Length);

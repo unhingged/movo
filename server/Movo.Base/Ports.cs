@@ -164,6 +164,16 @@ public interface IFilms
     bool Read(string path, long size, DateTimeOffset changedAt, out FilmFacts? found);
 }
 
+/// <summary>Whether somebody watches. For whoever moves large files on the disks the films are on: the one that is being watched comes first.</summary>
+public interface IWatched
+{
+    /// <summary>Somebody watches, or is about to.</summary>
+    bool Now { get; }
+
+    /// <summary>A player waits for the next part of its film at this moment.</summary>
+    bool Waits { get; }
+}
+
 // ---------- Indexers: finding a release and choosing one ----------
 
 /// <summary>What is wanted. Empty Seasons and Episodes on a series means all of it. Empty Languages means the household's own choice.</summary>
@@ -245,6 +255,9 @@ public interface IDownloads
 
     /// <summary>Two copies are here, and somebody looked at both and wants the older one gone. The same checks as when a new one arrives. Throws a <see cref="Problem"/> with the reason when it stays.</summary>
     Task LetGo(string downloadId, OldFilm film, CancellationToken cancel = default) => throw new NotSupportedException();
+
+    /// <summary>How far movo is with copying the files of this download into the library. Null when it copies nothing of it right now. Asks no disk and no database.</summary>
+    CopyingView? Copying(string downloadId) => null;
 
     /// <summary>Whether everything is paused, from the small menu next to the clock.</summary>
     Task<bool> AllPaused(CancellationToken cancel = default) => Task.FromResult(false);

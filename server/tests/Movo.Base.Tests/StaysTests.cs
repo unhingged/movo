@@ -41,11 +41,14 @@ public sealed class StaysTests : IDisposable
         List<string> said = [];
         var first = Care.Turn(at);
         Assert.NotNull(first);
-        var second = Task.Run(() => { var watch = Stopwatch.StartNew(); using (Care.Turn(at, said.Add)) return watch.Elapsed; });
-        await Task.Delay(TimeSpan.FromSeconds(3.6));
+        var heard = new TaskCompletionSource();
+        var second = Task.Run(() => { var watch = Stopwatch.StartNew(); using (Care.Turn(at, line => { said.Add(line); heard.TrySetResult(); })) return watch.Elapsed; });
+        await heard.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // Long enough to say it a second time
+        await Task.Delay(300);
         Assert.False(second.IsCompleted);
         first.Dispose();
-        Assert.InRange((await second.WaitAsync(TimeSpan.FromSeconds(20))).TotalSeconds, 3, 20);
+        Assert.InRange((await second.WaitAsync(TimeSpan.FromSeconds(60))).TotalSeconds, 3, 60);
         Assert.Equal(["Another movo is opening this folder right now. This one goes on as soon as that is done."], said);
     }
 

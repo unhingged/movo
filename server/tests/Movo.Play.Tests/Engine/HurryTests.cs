@@ -17,7 +17,7 @@ public sealed class HurryTests
             await Task.Delay(Timeout.Infinite, stop);
             return "never";
         }, default);
-        await first.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
         var (one, two) = (hurry.Wait("a"), hurry.Wait("b"));
         one.Dispose();
@@ -31,7 +31,21 @@ public sealed class HurryTests
         await Task.Delay(300);
         Assert.Equal(1, begun);
         clock.Pass(TimeSpan.FromSeconds(3));
-        Assert.Equal("done", await work.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal("done", await work.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    /// <summary>Whoever puts films into the library asks this before every piece of one.</summary>
+    [Fact]
+    public void Somebody_waits_for_any_film()
+    {
+        var hurry = new Hurry(clock);
+        Assert.False(hurry.Busy(null));
+        var one = hurry.Wait("a");
+        Assert.True(hurry.Busy(null));
+        one.Dispose();
+        Assert.True(hurry.Busy(null));
+        clock.Pass(TimeSpan.FromSeconds(3));
+        Assert.False(hurry.Busy(null));
     }
 
     /// <summary>A slow computer that makes a film anew keeps its player waiting for every part.</summary>
@@ -44,8 +58,8 @@ public sealed class HurryTests
         await Task.Delay(300);
         Assert.False(work.IsCompleted);
         clock.Pass(TimeSpan.FromSeconds(16));
-        Assert.Equal("done", await work.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.True(await hurry.Over(TimeSpan.FromSeconds(15), default).WaitAsync(TimeSpan.FromSeconds(5)) >= TimeSpan.FromSeconds(15));
+        Assert.Equal("done", await work.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.True(await hurry.Over(TimeSpan.FromSeconds(15), default).WaitAsync(TimeSpan.FromSeconds(30)) >= TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -60,7 +74,7 @@ public sealed class HurryTests
             await Task.Delay(300);
             Assert.False(b.IsCompleted);
             // Now its own player has nothing more to show
-            using (hurry.Wait("b")) await b.WaitAsync(TimeSpan.FromSeconds(5));
+            using (hurry.Wait("b")) await b.WaitAsync(TimeSpan.FromSeconds(30));
         }
 
         clock.Pass(TimeSpan.FromSeconds(3));
@@ -75,7 +89,7 @@ public sealed class HurryTests
         using var stop = new CancellationTokenSource();
         var work = hurry.Calmly(_ => Task.FromResult(1), stop.Token);
         await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
     [Theory]

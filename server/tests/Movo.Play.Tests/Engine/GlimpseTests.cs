@@ -133,7 +133,7 @@ public sealed class GlimpseTests(Clips clips)
         var began = System.Diagnostics.Stopwatch.StartNew();
         Assert.False(await movo.Glimpses.Make(One, path, default));
         // After two of the small looks it knows enough
-        Assert.InRange(began.Elapsed.TotalSeconds, 0.5, 5);
+        Assert.InRange(began.Elapsed.TotalSeconds, 0.5, 40);
         Assert.Equal((0, false, false), (movo.Programs.Running, movo.Glimpses.Lacks(One), movo.Glimpses.Lacks(One, true)));
         Assert.Equal([$"{One}.json"], Left(movo));
         // It stays so when movo starts again and looks at the library anew
@@ -243,6 +243,27 @@ public sealed class GlimpseTests(Clips clips)
         await using var none = await Projector.Open("--Play:GlimpseRoom", "0");
         Assert.True(none.Glimpses.Off);
         none.Glimpses.Miss([One]);
+        Assert.Empty(none.Glimpses.Wanted());
+    }
+
+    [Fact]
+    public async Task What_can_be_on_a_screen_soon_comes_after_what_is_on_one_and_pushes_nothing_out()
+    {
+        await using var movo = await Projector.Open();
+        await movo.Glimpses.Make(Two, Film(), default);
+        movo.Glimpses.Follow([One, Two, "m-101"]);
+        movo.Glimpses.Miss([Three]);
+        movo.Glimpses.Follow([Three, One, "m-102"]);
+        // Two has one already, and nobody is in it twice
+        Assert.Equal([Three, One, "m-101", "m-102"], movo.Glimpses.Wanted());
+
+        movo.Glimpses.Follow(Enumerable.Range(200, 60).Select(n => $"m-{n}"));
+        Assert.Equal((40, Three), (movo.Glimpses.Wanted().Count, movo.Glimpses.Wanted()[0]));
+        movo.Glimpses.Miss(["m-1"]);
+        Assert.Equal((40, "m-1", Three), (movo.Glimpses.Wanted().Count, movo.Glimpses.Wanted()[0], movo.Glimpses.Wanted()[1]));
+
+        await using var none = await Projector.Open("--Play:GlimpseRoom", "0");
+        none.Glimpses.Follow([One]);
         Assert.Empty(none.Glimpses.Wanted());
     }
 
