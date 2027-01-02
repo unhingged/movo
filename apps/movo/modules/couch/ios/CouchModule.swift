@@ -34,6 +34,15 @@ public final class CouchModule: Module {
       Prop("on") { (view: BackView, on: Bool?) in view.on = on ?? false }
       AsyncFunction("heard") { (view: BackView) in view.heard() }.runOnQueue(.main)
     }
+
+    /// So an app that was built before FlyView isn't asked for it
+    Constant("flies") { true }
+    View(FlyView.self) {
+      Events("onLands")
+      Prop("from") { (view: FlyView, from: [Double]) in view.from = from }
+      Prop("curve") { (view: FlyView, curve: [Double]) in view.curve = curve }
+      Prop("ms") { (view: FlyView, ms: Double) in view.ms = ms }
+    }
   }
 
   @objc private func others(_ note: Notification) { sendEvent("onOthers", ["on": (note.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt) == AVAudioSession.SilenceSecondaryAudioHintType.begin.rawValue]) }

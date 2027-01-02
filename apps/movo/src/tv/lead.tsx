@@ -61,9 +61,9 @@ export const FIRST_COMES = 600;
 
 const BUTTON = TOP.buttons.high, OVER_THEM = TOP.buttons.over;
 
-/** One title over the whole screen at the top of Home: from the library, and from what the world watches this week (featured.ts). It goes on by itself, also while the focus is in it, until somebody turns it by hand: with the arrow, or with Right on it, by key or by finger. Left from the first button brings the one before. Only on the first title it opens the menu, as from everything else at the left (leads.ts). */
+/** One title over the whole screen at the top of Home: from the library, and from what the world watches this week (featured.ts). It goes on by itself, also while the focus is in it, and every title stays equally long, with a film or without. Somebody turns it by hand with the arrow, or with Right on it, by key or by finger; then its time begins anew. Left from the first button brings the one before. Only on the first title it opens the menu, as from everything else at the left (leads.ts). */
 export const Lead = memo(function Lead({ of: all, onShow, as = TOP, seat = HOME }: { /** How high it is, and how far everything goes on the way to the first row. The page of a genre has covers under it, and they are higher */ as?: Pick<typeof TOP, 'high' | 'goes'>; seat?: Seat; of: Featured[]; /** Which one is seen now, and how long it takes to come: its poster lights the page */ onShow: (id: string, over: number) => void }) {
-  const calm = useCalm(), room = useContext(InRoom), /* Not under a large card that was opened from a row: nobody sees it then, but its piece would be heard */ away = useFrame((n) => n.away || (!!room && frame.room !== room)), busy = useFrame((n) => n.over.length > 0), watches = usePlaying() !== null, awake = useAwake(), previews = usePreviews(), [seen, setSeen] = useState(true), rests = away || busy || watches || !awake || !seen, [still, setStill] = useState(false), [, tick] = useState(0), again = useCallback(() => tick((n) => n + 1), []);
+  const calm = useCalm(), room = useContext(InRoom), /* Not under a large card that was opened from a row: nobody sees it then, but its piece would be heard */ away = useFrame((n) => n.away || (!!room && frame.room !== room)), busy = useFrame((n) => n.over.length > 0), watches = usePlaying() !== null, awake = useAwake(), previews = usePreviews(), [seen, setSeen] = useState(true), rests = away || busy || watches || !awake || !seen, [, tick] = useState(0), again = useCallback(() => tick((n) => n + 1), []);
   const [layers, set] = useState<Layer[]>(() => { const t = all.find((x) => x.id === seat.last) ?? all[0]!; return [layer(t, 0, readiness(t) === 'yes' ? 1 : 0)]; }), top = layers.at(-1)!, i = Math.max(0, all.findIndex((x) => x.id === top.id)), t = all.find((x) => x.id === top.id) ?? top.of;
   // Where somebody wants to go. The dots say so at once, and the picture follows as soon as it is ready
   const wish = useRef<{ id: string; way: 1 | -1; hand: boolean } | null>(null), [ahead, setAhead] = useState<string | null>(null), turned = useRef(0), way = useRef<1 | -1>(1), dot = ahead ? all.findIndex((x) => x.id === ahead) : i, [early, setEarly] = useState(() => readiness(t) !== 'yes');
@@ -75,7 +75,7 @@ export const Lead = memo(function Lead({ of: all, onShow, as = TOP, seat = HOME 
   const want = (step: 1 | -1, hand: boolean) => {
     const n = step > 0 ? nextOf(at(), 1, all.map(readiness)) : before(at(), all.map(readiness)), to = all[n];
     if (!to) { leads.ends(Date.now()); return; }
-    if (hand) { setStill(true); setAhead(to.id); }
+    if (hand) setAhead(to.id);
     wish.current = { id: to.id, way: step, hand }; way.current = step;
     // In the same step as the press, so nothing is drawn in between. A second press before the next drawing waits for that
     if (used.current === layers) again(); else turns();
@@ -146,7 +146,7 @@ export const Lead = memo(function Lead({ of: all, onShow, as = TOP, seat = HOME 
 
   // How long a title stays and when its film comes is said by the clock (rest.ts), and every press starts it anew. The bar in the dot is that clock
   const next = useRef(want); next.current = want;
-  const time = useRef(new Moving.Value(0)).current, had = useRef(new Set<string>()).current, now = useRef({ film: false, hand: false, stays: false }), [asks, setAsks] = useState(false), [plays_, setPlays] = useState(false), [wants, setWants] = useState<string | null>(null), id = useRef(t.id); id.current = t.id;
+  const time = useRef(new Moving.Value(0)).current, had = useRef(new Set<string>()).current, now = useRef({ film: false, stays: false }), [asks, setAsks] = useState(false), [plays_, setPlays] = useState(false), [wants, setWants] = useState<string | null>(null), id = useRef(t.id); id.current = t.id;
   const acts = useSharedValue(1), film = useSharedValue(0), quiet = useSharedValue(0), sinks = useSharedValue(0);
   /** The film comes, or it goes: because it is over, or because somebody does something else */
   const melt = useCallback((how: keyof typeof FILM) => {
@@ -164,8 +164,8 @@ export const Lead = memo(function Lead({ of: all, onShow, as = TOP, seat = HOME 
   }, lastHeard);
   const starts = useCallback(() => clock.current!.begin({ ...now.current, film: now.current.film && !had.has(id.current) }), [had]);
   const may = !calm && previews, films = may && all.some((x) => x.glimpse), filmed = may && !!t.glimpse;
-  now.current = { film: filmed, hand: still, stays: calm || all.length < 2 };
-  useEffect(() => { if (rests) clock.current!.halt(); else starts(); return () => clock.current!.halt(); }, [t.id, rests, still, calm, filmed, all.length]);
+  now.current = { film: filmed, stays: calm || all.length < 2 };
+  useEffect(() => { if (rests) clock.current!.halt(); else starts(); return () => clock.current!.halt(); }, [t.id, rests, calm, filmed, all.length]);
   // Every press begins the waiting anew. Who goes from one button to the next goes on seeing the film. Where everything steps back for it, a press takes it away before anything else happens
   useEffect(() => onKey(() => { const c = clock.current!; if ((c.at === 'stands' && rests) || (c.at === 'film' && !STEPS_BACK)) return; if (c.at === 'film') { had.add(id.current); setWants(null); } starts(); }), [rests, starts]);
   // It is loaded while somebody looks at the picture. Not for one that is only passed over
